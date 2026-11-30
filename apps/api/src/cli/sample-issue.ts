@@ -16,7 +16,7 @@ const GENERIC_ISSUE_BODY = 'A sample issue submitted by pnpm intake:sample.';
 const HASHED_ID_OFFSET = 1_000_000;
 
 // A stable id per repo, so repeat runs hit the same row instead of creating a new repo each time.
-export const githubIdForRepo = ({ fullName }: { fullName: string }): number =>
+const githubIdForRepo = ({ fullName }: { fullName: string }): number =>
   createHash('sha256').update(fullName).digest().readUInt32BE(0) + HASHED_ID_OFFSET;
 
 type SampleIssueOptions = { issueNumber: number | null; fail: boolean; repo: string | null };

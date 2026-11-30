@@ -47,17 +47,14 @@ describe('submitSampleIssue', () => {
     });
     const { message } = ApiErrorBodySchema.parse(refusal.json()).error;
 
-    const rejection = expect(submitSampleIssue({ apiUrl, intake })).rejects;
-
-    await rejection.toThrow(message);
-    await rejection.not.toThrow('Is the API running');
+    await expect(submitSampleIssue({ apiUrl, intake })).rejects.toMatchObject({ message });
   });
 
   it('says the API is not reachable when nothing listens', async () => {
     const unreachable = `http://127.0.0.1:${UNUSED_PORT}/api`;
 
     await expect(submitSampleIssue({ apiUrl: unreachable, intake: demoIntake() })).rejects.toThrow(
-      `API not reachable at ${unreachable}`,
+      `API not reachable at ${unreachable}. Is the API running?`,
     );
   });
 });

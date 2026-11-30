@@ -101,14 +101,8 @@ describe('board routes', () => {
     });
   });
 
-  it('rejects a non-numeric repoId with 400', async () => {
-    const response = await getJson('/api/tickets?repoId=abc');
-
-    expect(response.statusCode).toBe(400);
-    expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
-  });
-
   it.each([
+    ['a non-numeric repoId', '/api/tickets?repoId=abc'],
     ['a repoId beyond the integer column', '/api/tickets?repoId=3000000000'],
     ['a ticket id beyond the integer column', '/api/tickets/3000000000'],
     ['a ticket id in exponent notation beyond the integer column', '/api/tickets/1e10'],
