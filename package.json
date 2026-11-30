@@ -1,0 +1,32 @@
+{
+  "name": "agent-factory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=12.4.2 <13"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "worker": "pnpm --filter @agent-factory/api worker",
+    "intake:sample": "pnpm --filter @agent-factory/api intake:sample",
+    "test:integration": "pnpm --filter @agent-factory/api test:integration",
+    "db:migrate": "pnpm --filter @agent-factory/api db:migrate",
+    "db:make": "pnpm --filter @agent-factory/api db:make"
+  },
+  "devDependencies": {
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2"
+  }
+}

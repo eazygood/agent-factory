@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Test & coverage
+coverage/
+playwright-report/
+test-results/
+.playwright-mcp/
+
+# Agent working files (not part of the deliverable)
+.worktrees/
+docs/superpowers/
+
+# Environment
+.env*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.idea/
+*.log
+.superpowers/

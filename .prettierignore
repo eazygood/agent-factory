@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.worktrees/
+.superpowers/
+pnpm-lock.yaml
+apps/web/src/routeTree.gen.ts
