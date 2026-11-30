@@ -39,3 +39,27 @@ export const createOne = async ({
 
   return reverseTransform({ row: row! });
 };
+
+// SKIP LOCKED lets concurrent claimers each take a different queued run instead of waiting
+// on the same row; the status guard keeps a run from being claimed twice.
+const CLAIM_NEXT_QUEUED_SQL = `
+  UPDATE runs SET status = 'running', worker_id = ?, agent = ?, claimed_at = clock_timestamp()
+  WHERE status = 'queued' AND id = (
+    SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+  RETURNING *`;
+
+export const claimNextQueued = async ({
+  db,
+  workerId,
+  agent,
+}: {
+  db: DbExecutor;
+  workerId: string;
+  agent: string;
+}): Promise<Run | null> => {
+  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_NEXT_QUEUED_SQL, [workerId, agent]);
+  const [row] = result.rows;
+
+  return row ? reverseTransform({ row }) : null;
+};

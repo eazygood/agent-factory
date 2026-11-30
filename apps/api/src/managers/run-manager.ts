@@ -7,3 +7,13 @@ import * as runRepository from '../repositories/run-repository.ts';
 // while every call only passes through.
 export const createOne = ({ db, ticketId }: { db: Knex; ticketId: number }): Promise<Run> =>
   runRepository.createOne({ db, ticketId });
+
+export const claimNextQueued = ({
+  db,
+  workerId,
+  agent,
+}: {
+  db: Knex;
+  workerId: string;
+  agent: string;
+}): Promise<Run | null> => runRepository.claimNextQueued({ db, workerId, agent });

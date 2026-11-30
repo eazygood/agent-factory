@@ -14,6 +14,9 @@ export const createOne = ({
   ticket: NewTicket;
 }): Promise<Ticket | null> => ticketRepository.createOne({ db, ticket });
 
+export const findOne = ({ db, ticketId }: { db: Knex; ticketId: number }): Promise<Ticket | null> =>
+  ticketRepository.findOne({ db, ticketId });
+
 export const findOneByIssue = ({
   db,
   repoId,

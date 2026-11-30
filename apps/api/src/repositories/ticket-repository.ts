@@ -59,6 +59,18 @@ export const createOne = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
+export const findOne = async ({
+  db,
+  ticketId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+}): Promise<Ticket | null> => {
+  const row = await db<TicketRow>(DbTables.Tickets).where({ id: ticketId }).first();
+
+  return row ? reverseTransform({ row }) : null;
+};
+
 export const findOneByIssue = async ({
   db,
   repoId,
