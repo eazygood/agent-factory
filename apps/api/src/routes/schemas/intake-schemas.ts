@@ -9,6 +9,12 @@ const BODY_MAX_LENGTH = 65_536;
 const LABELS_MAX_COUNT = 100;
 const LABEL_MAX_LENGTH = 50;
 
+// Postgres text cannot hold U+0000, so it must fail here as a 400 rather than as a 500 later.
+const NUL_CHARACTER = '\u0000';
+const withoutNul = z.string().refine((value) => !value.includes(NUL_CHARACTER), {
+  message: 'Must not contain a NUL character',
+});
+
 export const IntakeBodySchema = z.object({
   repository: z.object({
     githubId: z.number().int().positive(),
@@ -17,9 +23,9 @@ export const IntakeBodySchema = z.object({
   }),
   issue: z.object({
     number: z.number().int().positive(),
-    title: z.string().min(1).max(TITLE_MAX_LENGTH),
-    body: z.string().max(BODY_MAX_LENGTH).nullable(),
-    labels: z.array(z.string().min(1).max(LABEL_MAX_LENGTH)).max(LABELS_MAX_COUNT),
+    title: withoutNul.min(1).max(TITLE_MAX_LENGTH),
+    body: withoutNul.max(BODY_MAX_LENGTH).nullable(),
+    labels: z.array(withoutNul.min(1).max(LABEL_MAX_LENGTH)).max(LABELS_MAX_COUNT),
   }),
 }) satisfies z.ZodType<IntakeIssue>;
 

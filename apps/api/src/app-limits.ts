@@ -6,8 +6,7 @@ export type AppLimits = {
 export const DEFAULT_APP_LIMITS: AppLimits = {
   // Bounds a client that trickles its headers.
   requestTimeoutMs: 15_000,
-  // The intake body holds at most 65,536 characters of issue body, which is 262,144 bytes in
-  // 4-byte UTF-8, plus the title, labels and repository; 320 KiB fits that and rejects a flood
-  // before it is buffered or parsed.
+  // zod counts UTF-16 units and a JSON-escaped control character takes 6 bytes, so this leaves
+  // headroom over 65,536 characters; a maximal-escape body gets 413, which is still a refusal.
   bodyLimitBytes: 327_680,
 };

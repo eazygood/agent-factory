@@ -5,11 +5,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_APP_LIMITS } from '../../src/app-limits.ts';
 import { buildApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/index.ts';
-import type { IntakeResult } from '../../src/entities/intake.ts';
+import type { IntakeIssue, IntakeResult } from '../../src/entities/intake.ts';
 import { sampleIntake } from '../support/intake-fixtures.ts';
 import { emptyTables, migrateFresh } from '../support/integration-db.ts';
 
 const INTAKE_URL = '/api/intake/issues';
+const TITLE_MAX_LENGTH = 256;
+const LABEL_MAX_LENGTH = 50;
+const LABELS_MAX_COUNT = 100;
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -58,6 +61,37 @@ describe('intake routes', () => {
     const response = await post({ issue: sampleIntake().issue });
 
     expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
+  });
+
+  const withIssue = (issue: Partial<IntakeIssue['issue']>): IntakeIssue => {
+    const intake = sampleIntake();
+
+    return { ...intake, issue: { ...intake.issue, ...issue } };
+  };
+  const withRepository = (repository: Partial<IntakeIssue['repository']>): IntakeIssue => {
+    const intake = sampleIntake();
+
+    return { ...intake, repository: { ...intake.repository, ...repository } };
+  };
+
+  it.each([
+    ['a NUL in the title', withIssue({ title: 'bad\u0000title' })],
+    ['a NUL in the body', withIssue({ body: 'bad\u0000body' })],
+    ['a NUL in a label', withIssue({ labels: ['ok', 'bad\u0000label'] })],
+    ['a title over the limit', withIssue({ title: 'x'.repeat(TITLE_MAX_LENGTH + 1) })],
+    ['a label over the limit', withIssue({ labels: ['x'.repeat(LABEL_MAX_LENGTH + 1)] })],
+    [
+      'more labels than allowed',
+      withIssue({ labels: Array.from({ length: LABELS_MAX_COUNT + 1 }, (_, i) => `l${i}`) }),
+    ],
+    ['an owner with a space', withRepository({ owner: 'bad owner' })],
+    ['a repo name with a slash', withRepository({ name: 'bad/name' })],
+  ])('rejects %s with invalid_request', async (_label, intake) => {
+    const response = await post(intake);
+
+    expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
   it('refuses a text/plain body', async () => {

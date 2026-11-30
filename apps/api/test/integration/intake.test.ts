@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
+import * as repoManager from '../../src/managers/repo-manager.ts';
+import * as ticketManager from '../../src/managers/ticket-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { countEvents, countRows, eventTypesOf } from '../support/db-reads.ts';
 import { sampleIntake } from '../support/intake-fixtures.ts';
@@ -101,6 +103,11 @@ describe('intakeIssue', () => {
 
   it('moves the ticket updated_at forward on a duplicate', async () => {
     const { ticketId } = await intakeIssue({ db, intake: sampleIntake() });
+
+    // Backdated so the comparison never ties on the clock's resolution.
+    await db(DbTables.Tickets)
+      .where({ id: ticketId })
+      .update({ updated_at: db.raw("now() - interval '1 hour'") });
     const readUpdatedAt = async () => {
       const ticket = await db(DbTables.Tickets)
         .where({ id: ticketId })
@@ -113,5 +120,35 @@ describe('intakeIssue', () => {
     await intakeIssue({ db, intake: sampleIntake() });
 
     expect(await readUpdatedAt()).toBeGreaterThan(before);
+  });
+
+  it('round-trips labels containing quotes and braces', async () => {
+    const labels = ['bug', 'say "hi"', '{x}'];
+
+    const { ticketId } = await intakeIssue({ db, intake: sampleIntake({ labels }) });
+
+    expect(await db<Row>(DbTables.Tickets).where({ id: ticketId }).first()).toMatchObject({
+      labels,
+    });
+  });
+
+  it('lets the unique constraint refuse a second ticket for the same issue', async () => {
+    const { repository, issue } = sampleIntake();
+    const repo = await repoManager.upsertOne({ db, repo: repository });
+    const ticket = {
+      repoId: repo.id,
+      issueNumber: issue.number,
+      title: issue.title,
+      body: issue.body,
+      labels: issue.labels,
+      stage: 'queued' as const,
+    };
+
+    const first = await ticketManager.createOne({ db, ticket });
+    const second = await ticketManager.createOne({ db, ticket });
+
+    expect(first).not.toBeNull();
+    expect(second).toBeNull();
+    expect(await countRows({ db, table: DbTables.Tickets })).toBe(1);
   });
 });
