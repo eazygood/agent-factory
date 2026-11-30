@@ -1,9 +1,10 @@
 import type { Knex } from 'knex';
 
 import { withTransaction } from '../adapters/postgres-adapter.ts';
-import type { CodingAgent } from '../entities/coding-agent.ts';
+import type { AgentOutcome, AgentStep, CodingAgent } from '../entities/coding-agent.ts';
 import type { Run } from '../entities/run.ts';
 import type { Ticket } from '../entities/ticket.ts';
+import type { Logger } from '../types.ts';
 import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 import * as timelineManager from './timeline-manager.ts';
@@ -53,3 +54,131 @@ export const claimNextRun = ({
       return { run, ticket };
     },
   });
+
+const AGENT_ERROR_OUTCOME: AgentOutcome = {
+  status: 'failed',
+  message: 'Run failed: the agent stopped with an error',
+};
+
+const recordStep = ({
+  db,
+  claim,
+  step,
+  workerId,
+  agent,
+}: {
+  db: Knex;
+  claim: ClaimedRun;
+  step: AgentStep;
+  workerId: string;
+  agent: CodingAgent;
+}) =>
+  withTransaction({
+    db,
+    callback: (trx) =>
+      timelineManager.recordEvent({
+        db: trx,
+        event: {
+          ticketId: claim.ticket.id,
+          runId: claim.run.id,
+          actor: workerId,
+          type: step.type,
+          message: step.message,
+          simulated: agent.simulated,
+          payload: step.payload,
+        },
+      }),
+  });
+
+// The error text is not stored on the timeline: it may carry secrets, and redaction is not
+// built yet. It reaches the log only.
+const runAgent = ({
+  db,
+  claim,
+  agent,
+  workerId,
+  logger,
+}: {
+  db: Knex;
+  claim: ClaimedRun;
+  agent: CodingAgent;
+  workerId: string;
+  logger: Logger;
+}): Promise<AgentOutcome> =>
+  agent
+    .workTicket({
+      ticket: claim.ticket,
+      reportStep: async (step) => {
+        await recordStep({ db, claim, step, workerId, agent });
+      },
+    })
+    .catch((error: unknown) => {
+      logger.error({ err: error, runId: claim.run.id, workerId }, 'agent failed');
+
+      return AGENT_ERROR_OUTCOME;
+    });
+
+export const workClaimedRun = async ({
+  db,
+  claim,
+  agent,
+  workerId,
+  logger,
+}: {
+  db: Knex;
+  claim: ClaimedRun;
+  agent: CodingAgent;
+  workerId: string;
+  logger: Logger;
+}): Promise<Run> => {
+  const outcome = await runAgent({ db, claim, agent, workerId, logger });
+
+  return withTransaction({
+    db,
+    callback: async (trx) => {
+      const run = await runManager.updateOne({
+        db: trx,
+        runId: claim.run.id,
+        status: outcome.status,
+      });
+
+      await timelineManager.recordEvent({
+        db: trx,
+        event: {
+          ticketId: claim.ticket.id,
+          runId: claim.run.id,
+          actor: workerId,
+          type: 'run_finished',
+          message: outcome.message,
+          simulated: agent.simulated,
+          payload: null,
+        },
+        stage: outcome.status === 'succeeded' ? 'done' : 'failed',
+      });
+
+      return run;
+    },
+  });
+};
+
+export const workNextRun = async ({
+  db,
+  agent,
+  workerId,
+  logger,
+}: {
+  db: Knex;
+  agent: CodingAgent;
+  workerId: string;
+  logger: Logger;
+}): Promise<boolean> => {
+  const claim = await claimNextRun({ db, workerId, agent });
+
+  if (!claim) {
+    return false;
+  }
+
+  await workClaimedRun({ db, claim, agent, workerId, logger });
+
+  return true;
+};

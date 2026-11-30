@@ -17,3 +17,13 @@ export const claimNextQueued = ({
   workerId: string;
   agent: string;
 }): Promise<Run | null> => runRepository.claimNextQueued({ db, workerId, agent });
+
+export const updateOne = ({
+  db,
+  runId,
+  status,
+}: {
+  db: Knex;
+  runId: number;
+  status: 'succeeded' | 'failed';
+}): Promise<Run> => runRepository.updateOne({ db, runId, status });

@@ -63,3 +63,26 @@ export const claimNextQueued = async ({
 
   return row ? reverseTransform({ row }) : null;
 };
+
+// clock_timestamp(), not now(): the final transaction also records run_finished, and the run
+// must not read as finished before the events that precede it.
+export const updateOne = async ({
+  db,
+  runId,
+  status,
+}: {
+  db: DbExecutor;
+  runId: number;
+  status: 'succeeded' | 'failed';
+}): Promise<Run> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId })
+    .update({ status, finished_at: db.raw('clock_timestamp()') })
+    .returning<RunRow[]>('*');
+
+  if (!row) {
+    throw new Error(`Run ${runId} is missing`);
+  }
+
+  return reverseTransform({ row });
+};
