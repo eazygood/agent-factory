@@ -7,3 +7,5 @@ import * as repoRepository from '../repositories/repo-repository.ts';
 // while every call only passes through.
 export const upsertOne = ({ db, repo }: { db: Knex; repo: NewRepo }): Promise<Repo> =>
   repoRepository.upsertOne({ db, repo });
+
+export const findMany = ({ db }: { db: Knex }): Promise<Repo[]> => repoRepository.findMany({ db });

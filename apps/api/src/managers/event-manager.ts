@@ -12,3 +12,19 @@ export const createOne = ({
   db: Knex;
   event: NewTicketEvent;
 }): Promise<TicketEvent> => eventRepository.createOne({ db, event });
+
+export const findLatestByTicketIds = ({
+  db,
+  ticketIds,
+}: {
+  db: Knex;
+  ticketIds: number[];
+}): Promise<TicketEvent[]> => eventRepository.findLatestByTicketIds({ db, ticketIds });
+
+export const findMany = ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<TicketEvent[]> => eventRepository.findMany({ db, ticketId });

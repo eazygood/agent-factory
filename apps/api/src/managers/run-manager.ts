@@ -27,3 +27,11 @@ export const updateOne = ({
   runId: number;
   status: 'succeeded' | 'failed';
 }): Promise<Run> => runRepository.updateOne({ db, runId, status });
+
+export const findLatestByTicketIds = ({
+  db,
+  ticketIds,
+}: {
+  db: Knex;
+  ticketIds: number[];
+}): Promise<Run[]> => runRepository.findLatestByTicketIds({ db, ticketIds });

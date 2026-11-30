@@ -48,3 +48,9 @@ export const upsertOne = async ({ db, repo }: { db: DbExecutor; repo: NewRepo })
 
   return reverseTransform({ row: row! });
 };
+
+export const findMany = async ({ db }: { db: DbExecutor }): Promise<Repo[]> => {
+  const rows = await db<RepoRow>(DbTables.Repos).orderBy([{ column: 'owner' }, { column: 'name' }]);
+
+  return rows.map((row) => reverseTransform({ row }));
+};

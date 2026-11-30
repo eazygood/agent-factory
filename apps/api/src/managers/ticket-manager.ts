@@ -36,3 +36,6 @@ export const updateOne = ({
   ticketId: number;
   stage?: TicketStage;
 }): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage });
+
+export const findMany = ({ db, repoId }: { db: Knex; repoId: number | null }): Promise<Ticket[]> =>
+  ticketRepository.findMany({ db, repoId });

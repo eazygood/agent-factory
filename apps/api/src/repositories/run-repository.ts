@@ -86,3 +86,23 @@ export const updateOne = async ({
 
   return reverseTransform({ row });
 };
+
+// The newest run per ticket: DISTINCT ON keeps the first row of each ticket in this order.
+export const findLatestByTicketIds = async ({
+  db,
+  ticketIds,
+}: {
+  db: DbExecutor;
+  ticketIds: number[];
+}): Promise<Run[]> => {
+  const rows = await db<RunRow>(DbTables.Runs)
+    .distinctOn('ticket_id')
+    .whereIn('ticket_id', ticketIds)
+    .orderBy([
+      { column: 'ticket_id' },
+      { column: 'created_at', order: 'desc' },
+      { column: 'id', order: 'desc' },
+    ]);
+
+  return rows.map((row) => reverseTransform({ row }));
+};

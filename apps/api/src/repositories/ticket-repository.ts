@@ -102,3 +102,19 @@ export const updateOne = async ({
     .where({ id: ticketId })
     .update({ ...(stage && { stage }), updated_at: db.raw('clock_timestamp()') });
 };
+
+export const findMany = async ({
+  db,
+  repoId,
+}: {
+  db: DbExecutor;
+  repoId: number | null;
+}): Promise<Ticket[]> => {
+  const query = db<TicketRow>(DbTables.Tickets).orderBy([
+    { column: 'updated_at', order: 'desc' },
+    { column: 'id', order: 'desc' },
+  ]);
+  const rows = await (repoId === null ? query : query.where({ repo_id: repoId }));
+
+  return rows.map((row) => reverseTransform({ row }));
+};

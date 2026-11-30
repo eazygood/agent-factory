@@ -55,3 +55,37 @@ export const createOne = async ({
 
   return reverseTransform({ row: row! });
 };
+
+// The newest event per ticket: DISTINCT ON keeps the first row of each ticket in this order.
+export const findLatestByTicketIds = async ({
+  db,
+  ticketIds,
+}: {
+  db: DbExecutor;
+  ticketIds: number[];
+}): Promise<TicketEvent[]> => {
+  const rows = await db<EventRow>(DbTables.Events)
+    .distinctOn('ticket_id')
+    .whereIn('ticket_id', ticketIds)
+    .orderBy([
+      { column: 'ticket_id' },
+      { column: 'created_at', order: 'desc' },
+      { column: 'id', order: 'desc' },
+    ]);
+
+  return rows.map((row) => reverseTransform({ row }));
+};
+
+export const findMany = async ({
+  db,
+  ticketId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+}): Promise<TicketEvent[]> => {
+  const rows = await db<EventRow>(DbTables.Events)
+    .where({ ticket_id: ticketId })
+    .orderBy([{ column: 'created_at' }, { column: 'id' }]);
+
+  return rows.map((row) => reverseTransform({ row }));
+};
