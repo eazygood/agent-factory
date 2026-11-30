@@ -1,0 +1,31 @@
+{
+  "name": "@agent-factory/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node src/server.ts",
+    "worker": "node src/worker/run-worker.ts",
+    "intake:sample": "node src/cli/submit-sample-issue.ts",
+    "test": "vitest run --project unit",
+    "typecheck": "tsc --noEmit",
+    "test:integration": "vitest run --project integration",
+    "db:migrate": "node src/migrate.ts",
+    "db:make": "tsx node_modules/knex/bin/cli.js --knexfile knexfile.ts migrate:make -x ts"
+  },
+  "dependencies": {
+    "@agent-factory/contracts": "workspace:*",
+    "@fastify/helmet": "13.2.0",
+    "fastify": "5.12.8",
+    "fastify-plugin": "^6.0.1",
+    "knex": "3.3.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "tsx": "4.23.15",
+    "vitest": "5.1.0"
+  }
+}
