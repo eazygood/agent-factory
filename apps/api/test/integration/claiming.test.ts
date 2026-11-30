@@ -11,8 +11,18 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 const CONCURRENT_CLAIMERS = 8;
 const QUEUED_RUNS = 20;
 const CLAIMER_LOOPS = 5;
+const LOCK_GUARD_MS = 2000;
 
 type Row = Record<string, unknown>;
+
+// A regression that waits on the locked row would hang the suite; this fails fast instead.
+const withinGuard = <T>({ promise }: { promise: Promise<T> }): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('claim blocked on a locked run')), LOCK_GUARD_MS);
+    }),
+  ]);
 
 describe('claimNextRun', () => {
   const db = useMigratedDatabase();
@@ -37,6 +47,8 @@ describe('claimNextRun', () => {
       simulated: false,
       message: 'Claimed by worker-a',
       ticket_id: ticketId,
+      run_id: claim?.run.id,
+      payload: { agent: 'simulated' },
     });
   });
 
@@ -87,5 +99,69 @@ describe('claimNextRun', () => {
 
     expect(runIds).toHaveLength(QUEUED_RUNS);
     expect(new Set(runIds).size).toBe(QUEUED_RUNS);
+  });
+
+  it('skips a run locked by another transaction instead of waiting on it', async () => {
+    await intakeIssue({ db, intake: sampleIntake({ number: 1 }) });
+    await intakeIssue({ db, intake: sampleIntake({ number: 2 }) });
+    const [headRunId, secondRunId] = (
+      await db<{ id: number }>(DbTables.Runs).orderBy('id').select('id')
+    ).map((row) => row.id);
+    const holder = await db.transaction();
+
+    try {
+      await holder.raw(
+        "SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1 FOR UPDATE",
+      );
+
+      const second = await withinGuard({
+        promise: claimNextRun({ db, workerId: 'worker-a', agent }),
+      });
+      const none = await withinGuard({
+        promise: claimNextRun({ db, workerId: 'worker-b', agent }),
+      });
+
+      expect(second?.run.id).toBe(secondRunId);
+      expect(none).toBeNull();
+    } finally {
+      await holder.rollback();
+    }
+
+    const head = await claimNextRun({ db, workerId: 'worker-c', agent });
+
+    expect(head?.run.id).toBe(headRunId);
+  });
+
+  it('rolls the claim back when recording run_claimed fails', async () => {
+    const { ticketId } = await intakeIssue({ db, intake: sampleIntake() });
+
+    try {
+      await db.raw(`
+      CREATE FUNCTION fail_run_claimed() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.type = 'run_claimed' THEN RAISE EXCEPTION 'run_claimed insert refused'; END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql`);
+      await db.raw(
+        'CREATE TRIGGER fail_run_claimed BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION fail_run_claimed()',
+      );
+
+      await expect(claimNextRun({ db, workerId: 'worker-a', agent })).rejects.toThrow(
+        'run_claimed insert refused',
+      );
+    } finally {
+      await db.raw('DROP TRIGGER IF EXISTS fail_run_claimed ON events');
+      await db.raw('DROP FUNCTION IF EXISTS fail_run_claimed()');
+    }
+
+    expect(await db<Row>(DbTables.Runs).first()).toMatchObject({
+      status: 'queued',
+      worker_id: null,
+      claimed_at: null,
+    });
+    expect(await db<Row>(DbTables.Tickets).where({ id: ticketId }).first()).toMatchObject({
+      stage: 'queued',
+    });
+    expect(await countEvents({ db, type: 'run_claimed' })).toBe(0);
   });
 });
