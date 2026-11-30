@@ -18,7 +18,7 @@ const managerRules = ({ ownRepository }) => ({
           message: 'Managers call repositories; only withTransaction comes from an adapter.',
         },
         {
-          group: ['**/mediators/**', '**/routes/**', '**/cli/**'],
+          group: ['**/mediators/**', '**/routes/**', '**/cli/**', '**/worker/**'],
           message: 'Managers never call upward.',
         },
         {
@@ -37,7 +37,7 @@ const entryPointRules = {
     {
       patterns: [
         {
-          group: ['**/repositories/**', '**/adapters/**'],
+          group: ['**/repositories/**', '**/adapters/**', '**/mediators/**', '**/routes/**'],
           message: 'The CLIs and the worker call managers only.',
         },
       ],
@@ -65,7 +65,13 @@ export const layerBoundaries = [
         {
           patterns: [
             {
-              group: ['**/managers/**', '**/repositories/**', '**/adapters/**', '**/cli/**'],
+              group: [
+                '**/managers/**',
+                '**/repositories/**',
+                '**/adapters/**',
+                '**/cli/**',
+                '**/worker/**',
+              ],
               message: 'Routes call mediators only.',
             },
           ],
@@ -81,7 +87,13 @@ export const layerBoundaries = [
         {
           patterns: [
             {
-              group: ['**/managers/**', '**/repositories/**', '**/cli/**', '**/routes/**'],
+              group: [
+                '**/managers/**',
+                '**/repositories/**',
+                '**/cli/**',
+                '**/worker/**',
+                '**/routes/**',
+              ],
               message:
                 'Plugins wire infrastructure; they never reach managers, repositories or routes.',
             },
@@ -98,7 +110,13 @@ export const layerBoundaries = [
         {
           patterns: [
             {
-              group: ['**/repositories/**', '**/adapters/**', '**/cli/**', '**/routes/**'],
+              group: [
+                '**/repositories/**',
+                '**/adapters/**',
+                '**/cli/**',
+                '**/worker/**',
+                '**/routes/**',
+              ],
               message: 'Mediators compose managers; they never reach lower or call upward.',
             },
             {
@@ -124,7 +142,13 @@ export const layerBoundaries = [
         {
           patterns: [
             {
-              group: ['**/managers/**', '**/mediators/**', '**/routes/**', '**/cli/**'],
+              group: [
+                '**/managers/**',
+                '**/mediators/**',
+                '**/routes/**',
+                '**/cli/**',
+                '**/worker/**',
+              ],
               message: 'Repositories never call upward.',
             },
             {
