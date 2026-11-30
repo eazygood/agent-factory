@@ -1,0 +1,9 @@
+import type { Knex } from 'knex';
+
+import type { Run } from '../entities/run.ts';
+import * as runRepository from '../repositories/run-repository.ts';
+
+// The one way other managers reach runs, so the table has a single owner even
+// while every call only passes through.
+export const createOne = ({ db, ticketId }: { db: Knex; ticketId: number }): Promise<Run> =>
+  runRepository.createOne({ db, ticketId });
