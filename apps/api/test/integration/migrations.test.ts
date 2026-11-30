@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '../../src/adapters/postgres-adapter.ts';
 import { loadConfig } from '../../src/config/index.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
+import { emptyTables, migrateFresh } from '../support/integration-db.ts';
 
 const UNIQUE_VIOLATION = '23505';
 const PG_SLEEP_SECONDS = 0.01;
@@ -15,7 +16,7 @@ describe('core schema migration', () => {
 
   beforeAll(async () => {
     db = createDatabase({ config: loadConfig({ env: process.env }) });
-    await db.migrate.rollback(undefined, true);
+    await migrateFresh({ db });
   });
 
   afterAll(async () => {
@@ -51,6 +52,9 @@ describe('core schema migration', () => {
   });
 
   it('refuses a second repo with the same github id', async () => {
+    await emptyTables({ db });
+    await insertRepo();
+
     const repo = { github_id: 1, owner: 'o', name: 'n' };
 
     await expect(db(DbTables.Repos).insert(repo)).rejects.toMatchObject({
@@ -59,9 +63,11 @@ describe('core schema migration', () => {
   });
 
   it('stamps each event with its own insert time, even inside one transaction', async () => {
-    const [ticket] = (await db(DbTables.Tickets).select('id').where({ issue_number: 7 })) as {
-      id: number;
-    }[];
+    await emptyTables({ db });
+    const repoId = await insertRepo();
+    const [ticket] = await db(DbTables.Tickets)
+      .insert({ repo_id: repoId, issue_number: 7, title: 't', stage: 'queued' })
+      .returning<{ id: number }[]>('id');
     const event = { ticket_id: ticket!.id, actor: 'a', type: 'ticket_created', message: 'm' };
 
     const [eventA, eventB] = await db.transaction(async (trx) => {

@@ -14,7 +14,7 @@ export const migrateFresh = async ({ db }: { db: Knex }): Promise<void> => {
 // One statement empties every table and restarts the id sequences, so a test never sees a
 // previous test's ids; CASCADE covers the foreign keys between them.
 export const emptyTables = async ({ db }: { db: Knex }): Promise<void> => {
-  const tables = [DbTables.Repos, DbTables.Tickets, DbTables.Runs, DbTables.Events].join(', ');
+  const tables = Object.values(DbTables).join(', ');
 
   await db.raw(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
 };

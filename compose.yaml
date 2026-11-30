@@ -14,7 +14,9 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U agent_factory -d agent_factory']
+      # TCP, not the default unix socket: the first-boot init server listens on the socket only,
+      # so a socket probe passes before agent_factory_test exists.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U agent_factory -d agent_factory']
       interval: 5s
       timeout: 3s
       retries: 20
