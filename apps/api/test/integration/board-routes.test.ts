@@ -10,8 +10,6 @@ import { claimNextRun, workNextRun } from '../../src/managers/worker-manager.ts'
 import { sampleIntake } from '../support/intake-fixtures.ts';
 import { emptyTables, migrateFresh } from '../support/integration-db.ts';
 
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
 const UNKNOWN_ID = 999;
 
 describe('board routes', () => {
@@ -48,12 +46,13 @@ describe('board routes', () => {
   it('returns a card per ticket, most recently updated first', async () => {
     const first = await intakeIssue({ db: app.db, intake: sampleIntake({ number: 1 }) });
 
-    await intakeIssue({ db: app.db, intake: sampleIntake({ number: 2 }) });
+    const second = await intakeIssue({ db: app.db, intake: sampleIntake({ number: 2 }) });
+
     await intakeIssue({ db: app.db, intake: sampleIntake({ number: 1 }) });
 
     const tickets = await readBoard();
 
-    expect(tickets.map((card) => card.id)[0]).toBe(first.ticketId);
+    expect(tickets.map((card) => card.id)).toEqual([first.ticketId, second.ticketId]);
     expect(tickets[0]).toMatchObject({
       stage: 'queued',
       repo: { owner: 'demo', name: 'async-utils' },
@@ -105,7 +104,18 @@ describe('board routes', () => {
   it('rejects a non-numeric repoId with 400', async () => {
     const response = await getJson('/api/tickets?repoId=abc');
 
-    expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(response.statusCode).toBe(400);
+    expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
+  });
+
+  it.each([
+    ['a repoId beyond the integer column', '/api/tickets?repoId=3000000000'],
+    ['a ticket id beyond the integer column', '/api/tickets/3000000000'],
+    ['a ticket id in exponent notation beyond the integer column', '/api/tickets/1e10'],
+  ])('rejects %s with 400', async (_label, url) => {
+    const response = await getJson(url);
+
+    expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
@@ -113,9 +123,9 @@ describe('board routes', () => {
     const unknown = await getJson(`/api/tickets/${UNKNOWN_ID}`);
     const malformed = await getJson('/api/tickets/abc');
 
-    expect(unknown.statusCode).toBe(HTTP_NOT_FOUND);
+    expect(unknown.statusCode).toBe(404);
     expect(ApiErrorBodySchema.parse(unknown.json()).error.code).toBe('not_found');
-    expect(malformed.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(malformed.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(malformed.json()).error.code).toBe('invalid_request');
   });
 });

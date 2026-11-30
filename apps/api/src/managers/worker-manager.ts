@@ -92,7 +92,7 @@ const recordStep = ({
 
 // The error text is not stored on the timeline: it may carry secrets, and redaction is not
 // built yet. It reaches the log only.
-const runAgent = ({
+const runAgent = async ({
   db,
   claim,
   agent,
@@ -104,19 +104,22 @@ const runAgent = ({
   agent: CodingAgent;
   workerId: string;
   logger: Logger;
-}): Promise<AgentOutcome> =>
-  agent
-    .workTicket({
+}): Promise<AgentOutcome> => {
+  try {
+    return await agent.workTicket({
       ticket: claim.ticket,
+      // A step that cannot be recorded fails the run as an agent error: the agent must not
+      // run on without its timeline.
       reportStep: async (step) => {
         await recordStep({ db, claim, step, workerId, agent });
       },
-    })
-    .catch((error: unknown) => {
-      logger.error({ err: error, runId: claim.run.id, workerId }, 'agent failed');
-
-      return AGENT_ERROR_OUTCOME;
     });
+  } catch (error: unknown) {
+    logger.error({ err: error, runId: claim.run.id, workerId }, 'agent failed');
+
+    return AGENT_ERROR_OUTCOME;
+  }
+};
 
 export const workClaimedRun = async ({
   db,

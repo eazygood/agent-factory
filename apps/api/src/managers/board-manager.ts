@@ -17,9 +17,6 @@ export type BoardEntry = {
   latestEvent: TicketEvent | null;
 };
 
-const byTicketId = <T extends { ticketId: number }>({ items }: { items: T[] }) =>
-  new Map(items.map((item) => [item.ticketId, item]));
-
 // Four reads joined in memory by id, so the board costs a fixed number of queries however many
 // tickets it holds. Repos are listed whole: the demo has few, and every ticket's repo is among them.
 const toEntries = async ({
@@ -36,8 +33,8 @@ const toEntries = async ({
     eventManager.findLatestByTicketIds({ db, ticketIds }),
   ]);
   const repoById = new Map(repos.map((repo) => [repo.id, repo]));
-  const runByTicket = byTicketId({ items: runs });
-  const eventByTicket = byTicketId({ items: events });
+  const runByTicket = new Map(runs.map((run) => [run.ticketId, run]));
+  const eventByTicket = new Map(events.map((event) => [event.ticketId, event]));
 
   return tickets.map((ticket) => {
     const repo = repoById.get(ticket.repoId);

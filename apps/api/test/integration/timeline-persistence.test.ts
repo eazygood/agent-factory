@@ -59,6 +59,20 @@ describe('timeline persistence', () => {
       'check_ran',
       'run_finished',
     ]);
+    expect(timeline.events.map((event) => event.simulated)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(timeline.events[2]).toMatchObject({
+      type: 'run_claimed',
+      actor: 'worker-a',
+      payload: { agent: 'simulated' },
+    });
     expect(timeline.ticket).toMatchObject({
       stage: 'done',
       currentRun: { status: 'succeeded', workerId: 'worker-a', simulated: true },

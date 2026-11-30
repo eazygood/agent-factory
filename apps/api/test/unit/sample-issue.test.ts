@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  DEMO_ISSUE_BODY,
-  DEMO_REPOSITORY,
-  buildSampleIssue,
-  githubIdForRepo,
-} from '../../src/cli/sample-issue.ts';
+import { DEMO_ISSUE_BODY, DEMO_REPOSITORY, buildSampleIssue } from '../../src/cli/sample-issue.ts';
+
+// Pinned: a changed hash would quietly create a second repo for the same --repo value.
+const PINNED_BILLING_API_ID = 651_161_336;
 
 const build = (overrides: Partial<Parameters<typeof buildSampleIssue>[0]> = {}) =>
   buildSampleIssue({ issueNumber: null, fail: false, repo: null, ...overrides });
@@ -40,7 +38,7 @@ describe('buildSampleIssue', () => {
     const one = build({ repo: 'demo/billing-api' });
 
     expect(one.repository).toMatchObject({ owner: 'demo', name: 'billing-api' });
-    expect(one.repository.githubId).toBe(githubIdForRepo({ fullName: 'demo/billing-api' }));
+    expect(one.repository.githubId).toBe(PINNED_BILLING_API_ID);
     expect(one.repository.githubId).not.toBe(DEMO_REPOSITORY.githubId);
     expect(build({ repo: 'demo/billing-api' }).repository.githubId).toBe(one.repository.githubId);
   });

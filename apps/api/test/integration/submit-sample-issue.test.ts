@@ -9,8 +9,6 @@ import { buildSampleIssue, submitSampleIssue } from '../../src/cli/sample-issue.
 import { loadConfig } from '../../src/config/index.ts';
 import { emptyTables, migrateFresh } from '../support/integration-db.ts';
 
-const HTTP_OK = 200;
-const HTTP_CREATED = 201;
 const UNUSED_PORT = 1;
 
 const demoIntake = () => buildSampleIssue({ issueNumber: null, fail: false, repo: null });
@@ -35,7 +33,7 @@ describe('submitSampleIssue', () => {
     const first = await submitSampleIssue({ apiUrl, intake });
     const second = await submitSampleIssue({ apiUrl, intake });
 
-    expect([first.status, second.status]).toEqual([HTTP_CREATED, HTTP_OK]);
+    expect([first.status, second.status]).toEqual([201, 200]);
     expect(second.result).toEqual({ ticketId: first.result.ticketId, created: false });
   });
 
@@ -49,7 +47,10 @@ describe('submitSampleIssue', () => {
     });
     const { message } = ApiErrorBodySchema.parse(refusal.json()).error;
 
-    await expect(submitSampleIssue({ apiUrl, intake })).rejects.toThrow(message);
+    const rejection = expect(submitSampleIssue({ apiUrl, intake })).rejects;
+
+    await rejection.toThrow(message);
+    await rejection.not.toThrow('Is the API running');
   });
 
   it('says the API is not reachable when nothing listens', async () => {

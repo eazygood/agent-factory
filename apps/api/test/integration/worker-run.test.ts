@@ -83,7 +83,27 @@ describe('workNextRun', () => {
     expect(await db<Row>(DbTables.Events).where({ type: 'run_finished' }).first()).toMatchObject({
       message: 'Run failed: the agent stopped with an error',
     });
+    const events = await db<Row>(DbTables.Events);
+
+    expect(
+      JSON.stringify(events.map(({ message, payload }) => ({ message, payload }))),
+    ).not.toContain('boom');
     expect(logger.error).toHaveBeenCalledOnce();
+  });
+
+  it('fails the run and ticket when the agent throws before returning a promise', async () => {
+    await intakeIssue({ db, intake: sampleIntake() });
+
+    await workOne(
+      fakeAgent({
+        workTicket: () => {
+          throw new Error('boom');
+        },
+      }),
+    );
+
+    expect(await db<Row>(DbTables.Runs).first()).toMatchObject({ status: 'failed' });
+    expect(await db<Row>(DbTables.Tickets).first()).toMatchObject({ stage: 'failed' });
   });
 
   it('returns false when nothing is queued', async () => {

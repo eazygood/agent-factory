@@ -31,7 +31,7 @@ export type AppConfig = {
   logLevel: z.infer<typeof LogLevelSchema>;
   apiHost: string;
   apiPort: number;
-  agent: 'simulated';
+  agent: z.infer<typeof EnvSchema>['AGENT'];
   workerId: string | null;
   workerPollIntervalMs: number;
   simulatedStepDelayMs: number;

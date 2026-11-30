@@ -1,9 +1,11 @@
+import type { RepoStatus } from '@agent-factory/contracts';
+
 export type Repo = {
   id: number;
   githubId: number;
   owner: string;
   name: string;
-  status: 'connected';
+  status: RepoStatus;
   createdAt: Date;
   updatedAt: Date;
 };

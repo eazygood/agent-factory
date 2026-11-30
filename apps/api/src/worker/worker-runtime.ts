@@ -29,7 +29,6 @@ export type WorkerRuntime = {
   logger: Logger;
 };
 
-// The worker's composition root: the one place the database and the agent are wired.
 export const createWorkerRuntime = ({ env }: { env: NodeJS.ProcessEnv }): WorkerRuntime => {
   const config = loadConfig({ env });
 

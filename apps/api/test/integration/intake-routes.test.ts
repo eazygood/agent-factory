@@ -13,12 +13,7 @@ const INTAKE_URL = '/api/intake/issues';
 const TITLE_MAX_LENGTH = 256;
 const LABEL_MAX_LENGTH = 50;
 const LABELS_MAX_COUNT = 100;
-const HTTP_OK = 200;
-const HTTP_CREATED = 201;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_FORBIDDEN = 403;
-const HTTP_PAYLOAD_TOO_LARGE = 413;
-const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
+const BEYOND_INT4 = 3_000_000_000;
 
 describe('intake routes', () => {
   let app: FastifyInstance;
@@ -38,12 +33,12 @@ describe('intake routes', () => {
     const first = await post(sampleIntake());
     const second = await post(sampleIntake());
 
-    expect(first.statusCode).toBe(HTTP_CREATED);
+    expect(first.statusCode).toBe(201);
     expect(first.json<IntakeResult>()).toEqual({
       ticketId: expect.any(Number) as number,
       created: true,
     });
-    expect(second.statusCode).toBe(HTTP_OK);
+    expect(second.statusCode).toBe(200);
     expect(second.json<IntakeResult>()).toEqual({
       ticketId: first.json<IntakeResult>().ticketId,
       created: false,
@@ -53,14 +48,14 @@ describe('intake routes', () => {
   it('rejects issue number 0 with invalid_request', async () => {
     const response = await post(sampleIntake({ number: 0 }));
 
-    expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
   it('rejects a payload without repository', async () => {
     const response = await post({ issue: sampleIntake().issue });
 
-    expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
@@ -85,12 +80,13 @@ describe('intake routes', () => {
       'more labels than allowed',
       withIssue({ labels: Array.from({ length: LABELS_MAX_COUNT + 1 }, (_, i) => `l${i}`) }),
     ],
+    ['an issue number beyond the integer column', withIssue({ number: BEYOND_INT4 })],
     ['an owner with a space', withRepository({ owner: 'bad owner' })],
     ['a repo name with a slash', withRepository({ name: 'bad/name' })],
   ])('rejects %s with invalid_request', async (_label, intake) => {
     const response = await post(intake);
 
-    expect(response.statusCode).toBe(HTTP_BAD_REQUEST);
+    expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
@@ -102,7 +98,7 @@ describe('intake routes', () => {
       payload: JSON.stringify(sampleIntake()),
     });
 
-    expect(response.statusCode).toBe(HTTP_UNSUPPORTED_MEDIA_TYPE);
+    expect(response.statusCode).toBe(415);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
   });
 
@@ -114,7 +110,7 @@ describe('intake routes', () => {
       payload: sampleIntake(),
     });
 
-    expect(response.statusCode).toBe(HTTP_FORBIDDEN);
+    expect(response.statusCode).toBe(403);
   });
 
   it('refuses a body over the limit', async () => {
@@ -125,6 +121,6 @@ describe('intake routes', () => {
       payload: 'x'.repeat(DEFAULT_APP_LIMITS.bodyLimitBytes + 1),
     });
 
-    expect(response.statusCode).toBe(HTTP_PAYLOAD_TOO_LARGE);
+    expect(response.statusCode).toBe(413);
   });
 });

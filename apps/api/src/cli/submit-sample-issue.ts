@@ -6,7 +6,6 @@ import { loadConfig } from '../config/index.ts';
 import { buildSampleIssue, submitSampleIssue } from './sample-issue.ts';
 
 const REPO_PATTERN = /^[^/\s]+\/[^/\s]+$/;
-const UNREACHABLE_HINT = 'Is the API running? Start it with pnpm dev.';
 
 const ArgsSchema = z.object({
   issue: z.coerce.number().int().positive().optional(),
@@ -52,6 +51,5 @@ try {
     console.error(z.prettifyError(error));
   } else {
     console.error(error instanceof Error ? error.message : String(error));
-    console.error(UNREACHABLE_HINT);
   }
 }

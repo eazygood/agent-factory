@@ -16,22 +16,9 @@ const errorBody = ({ code, message }: ApiErrorBody['error']): ApiErrorBody => ({
   error: { code, message },
 });
 
-export const errorHandler = (
-  error: FastifyError | AppError,
-  request: FastifyRequest,
-  reply: FastifyReply,
-) => {
+export const errorHandler = (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
   if (error instanceof AppError && error.statusCode < HTTP_INTERNAL_SERVER_ERROR) {
     return reply.status(error.statusCode).send(errorBody(error));
-  }
-
-  // A 5xx answers with fixed text; what went wrong is in the error's cause, logged.
-  if (error instanceof AppError) {
-    request.log.warn({ err: error }, 'request failed');
-
-    return reply
-      .status(error.statusCode)
-      .send(errorBody({ code: error.code, message: INTERNAL_ERROR_MESSAGE }));
   }
 
   if (error.validation) {

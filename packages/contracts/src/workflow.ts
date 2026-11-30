@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
 // The order of each list matches the CHECK constraint in the core-tables migration.
+export const RepoStatusSchema = z.enum(['connected']);
+
+export type RepoStatus = z.infer<typeof RepoStatusSchema>;
+
 export const TicketStageSchema = z.enum(['queued', 'in_progress', 'done', 'failed']);
 
 export type TicketStage = z.infer<typeof TicketStageSchema>;

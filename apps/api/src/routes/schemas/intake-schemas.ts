@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { IntakeIssue } from '../../entities/intake.ts';
+import { INT4_MAX } from './ticket-schemas.ts';
 
 const OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
 const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
@@ -22,7 +23,7 @@ export const IntakeBodySchema = z.object({
     name: z.string().regex(REPO_NAME_PATTERN),
   }),
   issue: z.object({
-    number: z.number().int().positive(),
+    number: z.number().int().positive().max(INT4_MAX),
     title: withoutNul.min(1).max(TITLE_MAX_LENGTH),
     body: withoutNul.max(BODY_MAX_LENGTH).nullable(),
     labels: z.array(withoutNul.min(1).max(LABEL_MAX_LENGTH)).max(LABELS_MAX_COUNT),

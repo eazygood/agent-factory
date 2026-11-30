@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
 import { RepoIdSchema } from './ids.ts';
+import { RepoStatusSchema } from './workflow.ts';
 
 export const RepoViewSchema = z.object({
   id: RepoIdSchema,
   githubId: z.number().int().positive(),
   owner: z.string(),
   name: z.string(),
-  status: z.literal('connected'),
+  status: RepoStatusSchema,
 });
 
 export type RepoView = z.infer<typeof RepoViewSchema>;
