@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 
 import { API_PREFIX } from './api-prefix.ts';
 import { DEFAULT_APP_LIMITS } from './app-limits.ts';
@@ -23,6 +23,10 @@ export const buildApp = async ({
 }): Promise<FastifyInstance> => {
   const app = Fastify({
     logger,
+    // The dashboard polls with GETs every couple of seconds; failures still log from the error handler.
+    logController: new LogController({
+      disableRequestLogging: (request) => request.method === 'GET',
+    }),
     requestTimeout: DEFAULT_APP_LIMITS.requestTimeoutMs,
     bodyLimit: DEFAULT_APP_LIMITS.bodyLimitBytes,
     // Refusals before routing (a malformed URL) get the same envelope as everything else.

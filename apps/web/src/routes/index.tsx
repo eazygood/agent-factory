@@ -1,3 +1,4 @@
+import { RepoIdSchema } from '@agent-factory/contracts';
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 
@@ -5,7 +6,7 @@ import { BoardScreen } from '../features/board/BoardScreen.tsx';
 
 // A bad ?repo= falls back to the unfiltered board instead of an error page.
 const BoardSearchSchema = z.object({
-  repo: z.coerce.number().int().positive().optional().catch(undefined),
+  repo: z.coerce.number().pipe(RepoIdSchema).optional().catch(undefined),
 });
 
 const BoardPage = () => {

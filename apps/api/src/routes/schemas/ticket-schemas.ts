@@ -1,14 +1,14 @@
-import { INT4_MAX } from '@agent-factory/contracts';
+import { RepoIdSchema, TicketIdSchema } from '@agent-factory/contracts';
 import { z } from 'zod';
 
 export const TicketListQuerySchema = z.object({
-  repoId: z.coerce.number().int().positive().max(INT4_MAX).optional(),
+  repoId: z.coerce.number().pipe(RepoIdSchema).optional(),
 });
 
 export type TicketListQuery = z.infer<typeof TicketListQuerySchema>;
 
 export const TicketParamsSchema = z.object({
-  ticketId: z.coerce.number().int().positive().max(INT4_MAX),
+  ticketId: z.coerce.number().pipe(TicketIdSchema),
 });
 
 export type TicketParams = z.infer<typeof TicketParamsSchema>;
