@@ -1,6 +1,8 @@
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
+import { layerBoundaries } from './eslint.boundaries.mjs';
+
 export default tseslint.config(
   {
     ignores: [
@@ -10,6 +12,7 @@ export default tseslint.config(
       '**/playwright-report/**',
       '**/test-results/**',
       '.worktrees/**',
+      '*.mjs',
       '**/routeTree.gen.ts',
     ],
   },
@@ -32,4 +35,5 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],
   },
+  ...layerBoundaries,
 );

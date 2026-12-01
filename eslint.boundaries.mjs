@@ -1,0 +1,168 @@
+// A manager calls only its own entity's repository; another entity is reached through that
+// entity's manager. A manager missing here owns no table and calls no repository.
+const OWN_REPOSITORY_BY_MANAGER = {
+  'apps/api/src/managers/repo-manager.ts': 'repo-repository\\.ts$',
+  'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
+  'apps/api/src/managers/run-manager.ts': 'run-repository\\.ts$',
+  'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
+};
+
+const managerRules = ({ ownRepository }) => ({
+  'no-restricted-imports': [
+    'error',
+    {
+      patterns: [
+        {
+          group: ['**/adapters/**'],
+          allowImportNames: ['withTransaction'],
+          message: 'Managers call repositories; only withTransaction comes from an adapter.',
+        },
+        {
+          group: ['**/mediators/**', '**/routes/**', '**/cli/**', '**/worker/**'],
+          message: 'Managers never call upward.',
+        },
+        {
+          regex: ownRepository ? `/repositories/(?!${ownRepository})` : '/repositories/',
+          message:
+            "A manager calls only its own entity's repository; another entity goes through its manager.",
+        },
+      ],
+    },
+  ],
+});
+
+const entryPointRules = {
+  'no-restricted-imports': [
+    'error',
+    {
+      patterns: [
+        {
+          group: ['**/repositories/**', '**/adapters/**', '**/mediators/**', '**/routes/**'],
+          message: 'The CLIs and the worker call managers only.',
+        },
+      ],
+    },
+  ],
+};
+
+// Layer rules from docs/agent_docs/architecture.md §Layers: dependencies move downward only.
+export const layerBoundaries = [
+  {
+    files: ['apps/api/src/cli/**/*.ts'],
+    rules: entryPointRules,
+  },
+  {
+    files: ['apps/api/src/worker/**/*.ts'],
+    // The composition root wires the database and the agent, as app.ts does for the server.
+    ignores: ['apps/api/src/worker/worker-runtime.ts'],
+    rules: entryPointRules,
+  },
+  {
+    files: ['apps/api/src/routes/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/managers/**',
+                '**/repositories/**',
+                '**/adapters/**',
+                '**/cli/**',
+                '**/worker/**',
+              ],
+              message: 'Routes call mediators only.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/plugins/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/managers/**',
+                '**/repositories/**',
+                '**/cli/**',
+                '**/worker/**',
+                '**/routes/**',
+              ],
+              message:
+                'Plugins wire infrastructure; they never reach managers, repositories or routes.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/mediators/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/repositories/**',
+                '**/adapters/**',
+                '**/cli/**',
+                '**/worker/**',
+                '**/routes/**',
+              ],
+              message: 'Mediators compose managers; they never reach lower or call upward.',
+            },
+            {
+              group: ['./*-mediator.ts'],
+              message:
+                'A mediator never imports a sibling mediator; shared code belongs to a manager.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  { files: ['apps/api/src/managers/**/*.ts'], rules: managerRules({ ownRepository: null }) },
+  ...Object.entries(OWN_REPOSITORY_BY_MANAGER).map(([files, ownRepository]) => ({
+    files: [files],
+    rules: managerRules({ ownRepository }),
+  })),
+  {
+    files: ['apps/api/src/repositories/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/managers/**',
+                '**/mediators/**',
+                '**/routes/**',
+                '**/cli/**',
+                '**/worker/**',
+              ],
+              message: 'Repositories never call upward.',
+            },
+            {
+              group: [
+                './*-repository.ts',
+                '../*-repository.ts',
+                './*-repository/**',
+                '../*-repository/**',
+              ],
+              message: 'A repository serves one entity; composing two is a manager job.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+];
