@@ -1,8 +1,7 @@
-import { Link } from '@tanstack/react-router';
-
 import { isApiError } from '../../api/api-error.ts';
 import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
+import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
 import { TimelineEvent } from './TimelineEvent.tsx';
 import { TimelineHeader } from './TimelineHeader.tsx';
 import styles from './TimelineScreen.module.css';
@@ -17,13 +16,7 @@ export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
   // Only a first load fails hard; a failed poll keeps the last timeline on screen.
   if (timeline.isLoadingError) {
     if (isApiError({ error: timeline.error, code: 'not_found' })) {
-      return (
-        <>
-          <h1>Ticket not found</h1>
-          <p>There is no ticket with this id.</p>
-          <Link to="/">Back to the board</Link>
-        </>
-      );
+      return <NotFoundScreen title="Ticket not found" message="There is no ticket with this id." />;
     }
 
     return (

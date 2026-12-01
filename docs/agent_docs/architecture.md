@@ -107,9 +107,8 @@ sequenceDiagram
     end
 
     loop every WORKER_POLL_INTERVAL_MS
-        W->>DB: tx: UPDATE run ... FOR UPDATE SKIP LOCKED
+        W->>DB: tx: UPDATE run ... FOR UPDATE SKIP LOCKED, event run_claimed, ticket stage in_progress
         alt run claimed
-            W->>DB: event run_claimed, ticket stage in_progress
             W->>G: workTicket({ ticket, reportStep })
             G-->>W: reportStep: file_inspected, edit_prepared, check_ran
             W->>DB: one tx per step, one event each

@@ -13,7 +13,7 @@ const renderRoute = ({ path }: { path: string }) => {
 };
 
 describe('ticket route', () => {
-  it.each(['/tickets/abc', '/tickets/0', '/tickets/1.5'])(
+  it.each(['/tickets/abc', '/tickets/0', '/tickets/1.5', '/tickets/3000000000'])(
     'renders not-found for %s without calling the API',
     async (path) => {
       const fetchStub = stubApi({});

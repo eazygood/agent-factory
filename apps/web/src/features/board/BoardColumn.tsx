@@ -11,7 +11,7 @@ type BoardColumnProps = {
 };
 
 export const BoardColumn = ({ title, cards, now }: BoardColumnProps) => (
-  <section aria-label={boardCopy.columnLabel(title)} className={styles.column}>
+  <section aria-label={`${title} column`} className={styles.column}>
     <h2 className={styles.heading}>{boardCopy.columnHeading({ title, count: cards.length })}</h2>
     {cards.length === 0 ? (
       <p className={styles.empty}>{boardCopy.emptyColumn}</p>

@@ -56,9 +56,7 @@ export const BoardScreen = ({ repoId, onSelectRepo }: BoardScreenProps) => {
         <RepoFilter repoId={repoId} onSelectRepo={onSelectRepo} />
         {board.data && (
           <span className={styles.updated}>
-            {boardCopy.updated(
-              formatRelativeTime({ from: new Date(board.dataUpdatedAt).toISOString(), now }),
-            )}
+            {`Updated ${formatRelativeTime({ from: new Date(board.dataUpdatedAt).toISOString(), now })}`}
           </span>
         )}
       </header>

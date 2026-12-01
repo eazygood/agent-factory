@@ -6,7 +6,5 @@ export const boardCopy = {
   repositoryLabel: 'Repository',
   allRepositories: 'All repositories',
   unassigned: 'unassigned',
-  updated: (age: string) => `Updated ${age}`,
-  columnLabel: (title: string) => `${title} column`,
   columnHeading: ({ title, count }: { title: string; count: number }) => `${title} · ${count}`,
 };

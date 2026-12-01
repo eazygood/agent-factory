@@ -1,5 +1,5 @@
 import { BoardSchema, RepoListSchema } from '@agent-factory/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { apiRequest } from './client.ts';
 import { apiPaths } from './paths.ts';
@@ -17,4 +17,5 @@ export const useBoard = ({ repoId }: { repoId: number | null }) =>
     queryFn: ({ signal }) =>
       apiRequest({ path: apiPaths.tickets({ repoId }), schema: BoardSchema, signal }),
     refetchInterval: BOARD_POLL_INTERVAL_MS,
+    placeholderData: keepPreviousData,
   });

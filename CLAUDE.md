@@ -34,7 +34,7 @@ Docker runtime is Colima. If containers fail, check `colima status`.
 
 **Data flow:** Routes → Mediators → Managers → Repositories → Adapters. Dependencies move
 downward only. Never skip a layer, never call upward. Entry points are `routes/` (HTTP), `cli/`
-(`intake:sample`) and `worker/` (`pnpm worker`). `cli/` and `worker/` call managers only.
+(`intake:sample`) and `worker/` (`pnpm worker`). `cli/` posts to the API over HTTP; `worker/` calls managers only.
 `app.ts` and `worker/worker-runtime.ts` are the composition roots. `eslint.boundaries.mjs`
 enforces the boundaries.
 
@@ -60,8 +60,8 @@ Full detail, with the intake / claim / run sequence, in
 - **SIMULATED comes from stored facts.** On a card, from the current run's `agent`; on an event,
   from `events.simulated`. Intake events and `run_claimed` are never simulated.
 - **Never store agent error text on the timeline.** It may carry secrets; it goes to the log only.
-- **`pg` returns `int8` and `count()` as strings.** Convert with `Number()` in the repository
-  transform.
+- **`pg` returns `int8` and `count()` as strings.** Convert with `Number()` in
+  `reverseTransform`.
 - **Every time column is `timestamptz`.**
 - **Migrations use literals, not imported constants.** A migration is a frozen record.
 - **Object destructuring** for all function arguments: `{ db, ticketId }`.
@@ -99,7 +99,10 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 ## Delivery
 
 - All work happens in `.worktrees/` (gitignored).
-- Branch and commit prefix: `AF-<n>_<short_text>`, 5 words or fewer.
+- Branch: `AF-<n>_<short_text>`, 5 words or fewer.
+- Commit subject: `AF-<n>: <summary>`, ending with the trailer
+  `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+- PR title: `AF-<n>: <summary>`.
 - Default branch is `master`, not `main`.
 - **Never run `git add`, `git commit` or `git push` without an explicit request.**
 - Use the `gh` CLI for all GitHub operations.

@@ -8,7 +8,7 @@ export const createAppRouter = ({ history }: { history?: RouterHistory } = {}) =
   createRouter({
     routeTree,
     history,
-    defaultNotFoundComponent: NotFoundScreen,
+    defaultNotFoundComponent: () => <NotFoundScreen />,
     defaultErrorComponent: RouteErrorScreen,
   });
 

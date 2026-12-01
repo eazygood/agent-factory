@@ -173,6 +173,16 @@ describe('BoardScreen', () => {
     ).toBeVisible();
   });
 
+  it('shows a loading status before the board arrives', async () => {
+    stubApi({
+      'GET /api/repos': respondOk({ body: REPOS }),
+      'GET /api/tickets': () => new Promise<Response>(() => undefined),
+    });
+    renderBoard();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading board…');
+  });
+
   it('shows an error notice when the API is unreachable', async () => {
     stubApi({
       'GET /api/repos': respondOk({ body: REPOS }),

@@ -58,8 +58,8 @@ which an in-process test cannot. Each test kills its children in `afterEach`.
 jsdom with Testing Library (`apps/web/test/setup.ts`). There is no backend: `stubApi` in
 `test/fetch-stub.ts` replaces `fetch`, keyed by `'METHOD /path'`, and an unstubbed request fails
 the test. `test/render.tsx` renders under a fresh `QueryClient` (`renderWithQuery`, or `renderInRouter` for
-components with a `<Link>`); route tests build the real router over a memory history. Cover the
-empty, loading and error state of every screen, and the SIMULATED badge.
+components with a `<Link>`); route tests build the real router over a memory history. Cover every
+reachable empty, loading and error state of every screen, and the SIMULATED badge.
 
 ## Running
 

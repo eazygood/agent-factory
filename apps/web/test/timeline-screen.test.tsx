@@ -1,12 +1,15 @@
 import type { TicketTimeline, TimelineEvent } from '@agent-factory/contracts';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
 
 const TICKET_ID = 7;
+const POLL_INTERVALS_WAITED = 3;
 
 const buildEvent = (overrides: Partial<TimelineEvent>): TimelineEvent => ({
   id: 1,
@@ -111,12 +114,18 @@ describe('TimelineScreen', () => {
   });
 
   it('shows unassigned in the header when the run has no worker yet', async () => {
-    const queued = {
+    const queued: TicketTimeline = {
       ...TIMELINE,
       ticket: {
         ...TIMELINE.ticket,
-        stage: 'queued' as const,
-        currentRun: { ...TIMELINE.ticket.currentRun!, workerId: null },
+        stage: 'queued',
+        currentRun: {
+          id: 3,
+          status: 'queued',
+          workerId: null,
+          agent: null,
+          simulated: false,
+        },
       },
     };
 
@@ -140,6 +149,27 @@ describe('TimelineScreen', () => {
     ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to the board' })).toHaveAttribute('href', '/');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not poll a ticket that was not found', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      const fetchStub = stubApi({
+        [TICKET_PATH]: respondWith({
+          status: 404,
+          body: { error: { code: 'not_found', message: 'No such ticket' } },
+        }),
+      });
+
+      renderTimeline();
+      await screen.findByRole('heading', { level: 1, name: 'Ticket not found' });
+      await vi.advanceTimersByTimeAsync(TIMELINE_POLL_INTERVAL_MS * POLL_INTERVALS_WAITED);
+
+      expect(fetchStub.callCountOf(TICKET_PATH)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows an error notice when the API is unreachable', async () => {

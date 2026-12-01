@@ -3,10 +3,15 @@ import type { ErrorComponentProps } from '@tanstack/react-router';
 
 import { ErrorNotice } from './ErrorNotice.tsx';
 
-export const NotFoundScreen = () => (
+type NotFoundScreenProps = { title?: string; message?: string };
+
+export const NotFoundScreen = ({
+  title = 'Page not found',
+  message = 'There is nothing at this address.',
+}: NotFoundScreenProps) => (
   <>
-    <h2>Page not found</h2>
-    <p>There is nothing at this address.</p>
+    <h1>{title}</h1>
+    <p>{message}</p>
     <Link to="/">Back to the board</Link>
   </>
 );

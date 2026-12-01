@@ -1,13 +1,7 @@
 import type { TicketStage } from '@agent-factory/contracts';
 
 import styles from './StagePill.module.css';
-
-const STAGE_LABELS = {
-  queued: 'Queued',
-  in_progress: 'In progress',
-  done: 'Done',
-  failed: 'Failed',
-} satisfies Record<TicketStage, string>;
+import { STAGE_LABELS } from './stage-labels.ts';
 
 export const StagePill = ({ stage }: { stage: TicketStage }) => (
   <span className={styles.pill} data-stage={stage}>

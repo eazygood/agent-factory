@@ -57,6 +57,17 @@ describe('board route', () => {
     expect(router.state.location.search).toEqual({});
   });
 
+  it('shows the repository from ?repo= as selected', async () => {
+    stubApi({
+      'GET /api/repos': respondOk({ body: REPOS }),
+      'GET /api/tickets?repoId=2': respondOk({ body: EMPTY_BOARD }),
+    });
+
+    renderRoute({ path: '/?repo=2' });
+
+    expect(await screen.findByDisplayValue('demo/billing-api')).toBeInTheDocument();
+  });
+
   it('shows the whole board when ?repo= is not a repository id', async () => {
     const fetchStub = stubApi({
       'GET /api/repos': respondOk({ body: REPOS }),

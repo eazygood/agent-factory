@@ -1,11 +1,10 @@
 import type { TicketCard, TicketStage } from '@agent-factory/contracts';
 
-export const BOARD_COLUMNS: { stage: TicketStage; title: string }[] = [
-  { stage: 'queued', title: 'Queued' },
-  { stage: 'in_progress', title: 'In progress' },
-  { stage: 'done', title: 'Done' },
-  { stage: 'failed', title: 'Failed' },
-];
+import { STAGE_LABELS } from '../../shared/stage-labels.ts';
+
+const BOARD_STAGES: TicketStage[] = ['queued', 'in_progress', 'done', 'failed'];
+
+export const BOARD_COLUMNS = BOARD_STAGES.map((stage) => ({ stage, title: STAGE_LABELS[stage] }));
 
 export const groupCardsByStage = ({ cards }: { cards: TicketCard[] }) => {
   const grouped: Record<TicketStage, TicketCard[]> = {
