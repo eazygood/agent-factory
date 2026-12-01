@@ -1,0 +1,15 @@
+.timeline {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--max-width-page);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

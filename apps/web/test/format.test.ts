@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatRelativeTime } from '../src/shared/format.ts';
+import { formatClockTime, formatRelativeTime } from '../src/shared/format.ts';
 
 describe('formatRelativeTime', () => {
   it.each([
@@ -21,5 +21,13 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime({ from: new Date(now + 30_000).toISOString(), now })).toBe(
       'just now',
     );
+  });
+});
+
+describe('formatClockTime', () => {
+  it('reads zero-padded 24-hour time in the local time zone', () => {
+    const local = new Date(2026, 10, 30, 7, 5, 9);
+
+    expect(formatClockTime({ from: local.toISOString() })).toBe('07:05:09');
   });
 });

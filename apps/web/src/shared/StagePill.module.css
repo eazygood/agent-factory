@@ -1,0 +1,28 @@
+.pill {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.pill[data-stage='in_progress'] {
+  color: #1e4fa8;
+  background: #dbeafe;
+  border-color: #dbeafe;
+}
+
+.pill[data-stage='done'] {
+  color: var(--color-success);
+  background: #dafbe1;
+  border-color: #dafbe1;
+}
+
+.pill[data-stage='failed'] {
+  color: var(--color-danger);
+  background: #ffebe9;
+  border-color: #ffebe9;
+}

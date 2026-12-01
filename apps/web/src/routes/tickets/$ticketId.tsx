@@ -1,11 +1,31 @@
 import { TicketIdSchema } from '@agent-factory/contracts';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, notFound } from '@tanstack/react-router';
+import { z } from 'zod';
 
-// Placeholder so board cards can link to a typed route; the timeline page replaces it.
+import { TimelineScreen } from '../../features/timeline/TimelineScreen.tsx';
+
+const TicketParamsSchema = z.object({ ticketId: z.coerce.number().pipe(TicketIdSchema) });
+
+const TimelinePage = () => {
+  const { ticketId } = Route.useParams();
+
+  return <TimelineScreen ticketId={ticketId} />;
+};
+
 export const Route = createFileRoute('/tickets/$ticketId')({
   params: {
-    parse: ({ ticketId }) => ({ ticketId: TicketIdSchema.parse(Number(ticketId)) }),
+    parse: (params) => {
+      const parsed = TicketParamsSchema.safeParse(params);
+
+      if (!parsed.success) {
+        // The router's notFound() returns a plain object that it recognises by shape, not an Error.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw notFound();
+      }
+
+      return parsed.data;
+    },
     stringify: ({ ticketId }) => ({ ticketId: String(ticketId) }),
   },
-  component: () => null,
+  component: TimelinePage,
 });

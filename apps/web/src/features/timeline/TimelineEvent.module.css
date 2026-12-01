@@ -1,0 +1,37 @@
+.event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.5rem 7rem minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-left: var(--space-1);
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  font-size: 0.8rem;
+  border-left: 2px solid var(--color-border);
+}
+
+.event[data-duplicate='true'] {
+  background: #fff8e1;
+  border-radius: 4px;
+}
+
+.marker {
+  position: absolute;
+  top: 0.7rem;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.marker[data-kind='simulated'] {
+  background: var(--color-muted);
+}
+
+.marker[data-kind='real'] {
+  background: var(--color-accent);
+}
+
+.time,
+.actor {
+  color: var(--color-muted);
+}

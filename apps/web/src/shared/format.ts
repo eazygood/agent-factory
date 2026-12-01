@@ -26,3 +26,11 @@ export const formatRelativeTime = ({ from, now }: { from: string; now: number })
 
   return `${Math.floor(seconds / SECONDS_PER_DAY)}d ago`;
 };
+
+// en-GB gives zero-padded 24-hour HH:MM:SS in the viewer's own time zone.
+export const formatClockTime = ({ from }: { from: string }) =>
+  new Date(from).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
