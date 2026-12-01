@@ -2,7 +2,7 @@ import type { TicketCard as TicketCardData } from '@agent-factory/contracts';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
-import { SimulatedBadge } from '../../shared/SimulatedBadge.tsx';
+import { RunBadge } from '../../shared/RunBadge.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
 import styles from './TicketCard.module.css';
 import { boardCopy } from './board-copy.ts';
@@ -35,7 +35,7 @@ export const TicketCard = ({ card, now }: TicketCardProps) => (
       <span className={styles.chip}>
         {card.repo.owner}/{card.repo.name}
       </span>
-      {card.currentRun?.simulated && <SimulatedBadge />}
+      {card.currentRun && <RunBadge run={card.currentRun} />}
     </span>
     <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
     {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}

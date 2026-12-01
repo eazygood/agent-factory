@@ -26,26 +26,31 @@ const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   createdAt: row.created_at,
 });
 
+// An agent given here reserves the run for that agent; the claim filter below honours it.
 export const createOne = async ({
   db,
   ticketId,
+  agent,
 }: {
   db: DbExecutor;
   ticketId: number;
+  agent?: string | undefined;
 }): Promise<Run> => {
   const [row] = await db(DbTables.Runs)
-    .insert({ ticket_id: ticketId, status: 'queued' })
+    .insert({ ticket_id: ticketId, status: 'queued', agent: agent ?? null })
     .returning<RunRow[]>('*');
 
   return reverseTransform({ row: row! });
 };
 
 // SKIP LOCKED lets concurrent claimers each take a different queued run instead of waiting
-// on the same row; the status guard keeps a run from being claimed twice.
+// on the same row; the status guard keeps a run from being claimed twice. A run reserved for
+// another agent is invisible to this claimer, so the filter lives inside the locking subquery.
 const CLAIM_NEXT_QUEUED_SQL = `
   UPDATE runs SET status = 'running', worker_id = ?, agent = ?, claimed_at = clock_timestamp()
   WHERE status = 'queued' AND id = (
-    SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id
+    SELECT id FROM runs WHERE status = 'queued' AND (agent IS NULL OR agent = ?)
+    ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
   RETURNING *`;
 
@@ -58,8 +63,53 @@ export const claimNextQueued = async ({
   workerId: string;
   agent: string;
 }): Promise<Run | null> => {
-  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_NEXT_QUEUED_SQL, [workerId, agent]);
+  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_NEXT_QUEUED_SQL, [workerId, agent, agent]);
   const [row] = result.rows;
+
+  return row ? reverseTransform({ row }) : null;
+};
+
+// Same shape as the claim above, scoped to one ticket and one reserved agent. It leaves agent
+// alone: intake already stored it, and the filter on it is what keeps another agent out.
+const CLAIM_QUEUED_FOR_AGENT_SQL = `
+  UPDATE runs SET status = 'running', worker_id = ?, claimed_at = clock_timestamp()
+  WHERE status = 'queued' AND id = (
+    SELECT id FROM runs WHERE ticket_id = ? AND status = 'queued' AND agent = ?
+    ORDER BY created_at, id
+    FOR UPDATE SKIP LOCKED LIMIT 1)
+  RETURNING *`;
+
+export const claimQueuedForAgent = async ({
+  db,
+  ticketId,
+  agent,
+  sessionId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+  agent: string;
+  sessionId: string;
+}): Promise<Run | null> => {
+  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_QUEUED_FOR_AGENT_SQL, [
+    sessionId,
+    ticketId,
+    agent,
+  ]);
+  const [row] = result.rows;
+
+  return row ? reverseTransform({ row }) : null;
+};
+
+// The row lock only means something inside a transaction: a concurrent finish waits here, so
+// the status check and the write that follows both see the same run state.
+export const findOneForUpdate = async ({
+  db,
+  runId,
+}: {
+  db: DbExecutor;
+  runId: number;
+}): Promise<Run | null> => {
+  const row = await db<RunRow>(DbTables.Runs).where({ id: runId }).forUpdate().first();
 
   return row ? reverseTransform({ row }) : null;
 };

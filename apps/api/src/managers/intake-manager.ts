@@ -61,7 +61,7 @@ const queueRun = async ({
   intake: IntakeIssue;
   ticketId: number;
 }): Promise<IntakeResult> => {
-  const run = await runManager.createOne({ db, ticketId });
+  const run = await runManager.createOne({ db, ticketId, agent: intake.agent });
 
   await recordIntakeEvent({
     db,

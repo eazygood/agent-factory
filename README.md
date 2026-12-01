@@ -2,7 +2,7 @@
 
 Agent Factory turns issues from connected GitHub repositories into tested, reviewed pull requests. A dashboard shows which agent owns each ticket, what it is doing, and when it needs your input.
 
-Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. There is no GitHub integration and no real agent yet, and everything the worker does is labelled SIMULATED.
+Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. There is no GitHub integration, and everything the worker does is labelled SIMULATED. The only real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)).
 
 Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md).
 
@@ -57,3 +57,30 @@ To repeat the walkthrough from a fresh database (this deletes all dev data and r
 ```bash
 docker compose down -v && docker compose up -d --wait postgres && pnpm db:migrate
 ```
+
+## Run an issue with Claude Code
+
+The `/factory` skill solves a GitHub issue in your terminal while the dashboard follows live. Claude Code does the work in a clone of the issue's repo; the skill registers the ticket, claims it and reports each step to the API, so the card moves and the timeline fills as the session goes.
+
+Install it once, from this checkout:
+
+```bash
+ln -s "$(pwd)/skills/factory" ~/.claude/skills/factory
+```
+
+Then, with `pnpm dev` running, open Claude Code in a clone of the issue's repo:
+
+```text
+/factory https://github.com/owner/name/issues/12
+```
+
+`owner/name#12` works too. The skill talks to `http://localhost:3000`; set `FACTORY_URL` in your shell, or tell it another URL, if the API runs elsewhere. It needs `gh`, `curl`, `jq` and `openssl` on your PATH.
+
+On the dashboard (http://localhost:5173) the card carries a `claude-code` chip with the session id, never SIMULATED, and the simulated worker leaves it alone. Each file read, edit and check the session reports appears on the timeline marked "reported by agent". The run lands in Done when at least one check ran and all exited 0, and in Failed otherwise. The skill never runs `git add`, `git commit` or `git push`.
+
+Known limits:
+
+- A session that dies leaves its run `running`; nothing times it out.
+- A failed run cannot be retried, and running `/factory` on the same issue again is refused with the stage and holder.
+- The API has no authentication. Run it only on localhost.
+- Resetting the dev database (above) clears these tickets too.

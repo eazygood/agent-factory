@@ -5,8 +5,15 @@ import * as runRepository from '../repositories/run-repository.ts';
 
 // The one way other managers reach runs, so the table has a single owner even
 // while every call only passes through.
-export const createOne = ({ db, ticketId }: { db: Knex; ticketId: number }): Promise<Run> =>
-  runRepository.createOne({ db, ticketId });
+export const createOne = ({
+  db,
+  ticketId,
+  agent,
+}: {
+  db: Knex;
+  ticketId: number;
+  agent?: string | undefined;
+}): Promise<Run> => runRepository.createOne({ db, ticketId, agent });
 
 export const claimNextQueued = ({
   db,
@@ -17,6 +24,21 @@ export const claimNextQueued = ({
   workerId: string;
   agent: string;
 }): Promise<Run | null> => runRepository.claimNextQueued({ db, workerId, agent });
+
+export const claimQueuedForAgent = ({
+  db,
+  ticketId,
+  agent,
+  sessionId,
+}: {
+  db: Knex;
+  ticketId: number;
+  agent: string;
+  sessionId: string;
+}): Promise<Run | null> => runRepository.claimQueuedForAgent({ db, ticketId, agent, sessionId });
+
+export const findOneForUpdate = ({ db, runId }: { db: Knex; runId: number }): Promise<Run | null> =>
+  runRepository.findOneForUpdate({ db, runId });
 
 export const updateOne = ({
   db,

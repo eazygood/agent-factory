@@ -22,12 +22,14 @@ flowchart TB
     end
 
     CLI["cli/: pnpm intake:sample"]
+    SKILL["Claude Code session: /factory skill"]
     MAN["Managers"]
     REPO["Repositories"]
     DB[("Postgres")]
 
     UI -->|"REST /api, polled"| R
     CLI -->|"POST /api/intake/issues"| R
+    SKILL -->|"curl: intake, claim, steps, finish"| R
     R --> MED --> MAN
     LOOP --> MAN
     LOOP --> AGENT
@@ -35,8 +37,9 @@ flowchart TB
 ```
 
 `pnpm dev` runs the API and the Vite dev server together; Vite proxies `/api` to the API. The
-CLI reaches the API over HTTP, as a future GitHub webhook would. The worker is its own process
-with its own pool.
+CLI reaches the API over HTTP, as a future GitHub webhook would, and so does a Claude Code
+session running the `/factory` skill (see [External agents](#external-agents)). The worker is its
+own process with its own pool.
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
 `repo`, `ticket`, `errors`).
@@ -75,8 +78,8 @@ boundary, opens it, and hands the executor down.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline.
-- **Orchestrating managers** (`intake-`, `worker-`, `board-manager`) own no table. They call
-  entity managers, and open the transaction where several writes must land together.
+- **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-manager`) own no table.
+  They call entity managers, and open the transaction where several writes must land together.
 
 ### Errors
 
@@ -130,6 +133,66 @@ sequenceDiagram
 - **Failure.** An agent that throws fails the run with a fixed message; the error text goes to the
   log, not the timeline.
 
+## External agents
+
+A Claude Code session can own a ticket instead of the worker. The `/factory` skill
+(`skills/factory/SKILL.md`) drives it with `curl`, and the dashboard follows through the same
+events the worker writes. This is a second seam beside `CodingAgent`: the session pushes its own
+steps over HTTP, so `worker-manager` is not involved.
+
+```mermaid
+sequenceDiagram
+    participant S as /factory skill (Claude Code)
+    participant A as API
+    participant DB as Postgres
+    participant W as Worker (simulated)
+
+    S->>A: POST /api/intake/issues { ..., agent: "claude-code" }
+    A->>DB: tx: INSERT run (queued, agent = claude-code), events
+    Note over W,DB: the worker's claim skips runs reserved for another agent
+    S->>A: POST /api/tickets/:ticketId/claim { agent, sessionId }
+    A->>DB: tx: UPDATE run ... FOR UPDATE SKIP LOCKED, event run_claimed, ticket stage in_progress
+    A-->>S: { runId }
+    loop each file read, edit or check
+        S->>A: POST /api/runs/:runId/steps
+        A->>DB: tx: lock the run row, one event with source agent_reported
+        A-->>S: 201 { eventId }
+    end
+    S->>A: POST /api/runs/:runId/finish { status }
+    A->>DB: tx: lock the run row, run succeeded or failed, event run_finished, ticket stage done or failed
+    A-->>S: { runId, status }
+```
+
+- **Reservation.** Intake takes an optional `agent` and stores it in `runs.agent` on the queued
+  run; there is no new column. The name matches `[a-z][a-z0-9-]{0,31}`, and `simulated` is refused:
+  the badge reads this column, so a client must not be able to claim it.
+- **The worker claim filter.** `claimNextQueued` only sees runs that are unreserved or reserved
+  for the worker's own agent, and the filter sits inside the `SKIP LOCKED` subquery. A run
+  reserved for `claude-code` is invisible to the simulated worker, so the worker never claims it
+  and strands it.
+- **Claim by ticket.** `claimQueuedForAgent` is the same single `UPDATE`, scoped to one ticket and
+  one reserved agent. It sets `worker_id` to the session id and leaves `agent` alone. Re-submitting
+  an issue returns `created: false`, and the skill still claims: the claim finds the queued run if
+  nobody has taken it.
+- **409 means "not yours".** A claim that finds no queued run reserved for that agent answers 409,
+  whether the ticket is missing, the run is unreserved, another agent holds it or it was already
+  claimed. The statement cannot tell them apart and the answer does not try. Steps and finish
+  answer 404 for an unknown run and 409, naming its status, when the run is not `running`. They
+  also answer 409 for a run that is not an external agent's (`agent` null or `simulated`): the
+  worker owns those, and a second `run_finished` would break the one-finish rule. Every 409 uses
+  the `invalid_request` code (`RunConflictError`).
+- **`FOR UPDATE` on steps and finish.** Both lock the run row inside their transaction
+  (`findOneForUpdate`) before checking its status. Two finishes: the second waits, then finds the
+  run finished and gets 409. A step that races a finish either lands before `run_finished` or finds
+  the run closed and gets 409, so no step follows `run_finished` on the timeline.
+- **`source: agent_reported` is the server's word.** Agent events are `simulated: false` and carry
+  `payload.source = "agent_reported"`. The step schema drops any client `payload`; `check_ran`
+  takes `command` and `exitCode` fields and the server builds the payload from them. A message is
+  1 to 500 characters with no NUL. The `run_finished` message is composed by the server ("agent
+  reported success" or "failure"), so agent text and agent errors never reach the timeline.
+- **No auth, no sweep.** The API trusts anyone who can reach it, as the intake does. A session
+  that dies leaves its run `running`; nothing times it out, retries it or cancels it.
+
 ## The agent seam
 
 ```ts
@@ -150,12 +213,17 @@ steps. A ticket labelled `simulate:fail-check` fails its check.
 
 Nothing simulated may read as real, and nothing real as simulated.
 
-| Where                          | Source                                    |
-| ------------------------------ | ----------------------------------------- |
-| Card badge                     | the current run's `agent === 'simulated'` |
-| Timeline event                 | the stored `events.simulated`             |
-| Intake events                  | always `false` (the intake is real)       |
-| `run_claimed`                  | always `false` (the claim is real)        |
-| Agent steps and `run_finished` | `agent.simulated`                         |
+| Where                          | Source                                                              |
+| ------------------------------ | ------------------------------------------------------------------- |
+| Card badge                     | the current run's `agent === 'simulated'`                           |
+| Card agent chip                | any other non-null `runs.agent`: the name and the run's worker id   |
+| Timeline event                 | the stored `events.simulated`                                       |
+| "reported by agent" label      | `payload.source === 'agent_reported'`, set only by the server       |
+| Intake events                  | always `false` (the intake is real)                                 |
+| `run_claimed`                  | always `false` (the claim is real)                                  |
+| Agent steps and `run_finished` | `agent.simulated` (the worker); `false` for an external agent's own |
 
 The badge is computed on the server (`board-mediator.ts`); the web renders it and never infers it.
+An external agent's run shows the chip, never SIMULATED, and its events show "reported by agent":
+the label says the agent reported the step, not that the factory verified it. Both live in
+`RunBadge` and `ReportedByAgentLabel`.
