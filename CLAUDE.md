@@ -4,8 +4,8 @@ Turns issues from connected GitHub repositories into tested, reviewed pull reque
 shows which agent owns each ticket, what it is doing, and when it needs your input.
 
 Milestone 1 is the local workflow: intake, a queue, a **simulated** worker and the dashboard.
-There is no GitHub integration and no real agent yet. Everything a simulated agent does is
-labelled SIMULATED.
+There is no GitHub integration. The only real agent is a Claude Code session driven by the
+`/factory` skill in `skills/factory`; everything a simulated agent does is labelled SIMULATED.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -46,8 +46,9 @@ runtime. Milestone 1 has one implementation, the simulated agent. A real agent r
 touching a manager.
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-` and
-`event-manager` each call only their own repository. `intake-`, `worker-` and `board-manager`
-compose them. `timeline-manager` is the only way to write an event: it also bumps the ticket.
+`event-manager` each call only their own repository. `intake-`, `worker-`, `external-run-` and
+`board-manager` compose them. `timeline-manager` is the only way to write an event: it also bumps
+the ticket.
 
 Full detail, with the intake / claim / run sequence, in
 [`architecture.md`](docs/agent_docs/architecture.md).
@@ -109,10 +110,10 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 
 ## Agent docs
 
-| Document                                             | Content                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, agent seam, SIMULATED |
-| [`database.md`](docs/agent_docs/database.md)         | Four tables, constraints and why, append-only events, migrations            |
-| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test                 |
+| Document                                             | Content                                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, external agents, agent seam, SIMULATED |
+| [`database.md`](docs/agent_docs/database.md)         | Four tables, constraints and why, append-only events, migrations                             |
+| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, the skill walkthrough           |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.

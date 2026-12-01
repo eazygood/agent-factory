@@ -1,0 +1,6 @@
+.label {
+  margin-left: var(--space-1);
+  font-size: 0.7rem;
+  font-style: italic;
+  color: var(--color-muted);
+}

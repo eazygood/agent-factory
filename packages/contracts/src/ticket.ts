@@ -11,6 +11,8 @@ export const RunSummarySchema = z.object({
   simulated: z.boolean(),
 });
 
+export type RunSummary = z.infer<typeof RunSummarySchema>;
+
 export const EventSummarySchema = z.object({
   type: EventTypeSchema,
   message: z.string(),

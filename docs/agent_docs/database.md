@@ -36,7 +36,7 @@ erDiagram
         int ticket_id FK
         varchar status "queued | running | succeeded | failed"
         varchar worker_id "nullable until claimed"
-        varchar agent "nullable until claimed"
+        varchar agent "set at intake for a reserved run, else at claim"
         timestamptz claimed_at
         timestamptz finished_at
         timestamptz created_at

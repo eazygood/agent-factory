@@ -25,3 +25,6 @@ export const EventTypeSchema = z.enum([
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;
+
+// Set by the server on events an external agent reported, so the dashboard can label them.
+export const AGENT_REPORTED_SOURCE = 'agent_reported';

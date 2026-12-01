@@ -5,3 +5,9 @@ export class TicketNotFoundError extends AppError {
     super({ code: 'not_found', message: `Ticket ${ticketId} not found`, statusCode: 404 });
   }
 }
+
+export class RunNotFoundError extends AppError {
+  constructor({ runId }: { runId: number }) {
+    super({ code: 'not_found', message: `Run ${runId} not found`, statusCode: 404 });
+  }
+}

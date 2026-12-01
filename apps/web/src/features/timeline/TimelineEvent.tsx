@@ -1,6 +1,8 @@
 import type { TimelineEvent as TimelineEventData } from '@agent-factory/contracts';
 
+import { ReportedByAgentLabel } from '../../shared/ReportedByAgentLabel.tsx';
 import { SimulatedBadge } from '../../shared/SimulatedBadge.tsx';
+import { isAgentReported } from '../../shared/agent-reported.ts';
 import { formatClockTime } from '../../shared/format.ts';
 import styles from './TimelineEvent.module.css';
 
@@ -14,6 +16,7 @@ export const TimelineEvent = ({ event }: { event: TimelineEventData }) => (
     <span>
       {event.message}
       {event.simulated && <SimulatedBadge />}
+      {isAgentReported({ payload: event.payload }) && <ReportedByAgentLabel />}
     </span>
   </li>
 );

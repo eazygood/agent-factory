@@ -6,6 +6,8 @@ import { DEFAULT_APP_LIMITS } from '../../src/app-limits.ts';
 import { buildApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/index.ts';
 import type { IntakeIssue, IntakeResult } from '../../src/entities/intake.ts';
+import { DbTables } from '../../src/repositories/db-tables.ts';
+import { countRows } from '../support/db-reads.ts';
 import { sampleIntake } from '../support/intake-fixtures.ts';
 import { emptyTables, migrateFresh } from '../support/integration-db.ts';
 
@@ -14,6 +16,8 @@ const TITLE_MAX_LENGTH = 256;
 const LABEL_MAX_LENGTH = 50;
 const LABELS_MAX_COUNT = 100;
 const BEYOND_INT4 = 3_000_000_000;
+
+type Row = Record<string, unknown>;
 
 describe('intake routes', () => {
   let app: FastifyInstance;
@@ -88,6 +92,27 @@ describe('intake routes', () => {
 
     expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
+  });
+
+  it('reserves the run for the agent named in the request', async () => {
+    const response = await post({ ...sampleIntake(), agent: 'claude-code' });
+
+    expect(response.statusCode).toBe(201);
+    expect(
+      await app.db<Row>(DbTables.Runs).where({ ticket_id: response.json<IntakeResult>().ticketId }),
+    ).toEqual([expect.objectContaining({ agent: 'claude-code', status: 'queued' })]);
+  });
+
+  it.each([
+    ['the built-in worker name', 'simulated'],
+    ['a name with a space and capitals', 'Claude Code'],
+  ])('rejects %s as an agent and stores nothing', async (_label, agent) => {
+    const response = await post({ ...sampleIntake(), agent });
+
+    expect(response.statusCode).toBe(400);
+    expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');
+    expect(await countRows({ db: app.db, table: DbTables.Tickets })).toBe(0);
+    expect(await countRows({ db: app.db, table: DbTables.Runs })).toBe(0);
   });
 
   it('refuses a text/plain body', async () => {
