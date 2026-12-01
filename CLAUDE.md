@@ -1,0 +1,115 @@
+# Agent Factory
+
+Turns issues from connected GitHub repositories into tested, reviewed pull requests. A dashboard
+shows which agent owns each ticket, what it is doing, and when it needs your input.
+
+Milestone 1 is the local workflow: intake, a queue, a **simulated** worker and the dashboard.
+There is no GitHub integration and no real agent yet. Everything a simulated agent does is
+labelled SIMULATED.
+
+Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
+
+## Commands
+
+```bash
+docker compose up -d --wait postgres   # Postgres on 127.0.0.1 (dev and test databases)
+pnpm db:migrate                        # apps/api/src/migrate.ts: knex latest
+pnpm dev                               # api on :3000 + web on :5173 (Vite proxies /api)
+pnpm worker                            # one worker; run it in a second terminal for two
+pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
+pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
+pnpm intake:sample --repo owner/name   # a ticket in another repo
+pnpm lint                              # eslint, zero warnings tolerated
+pnpm format                            # prettier (format:check is read-only)
+pnpm typecheck                         # tsc --noEmit, all workspaces
+pnpm test                              # contracts, api unit, web component
+pnpm test:integration                  # needs Postgres running
+pnpm build                             # the web bundle
+pnpm db:make <name>                    # new migration in apps/api/migrations
+```
+
+Docker runtime is Colima. If containers fail, check `colima status`.
+
+## Architecture
+
+**Data flow:** Routes → Mediators → Managers → Repositories → Adapters. Dependencies move
+downward only. Never skip a layer, never call upward. Entry points are `routes/` (HTTP), `cli/`
+(`intake:sample`) and `worker/` (`pnpm worker`). `cli/` and `worker/` call managers only.
+`app.ts` and `worker/worker-runtime.ts` are the composition roots. `eslint.boundaries.mjs`
+enforces the boundaries.
+
+**The server and the worker are separate processes.** They share nothing but Postgres. Intake
+writes a queued run; a worker claims it. Any number of workers can run at once.
+
+**The agent is injected.** The worker gets a `CodingAgent` (`entities/coding-agent.ts`) from its
+runtime. Milestone 1 has one implementation, the simulated agent. A real agent replaces it without
+touching a manager.
+
+**Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-` and
+`event-manager` each call only their own repository. `intake-`, `worker-` and `board-manager`
+compose them. `timeline-manager` is the only way to write an event: it also bumps the ticket.
+
+Full detail, with the intake / claim / run sequence, in
+[`architecture.md`](docs/agent_docs/architecture.md).
+
+## Critical rules
+
+- **The unique constraint and `SKIP LOCKED` decide.** Never read-then-write to dedupe a ticket or
+  claim a run.
+- **Events are append-only.** The event repository exposes no update or delete.
+- **SIMULATED comes from stored facts.** On a card, from the current run's `agent`; on an event,
+  from `events.simulated`. Intake events and `run_claimed` are never simulated.
+- **Never store agent error text on the timeline.** It may carry secrets; it goes to the log only.
+- **`pg` returns `int8` and `count()` as strings.** Convert with `Number()` in the repository
+  transform.
+- **Every time column is `timestamptz`.**
+- **Migrations use literals, not imported constants.** A migration is a frozen record.
+- **Object destructuring** for all function arguments: `{ db, ticketId }`.
+- **CRUD naming:** `createOne`, `findOne`, `findMany`, `updateOne`.
+- **Guard clauses** over `else if`; return early.
+- **Let errors bubble** to the registered Fastify handler; routes never catch.
+- **No magic numbers**; use named constants.
+- Files ≤ 200 lines (enforced by lint). Functions well under 150.
+- Run `pnpm lint && pnpm format && pnpm typecheck && pnpm test` before asking for approval to
+  commit, and `pnpm test:integration` when you touch the API.
+
+## Validation — three boundaries
+
+1. **User input → client** — UX only (feedback, disabled controls).
+2. **Client → API** — a zod schema on every route that takes input (`routes/schemas/`). **The
+   server never trusts the client.**
+3. **API → client** — **parse every response with its contract schema** in the query function,
+   before it reaches a component.
+
+Use the same zod schemas from `packages/contracts` on both sides. `contracts` holds only what the
+API and the web exchange; a schema only the API uses lives beside its layer.
+
+## Frontend rules
+
+- Components ≤ 150–200 lines; split into children beyond that.
+- JSX ≤ 50 lines per component.
+- **Maximum 3 props per component**; group related values into one typed object.
+- No unused props. No hardcoded values; use constants.
+- Server state belongs to TanStack Query. There is no client store.
+- `useEffect` only where genuinely unavoidable.
+- Styles are CSS modules, colocated with the component.
+- Every screen has empty, loading and error states.
+- Comments explain _why_, never _what_, maximum 3 lines.
+
+## Delivery
+
+- All work happens in `.worktrees/` (gitignored).
+- Branch and commit prefix: `AF-<n>_<short_text>`, 5 words or fewer.
+- Default branch is `master`, not `main`.
+- **Never run `git add`, `git commit` or `git push` without an explicit request.**
+- Use the `gh` CLI for all GitHub operations.
+
+## Agent docs
+
+| Document                                             | Content                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, agent seam, SIMULATED |
+| [`database.md`](docs/agent_docs/database.md)         | Four tables, constraints and why, append-only events, migrations            |
+| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test                 |
+
+Local design notes in `docs/superpowers/` are gitignored and not part of the repo.
