@@ -50,7 +50,7 @@ With Postgres up, migrated, `pnpm dev` running, and two terminals each running `
 3. Click the card. The timeline lists every event, including the duplicate line. Refresh the page: the events are identical.
 4. Run `pnpm intake:sample --issue 2 --fail`. The new card lands in Failed.
 5. Run `pnpm intake:sample --repo demo/billing-api`. A second repo chip appears. Filtering by it shows one card.
-6. Press Ctrl-C in each worker terminal. Each prints `stopped`. A run in flight finishes first.
+6. Stop each worker with `kill -TERM <pid>`. It prints `stopped`, and a run in flight finishes first. Ctrl-C through `pnpm worker` ends the worker at once without `stopped`.
 
 To repeat the walkthrough from a fresh database (this deletes all dev data and restarts ids):
 

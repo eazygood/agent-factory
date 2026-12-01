@@ -66,4 +66,17 @@ describe('app', () => {
       error: { code: 'internal', message: 'Internal server error' },
     });
   });
+
+  it('logs no request lines for GET polls', async () => {
+    const lines: string[] = [];
+    const quietApp = await buildApp({
+      config: loadConfig({ env: {} }),
+      logger: { level: 'info', stream: { write: (line: string) => lines.push(line) } },
+    });
+
+    await quietApp.inject({ method: 'GET', url: '/api/health' });
+    await quietApp.close();
+
+    expect(lines.join('')).not.toContain('incoming request');
+  });
 });

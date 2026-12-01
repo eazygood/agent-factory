@@ -1,4 +1,4 @@
-import type { RepoList } from '@agent-factory/contracts';
+import type { RepoList, TicketCard, TicketTimeline } from '@agent-factory/contracts';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,6 +16,24 @@ const REPOS: RepoList = {
 };
 
 const EMPTY_BOARD = { tickets: [] };
+
+const BILLING_REPO = { id: 2, owner: 'demo', name: 'billing-api' };
+
+const BILLING_CARD: TicketCard = {
+  id: 9,
+  repo: BILLING_REPO,
+  issueNumber: 4,
+  title: 'Retry helper swallows errors',
+  stage: 'queued',
+  currentRun: null,
+  latestEvent: null,
+  updatedAt: new Date().toISOString(),
+};
+
+const BILLING_TIMELINE: TicketTimeline = {
+  ticket: { ...BILLING_CARD, currentRun: null },
+  events: [],
+};
 
 const renderRoute = ({ path }: { path: string }) => {
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
@@ -68,15 +86,47 @@ describe('board route', () => {
     expect(await screen.findByDisplayValue('demo/billing-api')).toBeInTheDocument();
   });
 
-  it('shows the whole board when ?repo= is not a repository id', async () => {
-    const fetchStub = stubApi({
+  it.each(['abc', '3000000000'])(
+    'shows the whole board when ?repo=%s is not a repository id',
+    async (repo) => {
+      const fetchStub = stubApi({
+        'GET /api/repos': respondOk({ body: REPOS }),
+        'GET /api/tickets': respondOk({ body: EMPTY_BOARD }),
+      });
+
+      renderRoute({ path: `/?repo=${repo}` });
+
+      expect(await screen.findByText(/No tickets yet/)).toBeVisible();
+      expect(fetchStub.callCountOf('GET /api/tickets')).toBe(1);
+    },
+  );
+
+  it('returns to the filtered board from a ticket timeline', async () => {
+    stubApi({
+      'GET /api/repos': respondOk({ body: REPOS }),
+      'GET /api/tickets?repoId=2': respondOk({ body: { tickets: [BILLING_CARD] } }),
+      'GET /api/tickets/9': respondOk({ body: BILLING_TIMELINE }),
+    });
+    const router = renderRoute({ path: '/?repo=2' });
+
+    await userEvent.click(await screen.findByRole('link', { name: /Retry helper/ }));
+    await userEvent.click(await screen.findByRole('link', { name: '← Board' }));
+
+    expect(await screen.findByDisplayValue('demo/billing-api')).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ repo: 2 });
+  });
+
+  it('goes to the unfiltered board when the timeline was opened directly', async () => {
+    stubApi({
       'GET /api/repos': respondOk({ body: REPOS }),
       'GET /api/tickets': respondOk({ body: EMPTY_BOARD }),
+      'GET /api/tickets/9': respondOk({ body: BILLING_TIMELINE }),
     });
+    const router = renderRoute({ path: '/tickets/9' });
 
-    renderRoute({ path: '/?repo=abc' });
+    await userEvent.click(await screen.findByRole('link', { name: '← Board' }));
 
     expect(await screen.findByText(/No tickets yet/)).toBeVisible();
-    expect(fetchStub.callCountOf('GET /api/tickets')).toBe(1);
+    expect(router.state.location.pathname).toBe('/');
   });
 });
