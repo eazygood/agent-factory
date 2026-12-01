@@ -1,0 +1,13 @@
+.badge {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #8a5a00;
+  background: #fff1cc;
+  border: 1px solid #f0c75e;
+  border-radius: 3px;
+  vertical-align: 1px;
+}

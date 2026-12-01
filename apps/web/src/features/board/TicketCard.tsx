@@ -1,0 +1,47 @@
+import type { TicketCard as TicketCardData } from '@agent-factory/contracts';
+import { Link } from '@tanstack/react-router';
+import type { CSSProperties } from 'react';
+
+import { SimulatedBadge } from '../../shared/SimulatedBadge.tsx';
+import { formatRelativeTime } from '../../shared/format.ts';
+import styles from './TicketCard.module.css';
+import { boardCopy } from './board-copy.ts';
+import { repoColour } from './repo-colour.ts';
+
+type TicketCardProps = {
+  card: TicketCardData;
+  now: number;
+};
+
+// The palette is per repository at runtime, so it reaches the stylesheet as custom properties.
+const colourVars = ({ repoId }: { repoId: number }) => {
+  const colour = repoColour({ repoId });
+
+  return {
+    '--repo-chip': colour.chip,
+    '--repo-text': colour.text,
+    '--repo-edge': colour.edge,
+  } as CSSProperties;
+};
+
+export const TicketCard = ({ card, now }: TicketCardProps) => (
+  <Link
+    to="/tickets/$ticketId"
+    params={{ ticketId: card.id }}
+    className={styles.card}
+    style={colourVars({ repoId: card.repo.id })}
+  >
+    <span className={styles.repoRow}>
+      <span className={styles.chip}>
+        {card.repo.owner}/{card.repo.name}
+      </span>
+      {card.currentRun?.simulated && <SimulatedBadge />}
+    </span>
+    <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
+    {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
+    <span className={styles.meta}>
+      <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
+      <span>{formatRelativeTime({ from: card.updatedAt, now })}</span>
+    </span>
+  </Link>
+);
