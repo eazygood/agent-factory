@@ -86,4 +86,30 @@ describe('worker processes', () => {
       expect(await countEvents({ db, type: 'run_finished' })).toBe(1);
     },
   );
+
+  // pnpm forwards the terminal's SIGINT to the worker, so Ctrl-C delivers it twice.
+  it(
+    'finishes the run in flight when SIGINT arrives twice',
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const worker = start({
+        workerId: 'worker-test-a',
+        env: { ...FAST_WORKER_ENV, SIMULATED_STEP_DELAY_MS: SLOW_STEP_DELAY_MS },
+      });
+
+      await worker.started;
+      await intakeIssue({ db, intake: sampleIntake() });
+      await waitFor({
+        check: async () => (await countEvents({ db, type: 'run_claimed' })) === 1,
+        timeoutMs: CLAIM_TIMEOUT_MS,
+        intervalMs: CLAIM_WAIT_INTERVAL_MS,
+      });
+      worker.child.kill('SIGINT');
+      worker.child.kill('SIGINT');
+
+      expect(await worker.exited).toBe(0);
+      expect(await db<Row>(DbTables.Runs).first()).toMatchObject({ status: 'succeeded' });
+      expect(await countEvents({ db, type: 'run_finished' })).toBe(1);
+    },
+  );
 });

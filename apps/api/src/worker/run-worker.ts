@@ -5,12 +5,12 @@ import { createWorkerRuntime } from './worker-runtime.ts';
 const { config, db, agent, workerId, logger } = createWorkerRuntime({ env: process.env });
 const controller = new AbortController();
 
-// Once, so a second signal falls through to Node's default and ends a shutdown that is
-// taking too long.
+// `on`, not `once`: pnpm forwards the terminal's SIGINT, so Ctrl-C arrives twice, and an
+// unhandled second one would kill the worker before it logs `stopped`. abort() is idempotent.
 const stop = () => controller.abort();
 
-process.once('SIGINT', stop);
-process.once('SIGTERM', stop);
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
 
 logger.info({ workerId }, `worker ${workerId} started`);
 
