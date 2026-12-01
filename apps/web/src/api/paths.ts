@@ -1,0 +1,8 @@
+const API_ROOT = '/api';
+
+export const apiPaths = {
+  repos: `${API_ROOT}/repos`,
+  tickets: ({ repoId }: { repoId: number | null }) =>
+    repoId === null ? `${API_ROOT}/tickets` : `${API_ROOT}/tickets?repoId=${repoId}`,
+  ticket: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}`,
+};

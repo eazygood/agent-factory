@@ -1,7 +1,7 @@
+import { INT4_MAX } from '@agent-factory/contracts';
 import { z } from 'zod';
 
 import type { IntakeIssue } from '../../entities/intake.ts';
-import { INT4_MAX } from './ticket-schemas.ts';
 
 const OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
 const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
