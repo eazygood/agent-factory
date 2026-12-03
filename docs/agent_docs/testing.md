@@ -98,6 +98,10 @@ can clone.
 5. When the session finishes, the card lands in Done if every check it reported exited 0 and in
    Failed otherwise. Run `/factory` with the same URL again: the ticket is reused, the claim
    answers 409, and the skill tells you the stage and who holds it.
+6. After a `succeeded` run the skill shows the changed files and asks before it commits. Answer no
+   and check the worktree is untouched (`git status` shows the edits, no new commit). Answer yes on
+   a run in a repo you can push to and check: only the named files were staged, the PR is a draft,
+   its body says `Closes #<n>` and that the checks are agent-reported, and nothing was merged.
 
 ## Running
 

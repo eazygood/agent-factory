@@ -128,11 +128,39 @@ check ran and every check exited 0. Otherwise send `failed` and say why in the t
 If you abandon the work after the claim (user interrupt, unrecoverable error), finish `failed`
 before you stop. A second finish answers 409; that means the run is already closed.
 
-## 9. Stop before any commit or push
+## 9. Offer a draft PR
 
-Never run `git add`, `git commit` or `git push`. Remove `/tmp/factory-<session>-*` files. End with:
+Skip to step 10 unless you reported `succeeded` in step 8. Running `/factory` is not a request to
+commit or push, so nothing below happens without the user's explicit yes.
+
+1. In the worktree, run `git status --short` and `git diff --stat`. Show the user the changed
+   files, the branch and each check with its exit code, then ask one question: "Commit, push and
+   open a draft PR for owner/name#<n>?" Wait for the answer. Anything but a clear yes: skip to
+   step 10 and run no git write command.
+2. Stage only the files you changed, by name: `git add -- <file> ...`. Never `git add -A` or
+   `git add .`. Commit with the target repository's own message convention and any attribution
+   trailer your instructions require.
+3. `git push -u origin <branch>`. Never force-push. If the push is rejected, stop and tell the user.
+4. Write the PR body to `/tmp/factory-<session>-pr.md` with a quoted heredoc, and the title to
+   `/tmp/factory-<session>-title.txt` the same way, following the repository's title convention.
+   The body has: a short summary of the change; each check with its exit code and the line
+   "Checks were reported by the agent, not by CI."; and `Closes #<n>`. It never has the dashboard
+   URL, a secret or command output.
+5. `gh pr create --draft -R owner/name --head <branch> --title "$(cat /tmp/factory-<session>-title.txt)" --body-file /tmp/factory-<session>-pr.md`.
+   Add `--base <branch>` from `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`
+   when the repository's default branch is not the one your worktree started from.
+6. Never run `gh pr merge` or `gh issue close`. `Closes #<n>` closes the issue when the user
+   merges.
+
+If a command in 2 to 5 fails, say which one, say what is already done (committed, pushed) and
+stop. Do not repair it with a force, a reset or a second attempt that rewrites history.
+
+## 10. Clean up and report
+
+Remove `/tmp/factory-<session>-*` files. End with:
 
 - what changed and where: worktree path and branch
 - each check and its exit code
 - the status you reported
+- the PR URL, or that none was opened (the factory does not record it)
 - the dashboard: `http://localhost:5173/tickets/<ticketId>`
