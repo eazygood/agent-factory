@@ -127,9 +127,9 @@ sequenceDiagram
 - **Claim.** One `UPDATE` with `FOR UPDATE SKIP LOCKED` picks the oldest queued run. Concurrent
   workers each take a different run; none waits and none takes one twice.
 - **In flight.** SIGINT or SIGTERM aborts the idle sleep only. A run already working reaches its
-  final state first, then the worker logs `stopped` and exits. Ctrl-C through `pnpm worker` does
-  not get this far: the process ends without logging `stopped`, so a run in flight may be left
-  `running`. Run the worker with `node` directly, or send SIGTERM.
+  final state first, then the worker logs `stopped` and exits. A repeated signal is ignored, since
+  `pnpm` forwards Ctrl-C and the worker receives SIGINT twice. Only SIGKILL ends a run in flight
+  early, and it can leave the run `running`.
 - **Failure.** An agent that throws fails the run with a fixed message; the error text goes to the
   log, not the timeline.
 

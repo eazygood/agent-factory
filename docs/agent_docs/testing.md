@@ -69,7 +69,7 @@ or `SKIP LOCKED`:
 `worker-processes.test.ts` starts two real workers with `spawnWorker`
 (`test/support/spawn-worker.ts`), which spawns `src/worker/run-worker.ts` with distinct `WORKER_ID`s
 and short poll and step delays. After one queued run, it asserts exactly one `run_claimed` event
-from one of the two ids and one `run_finished`. A second test sends SIGTERM mid-run and asserts
+from one of the two ids and one `run_finished`. Two more send SIGTERM, and SIGINT twice as `pnpm` does, mid-run and assert
 the run still reaches `succeeded` and the process exits 0. It exercises signals and the exit code,
 which an in-process test cannot. Each test kills its children in `afterEach`.
 
