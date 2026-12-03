@@ -76,11 +76,12 @@ Then, with `pnpm dev` running, open Claude Code in a clone of the issue's repo:
 
 `owner/name#12` works too. The skill talks to `http://localhost:3000`; set `FACTORY_URL` in your shell, or tell it another URL, if the API runs elsewhere. It needs `gh`, `curl`, `jq` and `openssl` on your PATH.
 
-On the dashboard (http://localhost:5173) the card carries a `claude-code` chip with the session id, never SIMULATED, and the simulated worker leaves it alone. Each file read, edit and check the session reports appears on the timeline marked "reported by agent". The run lands in Done when at least one check ran and all exited 0, and in Failed otherwise. The skill never runs `git add`, `git commit` or `git push`.
+On the dashboard (http://localhost:5173) the card carries a `claude-code` chip with the session id, never SIMULATED, and the simulated worker leaves it alone. Each file read, edit and check the session reports appears on the timeline marked "reported by agent". The run lands in Done when at least one check ran and all exited 0, and in Failed otherwise. After a successful run the skill asks before it commits, pushes the branch and opens a draft PR that says `Closes #<n>`. Without your yes it runs no git write command, and it never merges or closes the issue itself.
 
 Known limits:
 
 - A session that dies leaves its run `running`; nothing times it out.
 - A failed run cannot be retried, and running `/factory` on the same issue again is refused with the stage and holder.
+- The PR's check results are what the agent reported, not CI, and the factory does not record the PR URL.
 - The API has no authentication. Run it only on localhost.
 - Resetting the dev database (above) clears these tickets too.
