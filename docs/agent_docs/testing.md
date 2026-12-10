@@ -2,12 +2,12 @@
 
 ## Levels
 
-| Level       | Tool                        | Where                        | Covers                                                                                                                                                          |
-| ----------- | --------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids)                                                                                                                    |
-| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas                                 |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping, formatting, the agent chip and the reported-by label                                           |
+| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                   |
+| ----------- | --------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids)                                                                                                                                                                                                                                                             |
+| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas, the `pnpm smee` forwarder's missing-channel exit                                                    |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure` |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label                                                                                                                                                     |
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -40,6 +40,95 @@ the app only exists once `beforeAll` has run. `external-run-fixtures.ts` holds `
 (intake a ticket with a reserved agent, returning `{ ticketId, runId }`), `claimOverHttp`,
 `startClaimedRun` (intake then claim), `claimSimulatedRun` (a run the built-in worker took),
 `postStepOverHttp`, `finishOverHttp` and the `FILE_STEP`, `EDIT_STEP` and `CHECK_STEP` bodies.
+
+`useApiApp({ env })` also takes the environment the app is built from; the webhook suites pass
+`WEBHOOK_ENV`, because without `GITHUB_WEBHOOK_SECRET` and `FACTORY_GITHUB_OWNER` the webhook route
+is not registered. `db-reads.ts` gains `countAllTables`, every table's row count by name, so a test
+can prove a refused request wrote nothing anywhere.
+
+### Signed-fixture helpers
+
+The webhook suites never call the route with a hand-made header. They sign like GitHub does.
+
+- `github-webhook-fixtures.ts`: `TEST_WEBHOOK_SECRET`, `TEST_OWNER` and `WEBHOOK_URL`;
+  `WEBHOOK_ENV` (the process environment plus the secret and the owner); `sign({ body, secret })`,
+  the `sha256=` HMAC of exact bytes; and `deliver({ app, event, payload, deliveryId, signature })`,
+  which serialises the payload once, signs those bytes and `inject`s the request. A `deliveryId`
+  or `signature` of `null` leaves that header out, a string or array overrides it (a wrong
+  signature, or the header sent twice), and the delivery id is a fresh UUID by default.
+- `github-trigger-fixtures.ts`: `issuesLabeled` builds an `issues` `labeled` payload, `labelIssue`
+  delivers it, `connectTriggerRepo` and `disconnectTriggerRepo` deliver the `installation`
+  `created` and `deleted` events for `TRIGGER_REPO`, `readRows` reads a table in id order, and
+  `seedFinishedRuns` plants finished runs on other tickets so the daily cap can be reached without
+  holding any ticket's active-run slot.
+- `repo-config-fixtures.ts`: `seedConfigRepo` leaves a connected repo as installation intake does,
+  `storeConfig` writes the allowlist, the checks or `updated_at` directly, and `readStoredConfig`
+  reads them back.
+- `configure-repo-cli.ts`: `useConfigureRepoCli()` listens on an ephemeral port with one connected
+  repo per test and returns the environment to run the `pnpm repo:configure` entry point against it.
+
+## GitHub intake tests
+
+Unit tests, no database:
+
+- `github-signature.test.ts`: the signature of the raw body is accepted; a different body, a
+  different secret, a missing header, a header without `sha256=` and one of the wrong length are
+  rejected, and the last without throwing.
+- `github-webhook-plugin.test.ts`: a signature header that arrives as an array, or a request with
+  no body at all, is answered 401 and not thrown.
+- `github-webhook-schemas.test.ts`, `-bodies.test.ts` and `-issue.test.ts`: each handled event is
+  read into its `GithubWebhook` kind; an unknown event is `ignored` (an inherited name like
+  `constructor` is not a handler); extra fields GitHub adds are tolerated; text is stripped of NUL
+  and cut to its limit, with the first 100 labels kept; a `__proto__` key pollutes nothing; and the
+  error for a bad payload carries neither payload text nor the JSON parser's message.
+- `config.test.ts`: the secret and the owner are set together or not at all, a short secret and a
+  bad login are rejected, `SMEE_URL` must be https, and a validation error never echoes the secret.
+- `forward-webhooks.test.ts`: `pnpm smee` run with an empty environment prints
+  `Set SMEE_URL in .env to your smee.io channel` and exits 1. The environment is empty so that
+  neither the shell nor a `.env` can supply a channel: no test ever reaches smee.io.
+
+Integration tests, all through the real app with signed requests (`WEBHOOK_ENV`):
+
+- `github-webhook-route.test.ts`: a wrong, missing or doubled signature is 401 and stores nothing; a
+  request without a delivery id is 401 when unsigned and 400 when signed; the signature is checked
+  over the raw bytes (an oddly spaced body that a re-serialisation would change is accepted when
+  signed as sent); a `ping` is
+  acknowledged and stored; an unknown event is stored and ignored; a redelivery answers
+  `duplicate`, and concurrent redeliveries leave exactly one winner; a signed malformed payload is
+  400 and stores no delivery.
+- `github-webhook-route-limits.test.ts`: a body over 1 MiB is refused and stores nothing; exactly
+  1 MiB is accepted, past the 320 KiB global limit; a signed body that is not JSON is refused
+  without echoing it; and the raw-body parser and the 1 MiB limit stay out of the other routes.
+- `github-installation.test.ts`: an installation by the owner connects every repo, with the owner
+  as the only allowed sender; one by another account stores nothing; a repo that intake created
+  first gets the owner once; a rename is followed by the GitHub id; a removed repo or a deleted
+  installation disconnects only its own repos; a reinstall connects again; an ignored delivery is
+  logged with the reason and never the payload.
+- `github-trigger.test.ts`: an allowlisted `factory` label answers 202 and creates a `queued`
+  ticket, a `queued` run for `claude-headless` and the `ticket_created` and `run_queued` events
+  (actor `github-webhook`, not simulated); label and sender match case-insensitively; another
+  label, a sender outside the allowlist, a disconnected repo and a repo never connected do
+  nothing; a label while a run is active records a `duplicate_ignored` event and no new run; two
+  concurrent deliveries leave one ticket and one run.
+- `github-trigger-retry.test.ts`: a `failed` ticket labelled again is retried with a fresh
+  snapshot; a relabel from `review` is ignored and keeps the snapshot; a failed ticket another
+  delivery already requeued is left alone.
+- `github-trigger-limits.test.ts`: the 20-runs-per-day cap stops the next label and counts only the
+  last 24 hours; a null body stays null and an oversized one is cut; the simulated worker never
+  claims a `claude-headless` run.
+- `github-trigger-log.test.ts`: a refused trigger logs the delivery and the reason, and never the
+  label or the text; a queued run logs nothing.
+- `repo-config-routes.test.ts`: allow and disallow lowercase, sort and deduplicate logins; checks
+  are replaced as given; each half is left alone when only the other is patched; the maximums are
+  accepted; an unknown repo is 404 and a cross-site `PATCH` is 403.
+- `configure-repo.test.ts` and `configure-repo-failures.test.ts`: the `pnpm repo:configure` CLI sets
+  the allowlist and the checks and prints them, matches the repo case-insensitively, prefers the
+  connected repo over an older disconnected one of the same name, and exits 1 with only a message
+  (no stack trace, no file content) for an unknown repo, an API refusal, a missing or invalid
+  checks file or an unreachable API.
+- `migrations.test.ts` covers the milestone 2 schema: one `queued` or `running` run per ticket while
+  finished runs do not count, a repeated delivery id refused, the new states accepted, and `down`
+  stepping past rows that use them.
 
 ## Concurrency tests
 
@@ -102,6 +191,44 @@ can clone.
    and check the worktree is untouched (`git status` shows the edits, no new commit). Answer yes on
    a run in a repo you can push to and check: only the named files were staged, the PR is a draft,
    its body says `Closes #<n>` and that the checks are agent-reported, and nothing was merged.
+
+## GitHub intake: a manual acceptance walkthrough
+
+The integration tests sign their own requests, so none of them crosses smee.io or talks to GitHub.
+This walkthrough does, against a private test repo you can install an App on. Set up the App, the
+install and `.env` first, following the "GitHub intake" section of the [README](../../README.md).
+
+1. `docker compose up -d --wait postgres && pnpm db:migrate && pnpm dev`, and `pnpm smee` in a
+   second terminal. `pnpm smee` prints a `Connected to` line and a `Forwarding` line that names
+   the target, `http://127.0.0.1:3000/api/github/webhooks`, then one `POST <url> - <status>` line per
+   delivery. If it exits at once, read the message (`Set SMEE_URL in .env to your smee.io channel`, or
+   `Could not connect`). GitHub's delivery log shows smee.io's own reply, so read the API's
+   answers in this terminal and the API log, not in GitHub.
+2. In the App's Advanced tab, redeliver the `ping`. The `pnpm smee` terminal shows 200 and a row
+   appears in `deliveries` for that delivery id
+   (`docker compose exec postgres psql -U agent_factory -c 'select delivery_id from deliveries'`).
+   That shows the secret and the forwarding work for a plain ASCII body. It does **not** show the
+   signature survives smee: step 4 is the test for that.
+3. Install the App on the test repo (or reinstall it, to get a fresh `installation` delivery).
+   `curl -s localhost:3000/api/repos` lists the repo with `"status": "connected"`.
+4. Add the `factory` label to an issue in that repo, as the account in `FACTORY_GITHUB_OWNER`. Use
+   an issue whose title has a `<`, a `&` and an emoji: smee forwards `JSON.stringify` of the parsed
+   body, not the bytes GitHub signed, so a body that serialises differently no longer matches its
+   signature. The `pnpm smee` terminal shows 202 and a card appears in Queued at
+   http://localhost:5173 with no SIMULATED badge. It stays there: no worker takes a
+   `claude-headless` run yet. **If it shows 401, the signature did not survive smee.** The API must
+   keep verifying the raw bytes, so change the tunnel to one that forwards the request unchanged
+   rather than weakening the check.
+5. Redeliver that `issues` delivery from the Advanced tab. No new card appears, and the `pnpm smee`
+   terminal shows 200 where the first delivery showed 202 (the API answered `{"duplicate":true}`).
+6. Label another issue from a second GitHub account (it needs triage access to the repo to be able
+   to label). Nothing happens: no card, and the API log has `Label ignored` with
+   `reason: sender_not_allowed`. Then add that
+   login with `pnpm repo:configure --repo <owner>/<name> --allow <login>` and label a third issue from
+   the same account: it queues.
+7. Uninstall the App from the repo (or the account). `curl -s localhost:3000/api/repos` now shows
+   `"status": "disconnected"`. Add the `factory` label to another issue: nothing happens, and the
+   log has `Label ignored` with `reason: repo_not_connected`.
 
 ## Running
 

@@ -105,6 +105,7 @@ describe('intake routes', () => {
 
   it.each([
     ['the built-in worker name', 'simulated'],
+    ['the webhook headless agent name', 'claude-headless'],
     ['a name with a space and capitals', 'Claude Code'],
   ])('rejects %s as an agent and stores nothing', async (_label, agent) => {
     const response = await post({ ...sampleIntake(), agent });

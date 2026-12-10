@@ -57,3 +57,21 @@ export const findLatestByTicketIds = ({
   db: Knex;
   ticketIds: number[];
 }): Promise<Run[]> => runRepository.findLatestByTicketIds({ db, ticketIds });
+
+export const createOneIfNoneActive = ({
+  db,
+  ticketId,
+  agent,
+}: {
+  db: Knex;
+  ticketId: number;
+  agent: string;
+}): Promise<Run | null> => runRepository.createOneIfNoneActive({ db, ticketId, agent });
+
+export const countCreatedInLastDayForRepo = ({
+  db,
+  repoId,
+}: {
+  db: Knex;
+  repoId: number;
+}): Promise<number> => runRepository.countCreatedInLastDayForRepo({ db, repoId });

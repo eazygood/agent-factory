@@ -4,8 +4,10 @@ Turns issues from connected GitHub repositories into tested, reviewed pull reque
 shows which agent owns each ticket, what it is doing, and when it needs your input.
 
 Milestone 1 is the local workflow: intake, a queue, a **simulated** worker and the dashboard.
-There is no GitHub integration. The only real agent is a Claude Code session driven by the
-`/factory` skill in `skills/factory`; everything a simulated agent does is labelled SIMULATED.
+GitHub intake is in: a signed webhook turns a `factory` label into a queued ticket. Nothing goes
+back to GitHub, and those tickets stay Queued until the headless worker arrives. The only real
+agent is a Claude Code session driven by the `/factory` skill in `skills/factory`; everything a
+simulated agent does is labelled SIMULATED.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -19,6 +21,8 @@ pnpm worker                            # one worker; run it in a second terminal
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
+pnpm repo:configure --repo owner/name  # a repo's allowed senders and checks (--allow, --checks-file)
+pnpm smee                              # forward GitHub webhooks from SMEE_URL to the API
 pnpm lint                              # eslint, zero warnings tolerated
 pnpm format                            # prettier (format:check is read-only)
 pnpm typecheck                         # tsc --noEmit, all workspaces
@@ -45,10 +49,11 @@ writes a queued run; a worker claims it. Any number of workers can run at once.
 runtime. Milestone 1 has one implementation, the simulated agent. A real agent replaces it without
 touching a manager.
 
-**Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-` and
-`event-manager` each call only their own repository. `intake-`, `worker-`, `external-run-` and
-`board-manager` compose them. `timeline-manager` is the only way to write an event: it also bumps
-the ticket.
+**Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
+`event-` and `delivery-manager` each call only their own repository. `intake-`, `worker-`,
+`external-run-`, `board-`, `github-intake-`, `github-installation-`, `github-trigger-` and
+`github-trigger-queue-manager` compose them. `timeline-manager` is the only way to write an event:
+it also bumps the ticket.
 
 Full detail, with the intake / claim / run sequence, in
 [`architecture.md`](docs/agent_docs/architecture.md).
@@ -113,7 +118,7 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 | Document                                             | Content                                                                                      |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, external agents, agent seam, SIMULATED |
-| [`database.md`](docs/agent_docs/database.md)         | Four tables, constraints and why, append-only events, migrations                             |
+| [`database.md`](docs/agent_docs/database.md)         | Five tables, constraints and why, append-only events, migrations                             |
 | [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, the skill walkthrough           |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.

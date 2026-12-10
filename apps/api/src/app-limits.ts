@@ -10,3 +10,7 @@ export const DEFAULT_APP_LIMITS: AppLimits = {
   // headroom over 65,536 characters; a maximal-escape body gets 413, which is still a refusal.
   bodyLimitBytes: 327_680,
 };
+
+// Above the global limit: an installation event lists every repository it covers. Still bounded,
+// because the body is buffered whole to verify its signature.
+export const GITHUB_WEBHOOK_BODY_LIMIT_BYTES = 1_048_576;

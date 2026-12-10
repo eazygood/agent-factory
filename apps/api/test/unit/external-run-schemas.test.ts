@@ -26,6 +26,7 @@ describe('ClaimBodySchema', () => {
 
   it.each([
     ['the reserved simulated agent', { ...VALID_CLAIM, agent: 'simulated' }],
+    ['the reserved headless agent', { ...VALID_CLAIM, agent: 'claude-headless' }],
     ['a missing agent', { sessionId: VALID_CLAIM.sessionId }],
     ['a missing session id', { agent: VALID_CLAIM.agent }],
     ['a session id with a space', { ...VALID_CLAIM, sessionId: 'claude ab12' }],

@@ -11,3 +11,16 @@ export class RunNotFoundError extends AppError {
     super({ code: 'not_found', message: `Run ${runId} not found`, statusCode: 404 });
   }
 }
+
+export class RepoNotFoundError extends AppError {
+  constructor({ repoId }: { repoId: number }) {
+    super({ code: 'not_found', message: `Repo ${repoId} not found`, statusCode: 404 });
+  }
+}
+
+// No cause and no payload text: a JSON parser message quotes the body, and the body is untrusted.
+export class InvalidWebhookPayloadError extends AppError {
+  constructor({ message }: { message: string }) {
+    super({ code: 'invalid_request', message, statusCode: 400 });
+  }
+}

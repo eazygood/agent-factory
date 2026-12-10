@@ -18,6 +18,8 @@
     "test": "pnpm -r --if-present test",
     "worker": "pnpm --filter @agent-factory/api worker",
     "intake:sample": "pnpm --filter @agent-factory/api intake:sample",
+    "repo:configure": "pnpm --filter @agent-factory/api repo:configure",
+    "smee": "pnpm --filter @agent-factory/api smee",
     "test:integration": "pnpm --filter @agent-factory/api test:integration",
     "db:migrate": "pnpm --filter @agent-factory/api db:migrate",
     "db:make": "pnpm --filter @agent-factory/api db:make"

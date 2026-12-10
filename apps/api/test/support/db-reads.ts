@@ -12,6 +12,17 @@ export const countRows = async ({ db, table }: { db: Knex; table: Table }): Prom
   return Number(row?.total ?? 0);
 };
 
+// Every table's count by name, so a test can prove a refused request wrote nothing anywhere.
+export const countAllTables = async ({ db }: { db: Knex }): Promise<Record<Table, number>> => {
+  const tables = Object.values(DbTables);
+  const counts = await Promise.all(tables.map((table) => countRows({ db, table })));
+
+  return Object.fromEntries(tables.map((table, index) => [table, counts[index]])) as Record<
+    Table,
+    number
+  >;
+};
+
 export const eventTypesOf = async ({
   db,
   ticketId,

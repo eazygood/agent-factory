@@ -1,0 +1,40 @@
+export const FACTORY_LABEL = 'factory';
+export const GITHUB_WEBHOOK_ACTOR = 'github-webhook';
+export const ISSUE_BODY_SNAPSHOT_MAX_LENGTH = 60_000;
+
+export type GithubRepoRef = { githubId: number; owner: string; name: string };
+
+export type IssueSnapshot = {
+  number: number;
+  title: string;
+  body: string | null;
+  labels: string[];
+};
+
+export type GithubDelivery = { deliveryId: string; event: string; action: string | null };
+
+export type WebhookOutcome = 'handled' | 'ignored' | 'duplicate';
+
+export type GithubWebhook =
+  | { kind: 'ping' }
+  | { kind: 'ignored' }
+  | {
+      kind: 'installation_added';
+      installationId: number;
+      accountLogin: string;
+      repositories: GithubRepoRef[];
+    }
+  // githubIds null: the whole installation is gone
+  | { kind: 'installation_removed'; installationId: number; githubIds: number[] | null }
+  | {
+      kind: 'issue_labeled';
+      repository: GithubRepoRef;
+      label: string;
+      sender: string;
+      issue: IssueSnapshot;
+    };
+
+export type GithubWebhookOf<Kind extends GithubWebhook['kind']> = Extract<
+  GithubWebhook,
+  { kind: Kind }
+>;

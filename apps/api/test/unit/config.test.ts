@@ -13,6 +13,8 @@ describe('loadConfig', () => {
       workerId: null,
       workerPollIntervalMs: 1000,
       simulatedStepDelayMs: 1500,
+      github: null,
+      smeeUrl: null,
     });
   });
 
@@ -37,5 +39,71 @@ describe('loadConfig', () => {
 
   it('rejects a zero poll interval', () => {
     expect(() => loadConfig({ env: { WORKER_POLL_INTERVAL_MS: '0' } })).toThrow();
+  });
+
+  describe('github intake', () => {
+    const SECRET = 'test-secret-0123456789';
+
+    it('has no github settings when neither variable is set', () => {
+      expect(loadConfig({ env: {} }).github).toBeNull();
+    });
+
+    it('takes the secret and lowercases the owner', () => {
+      const config = loadConfig({
+        env: { GITHUB_WEBHOOK_SECRET: SECRET, FACTORY_GITHUB_OWNER: 'Factory-Owner' },
+      });
+
+      expect(config.github).toEqual({ webhookSecret: SECRET, owner: 'factory-owner' });
+    });
+
+    it('rejects a secret without an owner and names the missing variable', () => {
+      expect(() => loadConfig({ env: { GITHUB_WEBHOOK_SECRET: SECRET } })).toThrow(
+        /FACTORY_GITHUB_OWNER/,
+      );
+    });
+
+    it('rejects an owner without a secret and names the missing variable', () => {
+      expect(() => loadConfig({ env: { FACTORY_GITHUB_OWNER: 'factory-owner' } })).toThrow(
+        /GITHUB_WEBHOOK_SECRET/,
+      );
+    });
+
+    it('rejects a 15-character secret', () => {
+      expect(() =>
+        loadConfig({
+          env: { GITHUB_WEBHOOK_SECRET: 'x'.repeat(15), FACTORY_GITHUB_OWNER: 'factory-owner' },
+        }),
+      ).toThrow();
+    });
+
+    it('rejects an owner that is not a github login', () => {
+      expect(() =>
+        loadConfig({
+          env: { GITHUB_WEBHOOK_SECRET: SECRET, FACTORY_GITHUB_OWNER: 'not a login' },
+        }),
+      ).toThrow();
+    });
+
+    it('takes an https smee url and rejects an http one', () => {
+      expect(loadConfig({ env: { SMEE_URL: 'https://smee.io/abc123' } }).smeeUrl).toBe(
+        'https://smee.io/abc123',
+      );
+      expect(() => loadConfig({ env: { SMEE_URL: 'http://smee.io/abc123' } })).toThrow();
+    });
+
+    it('does not echo the secret when validation fails', () => {
+      const secret = 'short-secret';
+      const env = { GITHUB_WEBHOOK_SECRET: secret, FACTORY_GITHUB_OWNER: 'factory-owner' };
+      let message = '';
+
+      try {
+        loadConfig({ env });
+      } catch (error) {
+        message = String(error);
+      }
+
+      expect(message).not.toBe('');
+      expect(message).not.toContain(secret);
+    });
   });
 });

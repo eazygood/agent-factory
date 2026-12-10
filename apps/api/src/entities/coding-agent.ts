@@ -1,6 +1,7 @@
 import type { Ticket } from './ticket.ts';
 
 export const SIMULATED_AGENT_NAME = 'simulated';
+export const HEADLESS_AGENT_NAME = 'claude-headless';
 export const SIMULATED_FAIL_CHECK_LABEL = 'simulate:fail-check';
 
 export type AgentStep = {
