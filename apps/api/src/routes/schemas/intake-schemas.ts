@@ -3,10 +3,9 @@ import { z } from 'zod';
 
 import type { IntakeIssue } from '../../entities/intake.ts';
 import { AgentNameSchema } from './agent-name-schema.ts';
+import { GITHUB_LOGIN_PATTERN, REPO_NAME_PATTERN } from './github-names.ts';
 import { withoutNul } from './without-nul.ts';
 
-const OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
-const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 const TITLE_MAX_LENGTH = 256;
 const BODY_MAX_LENGTH = 65_536;
 const LABELS_MAX_COUNT = 100;
@@ -15,7 +14,7 @@ const LABEL_MAX_LENGTH = 50;
 export const IntakeBodySchema = z.object({
   repository: z.object({
     githubId: z.number().int().positive(),
-    owner: z.string().regex(OWNER_PATTERN),
+    owner: z.string().regex(GITHUB_LOGIN_PATTERN),
     name: z.string().regex(REPO_NAME_PATTERN),
   }),
   issue: z.object({

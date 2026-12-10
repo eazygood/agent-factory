@@ -5,6 +5,7 @@ const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
   'apps/api/src/managers/run-manager.ts': 'run-repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
+  'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
 };
 
 const managerRules = ({ ownRepository }) => ({

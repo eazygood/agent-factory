@@ -93,14 +93,20 @@ export const updateOne = async ({
   db,
   ticketId,
   stage,
+  snapshot,
 }: {
   db: DbExecutor;
   ticketId: number;
   stage?: TicketStage;
+  snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
 }): Promise<void> => {
   await db(DbTables.Tickets)
     .where({ id: ticketId })
-    .update({ ...(stage && { stage }), updated_at: db.raw('clock_timestamp()') });
+    .update({
+      ...(stage && { stage }),
+      ...(snapshot && { title: snapshot.title, body: snapshot.body, labels: snapshot.labels }),
+      updated_at: db.raw('clock_timestamp()'),
+    });
 };
 
 export const findMany = async ({

@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-// The order of each list matches the CHECK constraint in the core-tables migration.
-export const RepoStatusSchema = z.enum(['connected']);
+// The order of each list matches the CHECK constraints, as the latest migration left them.
+export const RepoStatusSchema = z.enum(['connected', 'disconnected']);
 
 export type RepoStatus = z.infer<typeof RepoStatusSchema>;
 
-export const TicketStageSchema = z.enum(['queued', 'in_progress', 'done', 'failed']);
+export const TicketStageSchema = z.enum(['queued', 'in_progress', 'review', 'done', 'failed']);
 
 export type TicketStage = z.infer<typeof TicketStageSchema>;
 
@@ -22,6 +22,9 @@ export const EventTypeSchema = z.enum([
   'edit_prepared',
   'check_ran',
   'run_finished',
+  'pull_request_opened',
+  'pull_request_merged',
+  'pull_request_closed',
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;

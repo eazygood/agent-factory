@@ -69,7 +69,7 @@ const stubBoard = ({ tickets }: { tickets: TicketCard[] }) =>
 const renderBoard = ({ repoId = null }: { repoId?: number | null } = {}) => {
   const onSelectRepo = vi.fn();
 
-  renderInRouter(<BoardScreen repoId={repoId} onSelectRepo={onSelectRepo} />);
+  renderInRouter(<BoardScreen repoId={repoId} onSelectRepo={onSelectRepo} view="board" />);
 
   return { onSelectRepo };
 };

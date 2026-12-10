@@ -32,7 +32,35 @@ describe('core schema migration', () => {
     return repo!.id;
   };
 
-  it('creates the four tables from scratch', async () => {
+  const insertTicket = async ({ repoId }: { repoId: number }): Promise<number> => {
+    const [ticket] = await db(DbTables.Tickets)
+      .insert({ repo_id: repoId, issue_number: 7, title: 't', stage: 'queued' })
+      .returning<{ id: number }[]>('id');
+
+    return ticket!.id;
+  };
+
+  type DefaultedRepo = { allowed_senders: string[]; checks: unknown[] };
+
+  const insertMilestoneTwoRows = async (): Promise<DefaultedRepo> => {
+    const [repo] = await db(DbTables.Repos)
+      .insert({ github_id: 2, owner: 'o', name: 'd', status: 'disconnected' })
+      .returning<DefaultedRepo[]>('*');
+    const ticketId = await insertTicket({ repoId: await insertRepo() });
+
+    await db(DbTables.Tickets).where({ id: ticketId }).update({ stage: 'review' });
+    await db(DbTables.Events).insert({
+      ticket_id: ticketId,
+      actor: 'a',
+      type: 'pull_request_opened',
+      message: 'm',
+      simulated: false,
+    });
+
+    return repo!;
+  };
+
+  it('creates every table from scratch', async () => {
     await db.migrate.latest();
 
     for (const table of Object.values(DbTables)) {
@@ -90,6 +118,36 @@ describe('core schema migration', () => {
 
       expect(eventB.created_at.getTime()).toBeGreaterThan(eventA.created_at.getTime());
     });
+
+    it('allows one queued or running run per ticket', async () => {
+      const ticketId = await insertTicket({ repoId: await insertRepo() });
+      const insertRun = (status: string) =>
+        db(DbTables.Runs).insert({ ticket_id: ticketId, status });
+
+      await insertRun('failed');
+      await insertRun('queued');
+
+      await expect(insertRun('queued')).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+      await expect(insertRun('running')).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+      await expect(insertRun('succeeded')).resolves.toBeDefined();
+    });
+
+    it('refuses a repeated delivery id', async () => {
+      const delivery = { delivery_id: 'delivery-1', event: 'issues' };
+
+      await db(DbTables.Deliveries).insert(delivery);
+
+      await expect(db(DbTables.Deliveries).insert(delivery)).rejects.toMatchObject({
+        code: UNIQUE_VIOLATION,
+      });
+    });
+
+    it('accepts the milestone 2 states', async () => {
+      const repo = await insertMilestoneTwoRows();
+
+      expect(repo.allowed_senders).toEqual([]);
+      expect(repo.checks).toEqual([]);
+    });
   });
 
   it('rolls back and re-applies cleanly', async () => {
@@ -104,5 +162,19 @@ describe('core schema migration', () => {
     for (const table of Object.values(DbTables)) {
       expect(await db.schema.hasTable(table)).toBe(true);
     }
+  });
+
+  it('steps down past rows that use the milestone 2 states', async () => {
+    await db.migrate.latest();
+    await emptyTables({ db });
+    await insertMilestoneTwoRows();
+
+    await db.migrate.down();
+
+    expect(await db(DbTables.Tickets).pluck('stage')).toEqual(['in_progress']);
+    expect(await db(DbTables.Repos).pluck('status')).toEqual(['connected', 'connected']);
+    expect(await db(DbTables.Events).pluck('type')).toEqual([]);
+
+    await db.migrate.latest();
   });
 });

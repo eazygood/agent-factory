@@ -156,3 +156,43 @@ export const findLatestByTicketIds = async ({
 
   return rows.map((row) => reverseTransform({ row }));
 };
+
+// Null means the ticket already has a queued or running run: the partial unique index
+// runs_one_active_per_ticket decides, so no caller checks first and inserts second.
+const CREATE_ONE_IF_NONE_ACTIVE_SQL = `
+  INSERT INTO runs (ticket_id, status, agent) VALUES (?, 'queued', ?)
+  ON CONFLICT (ticket_id) WHERE status IN ('queued','running') DO NOTHING
+  RETURNING *`;
+
+export const createOneIfNoneActive = async ({
+  db,
+  ticketId,
+  agent,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+  agent: string;
+}): Promise<Run | null> => {
+  const result = await db.raw<{ rows: RunRow[] }>(CREATE_ONE_IF_NONE_ACTIVE_SQL, [ticketId, agent]);
+  const [row] = result.rows;
+
+  return row ? reverseTransform({ row }) : null;
+};
+
+// A run has no repo of its own, so the repo comes through its ticket.
+export const countCreatedInLastDayForRepo = async ({
+  db,
+  repoId,
+}: {
+  db: DbExecutor;
+  repoId: number;
+}): Promise<number> => {
+  const row = await db(DbTables.Runs)
+    .join(DbTables.Tickets, `${DbTables.Tickets}.id`, `${DbTables.Runs}.ticket_id`)
+    .where(`${DbTables.Tickets}.repo_id`, repoId)
+    .andWhere(`${DbTables.Runs}.created_at`, '>', db.raw("now() - interval '1 day'"))
+    .count({ total: '*' })
+    .first<{ total: string }>();
+
+  return Number(row?.total ?? 0);
+};

@@ -42,7 +42,7 @@ export const buildApp = async ({
   app.setValidatorCompiler(zodValidatorCompiler);
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
-  await app.register(registerRoutes, { prefix: API_PREFIX });
+  await app.register(registerRoutes, { prefix: API_PREFIX, github: config.github });
 
   return app;
 };

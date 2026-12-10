@@ -6,15 +6,19 @@ import { useNow } from '../../shared/use-now.ts';
 import { BoardColumn } from './BoardColumn.tsx';
 import styles from './BoardScreen.module.css';
 import { RepoFilter } from './RepoFilter.tsx';
+import { TicketTable } from './TicketTable.tsx';
+import { ViewSwitch } from './ViewSwitch.tsx';
+import type { BoardView } from './ViewSwitch.tsx';
 import { BOARD_COLUMNS, groupCardsByStage } from './board-columns.ts';
 import { boardCopy } from './board-copy.ts';
 
 type BoardScreenProps = {
   repoId: number | null;
   onSelectRepo: (repoId: number | null) => void;
+  view: BoardView;
 };
 
-export const BoardScreen = ({ repoId, onSelectRepo }: BoardScreenProps) => {
+export const BoardScreen = ({ repoId, onSelectRepo, view }: BoardScreenProps) => {
   const board = useBoard({ repoId });
   const now = useNow({ intervalMs: NOW_TICK_MS });
 
@@ -38,6 +42,10 @@ export const BoardScreen = ({ repoId, onSelectRepo }: BoardScreenProps) => {
       return <p>{boardCopy.empty}</p>;
     }
 
+    if (view === 'table') {
+      return <TicketTable cards={board.data.tickets} now={now} />;
+    }
+
     const cardsByStage = groupCardsByStage({ cards: board.data.tickets });
 
     return (
@@ -53,6 +61,7 @@ export const BoardScreen = ({ repoId, onSelectRepo }: BoardScreenProps) => {
     <div className={styles.board}>
       <header className={styles.header}>
         <h1 className={styles.title}>{boardCopy.title}</h1>
+        <ViewSwitch view={view} />
         <RepoFilter repoId={repoId} onSelectRepo={onSelectRepo} />
         {board.data && (
           <span className={styles.updated}>

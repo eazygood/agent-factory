@@ -14,6 +14,7 @@ describe('AgentNameSchema', () => {
   it.each([
     ['an empty name', ''],
     ['the reserved simulated name', 'simulated'],
+    ['the reserved headless name', 'claude-headless'],
     ['an uppercase name', 'Claude'],
     ['a name with a space', 'claude code'],
     ['a name starting with a digit', '1abc'],
@@ -32,9 +33,10 @@ describe('IntakeBodySchema agent', () => {
     );
   });
 
-  it('rejects an intake that reserves the run for the simulated agent', () => {
-    expect(IntakeBodySchema.safeParse({ ...sampleIntake(), agent: 'simulated' }).success).toBe(
-      false,
-    );
-  });
+  it.each(['simulated', 'claude-headless'])(
+    'rejects an intake that reserves the run for the reserved agent %s',
+    (agent) => {
+      expect(IntakeBodySchema.safeParse({ ...sampleIntake(), agent }).success).toBe(false);
+    },
+  );
 });

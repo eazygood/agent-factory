@@ -3,4 +3,5 @@ export const DbTables = {
   Tickets: 'tickets',
   Runs: 'runs',
   Events: 'events',
+  Deliveries: 'deliveries',
 } as const;

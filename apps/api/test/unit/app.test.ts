@@ -6,6 +6,12 @@ import { buildApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/index.ts';
 import { AppError } from '../../src/errors/app-error.ts';
 import { errorHandler } from '../../src/routes/error-handlers/error-handler.ts';
+import {
+  TEST_WEBHOOK_SECRET,
+  WEBHOOK_ENV,
+  WEBHOOK_URL,
+  deliver,
+} from '../support/github-webhook-fixtures.ts';
 
 describe('app', () => {
   let app: FastifyInstance;
@@ -78,5 +84,51 @@ describe('app', () => {
     await quietApp.close();
 
     expect(lines.join('')).not.toContain('incoming request');
+  });
+});
+
+describe('github webhook route registration', () => {
+  const hasWebhookRoute = (app: FastifyInstance) =>
+    app.hasRoute({ method: 'POST', url: WEBHOOK_URL });
+
+  it('is absent without github settings', async () => {
+    const app = await buildApp({ config: loadConfig({ env: {} }), logger: false });
+
+    expect(hasWebhookRoute(app)).toBe(false);
+    await app.close();
+  });
+
+  it('is present with github settings', async () => {
+    const app = await buildApp({ config: loadConfig({ env: WEBHOOK_ENV }), logger: false });
+
+    expect(hasWebhookRoute(app)).toBe(true);
+    await app.close();
+  });
+
+  it('logs the delivery id, and no secret, signature or body, when it refuses a signature', async () => {
+    const lines: string[] = [];
+    const app = await buildApp({
+      config: loadConfig({ env: WEBHOOK_ENV }),
+      logger: { level: 'info', stream: { write: (line: string) => lines.push(line) } },
+    });
+    const signature = `sha256=${'0'.repeat(64)}`;
+
+    const response = await deliver({
+      app,
+      event: 'ping',
+      payload: { zen: 'body-marker-text' },
+      deliveryId: 'refused-delivery-1',
+      signature,
+    });
+
+    await app.close();
+
+    const logged = lines.join('');
+
+    expect(response.statusCode).toBe(401);
+    expect(logged).toContain('"deliveryId":"refused-delivery-1"');
+    expect(logged).not.toContain(TEST_WEBHOOK_SECRET);
+    expect(logged).not.toContain(signature);
+    expect(logged).not.toContain('body-marker-text');
   });
 });

@@ -15,6 +15,12 @@
   border-color: #dbeafe;
 }
 
+.pill[data-stage='review'] {
+  color: #6b3fa0;
+  background: #f1e8fc;
+  border-color: #f1e8fc;
+}
+
 .pill[data-stage='done'] {
   color: var(--color-success);
   background: #dafbe1;

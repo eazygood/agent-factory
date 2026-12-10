@@ -22,6 +22,7 @@ flowchart TB
     end
 
     CLI["cli/: pnpm intake:sample"]
+    GH["GitHub, via smee.io: pnpm smee"]
     SKILL["Claude Code session: /factory skill"]
     MAN["Managers"]
     REPO["Repositories"]
@@ -29,6 +30,7 @@ flowchart TB
 
     UI -->|"REST /api, polled"| R
     CLI -->|"POST /api/intake/issues"| R
+    GH -->|"POST /api/github/webhooks"| R
     SKILL -->|"curl: intake, claim, steps, finish"| R
     R --> MED --> MAN
     LOOP --> MAN
@@ -37,9 +39,9 @@ flowchart TB
 ```
 
 `pnpm dev` runs the API and the Vite dev server together; Vite proxies `/api` to the API. The
-CLI reaches the API over HTTP, as a future GitHub webhook would, and so does a Claude Code
-session running the `/factory` skill (see [External agents](#external-agents)). The worker is its
-own process with its own pool.
+CLI reaches the API over HTTP, as GitHub's webhook does (through `pnpm smee`, see
+[GitHub intake](#github-intake)), and so does a Claude Code session running the `/factory` skill
+(see [External agents](#external-agents)). The worker is its own process with its own pool.
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
 `repo`, `ticket`, `errors`).
@@ -73,19 +75,21 @@ boundary, opens it, and hands the executor down.
 
 ### Entity and orchestrating managers
 
-- **Entity managers** (`repo-`, `ticket-`, `run-`, `event-manager`) own one table and call only
-  its repository. Lint pins each to its own repository.
+- **Entity managers** (`repo-`, `ticket-`, `run-`, `event-`, `delivery-manager`) own one table and
+  call only its repository. Lint pins each to its own repository.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline.
-- **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-manager`) own no table.
-  They call entity managers, and open the transaction where several writes must land together.
+- **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `github-intake-`,
+  `github-installation-`, `github-trigger-`, `github-trigger-queue-manager`) own no table. They call
+  entity managers, and open the transaction where several writes must land together.
 
 ### Errors
 
 Errors bubble to the one handler in `routes/error-handlers/error-handler.ts`, which maps them to
 the `{ error: { code, message } }` envelope from `packages/contracts/src/errors.ts`. Routes never
-catch.
+catch. The codes are `invalid_request` (400, and 409 for a run conflict), `unauthorized` (401),
+`not_found` and `internal`.
 
 ---
 
@@ -193,6 +197,122 @@ sequenceDiagram
 - **No auth, no sweep.** The API trusts anyone who can reach it, as the intake does. A session
   that dies leaves its run `running`; nothing times it out, retries it or cancels it.
 
+## GitHub intake
+
+GitHub is a third intake source beside the CLI and the skill: a signed webhook turns a `factory`
+label into a queued ticket. Nothing works those tickets yet (see
+[Reserved agent name](#reserved-agent-name)), and the server makes no call to GitHub.
+
+```mermaid
+sequenceDiagram
+    participant S as smee.io, via pnpm smee
+    participant P as webhook plugin
+    participant M as github-intake-manager
+    participant DB as Postgres
+
+    S->>P: POST /api/github/webhooks, raw body + X-Hub-Signature-256
+    alt signature missing or wrong
+        P-->>S: 401, nothing stored
+    end
+    P->>P: parse the event and the body (400 if a handled payload is malformed)
+    P->>M: receiveDelivery
+    M->>DB: tx: INSERT deliveries ON CONFLICT DO NOTHING
+    alt delivery id already stored
+        M-->>S: 200 { duplicate: true }
+    else new delivery
+        M->>DB: same tx: connect, disconnect or trigger
+        M-->>S: 202 handled, or 200 ignored
+    end
+```
+
+- **Config.** `GITHUB_WEBHOOK_SECRET` (at least 16 characters) and `FACTORY_GITHUB_OWNER` are set
+  together or not at all; `loadConfig` fails if only one is. With both, `AppConfig.github` is
+  `{ webhookSecret, owner }`, the owner lowercased because GitHub logins are case-insensitive.
+  With neither it is `null`, and the route is not registered at all: there is nothing to verify a
+  delivery against. `SMEE_URL` (https) is the smee.io channel that `pnpm smee` forwards from.
+- **`.env`.** The API scripts (`dev`, `start`, `worker`, `intake:sample`, `repo:configure`,
+  `smee`, `db:migrate`) load the repo-root `.env` with `--env-file-if-exists`; a variable already
+  set in the shell wins. `.env.example` lists every GitHub intake variable, including the
+  worker-side ones a later PR uses.
+- **Signature.** `verifyGithubSignature` (`routes/github-signature.ts`) takes the raw body and the
+  `X-Hub-Signature-256` header and returns a boolean. It compares the HMAC-SHA256 with
+  `timingSafeEqual`, checking lengths first because that call throws on unequal ones. A missing,
+  malformed or wrong header is `false`, never an exception, and the plugin treats a header sent twice
+  as unsigned. The check runs in a `preValidation` hook, ahead of the header schema, so an unsigned
+  request is a 401 whatever its headers say. The log line names the delivery id (cut to the column width) and nothing from the
+  body, the signature or the secret.
+- **The scoped raw-body parser.** The HMAC needs the bytes as received, so
+  `githubWebhookPlugin` replaces `application/json` with a parser that keeps the body as a
+  `Buffer` and sets its own limit, `GITHUB_WEBHOOK_BODY_LIMIT_BYTES` (1 MiB: an installation event
+  lists every repository it covers). The plugin is encapsulated, so the other routes keep the JSON
+  parser and the lower global limit. The body is buffered whole to be verified, which is why the
+  limit is still bounded.
+- **Payloads.** `parseGithubWebhook` (`routes/schemas/github-webhook.ts`, with the installation and
+  issue schemas beside it) turns the event name and raw body into `{ action, webhook }`. `webhook`
+  is the `GithubWebhook` union in `entities/github-webhook.ts`: `ping`, `installation_added`,
+  `installation_removed`, `issue_labeled`, or `ignored` for any event and action it has no schema
+  for. A handled event whose payload fails its schema throws `InvalidWebhookPayloadError` (400)
+  before the transaction opens, so no delivery row is stored and GitHub's redelivery after a fix
+  is processed. The message names the failing path and never quotes payload text, because the body
+  is untrusted. Issue text GitHub allows but the columns do not is cleaned, not refused: NUL
+  removed, title cut to 256 characters, body to `ISSUE_BODY_SNAPSHOT_MAX_LENGTH` (60,000), the
+  first 100 labels kept. Logins and repo names must match GitHub's own patterns
+  (`routes/schemas/github-names.ts`), which is why a login with an underscore is a 400.
+- **Delivery, then dispatch.** The mediator hands the delivery to `github-intake-manager`, which
+  opens one transaction. `delivery-manager.createOne` inserts the delivery id with
+  `ON CONFLICT DO NOTHING`; no row means a redelivery, answered `{ duplicate: true }` with nothing
+  else done. The unique constraint decides, never a read. A crash rolls the delivery row back with
+  the work, so GitHub's redelivery is processed normally. The dispatch `switch` has no default:
+  a new webhook kind is a compile error until it is handled or ignored.
+
+| Webhook kind                                                | Handler                                       | Effect                                                                                                                                       |
+| ----------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `installation.created`, `installation_repositories.added`   | `github-installation-manager.connectRepos`    | Only if the account login is `FACTORY_GITHUB_OWNER`: upsert each repo by `github_id` as `connected`, set `installation_id`, allow the owner. |
+| `installation.deleted`, `installation_repositories.removed` | `github-installation-manager.disconnectRepos` | `disconnected` for the repos tied to that installation (all of them for `deleted`). Not gated on the owner.                                  |
+| `issues.labeled`                                            | `github-trigger-manager.triggerFromLabel`     | The trigger below.                                                                                                                           |
+| `ping` and every other event                                | none                                          | 200 `ignored`; the delivery row is still stored.                                                                                             |
+
+- **The trigger.** `triggerFromLabel` compares the label (case-insensitively) with
+  `FACTORY_LABEL`, then needs the repo to exist and be `connected`, the sender (lowercased) to be in
+  `repos.allowed_senders`, and fewer than `MAX_RUNS_PER_REPO_PER_DAY` (20) runs created for the
+  repo in the last 24 hours. Any other label is 200 `ignored` without a log line; each of the other
+  refusals is 200 `ignored`, logs `{ deliveryId, event, action, repo, issue, sender, reason }`, and
+  writes no ticket and no event, so a stranger cannot make cards appear. The cap is counted before the insert, so a race can exceed it. `queueTicket` in
+  `github-trigger-queue-manager` then inserts the ticket with `ON CONFLICT DO NOTHING`:
+  - a new ticket gets a queued run reserved for `claude-headless`, and the events `ticket_created`
+    and `run_queued`;
+  - an existing `failed` ticket is retried: a new run, the issue snapshot refreshed, the stage back
+    to `queued`;
+  - an existing ticket in any other stage records `duplicate_ignored` with the reason, and starts
+    nothing.
+
+  The stage only picks the message and whether to retry. `runManager.createOneIfNoneActive` inserts the run
+  with `ON CONFLICT ... DO NOTHING` on `runs_one_active_per_ticket`, so two deliveries racing for
+  one ticket leave one active run. Events carry the actor `github-webhook`, `simulated: false` and
+  `payload { source: 'webhook', deliveryId }`; their messages are templates built from the repo,
+  the issue number and the sender, never from issue text.
+
+- **Managers.** `github-intake-manager`, `github-installation-manager`, `github-trigger-manager`
+  and `github-trigger-queue-manager` are orchestrating: they own no table and import only managers
+  and `withTransaction`. `delivery-manager` is an entity manager for `deliveries`, pinned to
+  `delivery-repository` in `eslint.boundaries.mjs`. The route calls `github-webhook-mediator`,
+  which only forwards to `github-intake-manager`.
+- **Repo config.** `PATCH /api/repos/:repoId/config` (`routes/repo-routes.ts`, through
+  `repo-config-mediator` and `repo-manager`) edits a repo's allowlist and its check commands. It is
+  what `pnpm repo:configure` calls, after looking the repo id up in `GET /api/repos`. Logins are
+  stored lowercased. The allowlist takes plain logins only: a bot sender (`app[bot]`) parses, but can
+  never be on the allowlist, so its labels are ignored.
+- **Reserved agent name.** `HEADLESS_AGENT_NAME` (`claude-headless`, `entities/coding-agent.ts`)
+  is reserved like `simulated`: `AgentNameSchema` refuses it on intake and on a `/factory` claim,
+  so only a signed webhook can queue a run for it. The simulated worker's claim sees only
+  unreserved runs and runs reserved for its own name, so it never takes one. Until a headless
+  worker exists, a ticket queued by a label stays Queued.
+- **Stored states with no writer yet.** `tickets.stage = review`, the three `pull_request_*` event
+  types, `runs.branch`, `runs.pull_request_*`, `runs.workspace_path`, `runs.log_path`,
+  `repos.default_branch` and `repos.mcp_servers` exist in the schema, and the board shows a Review
+  column, but nothing writes them. A relabel of a ticket in review is already answered with
+  `duplicate_ignored`. See [`database.md`](database.md).
+
 ## The agent seam
 
 ```ts
@@ -219,7 +339,7 @@ Nothing simulated may read as real, and nothing real as simulated.
 | Card agent chip                | any other non-null `runs.agent`: the name and the run's worker id   |
 | Timeline event                 | the stored `events.simulated`                                       |
 | "reported by agent" label      | `payload.source === 'agent_reported'`, set only by the server       |
-| Intake events                  | always `false` (the intake is real)                                 |
+| Intake events                  | always `false` (the intake is real, webhook events included)        |
 | `run_claimed`                  | always `false` (the claim is real)                                  |
 | Agent steps and `run_finished` | `agent.simulated` (the worker); `false` for an external agent's own |
 
