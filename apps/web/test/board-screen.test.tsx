@@ -49,6 +49,9 @@ const SIMULATED_RUNNING = buildCard({
     workerId: 'worker-a1f3',
     agent: 'simulated',
     simulated: true,
+    pullRequestUrl: null,
+    workspacePath: null,
+    hasLog: false,
   },
   latestEvent: {
     type: 'file_inspected',

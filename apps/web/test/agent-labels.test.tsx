@@ -20,6 +20,9 @@ const buildRun = (overrides: Partial<RunSummary>): RunSummary => ({
   workerId: SESSION_ID,
   agent: 'claude-code',
   simulated: false,
+  pullRequestUrl: null,
+  workspacePath: null,
+  hasLog: false,
   ...overrides,
 });
 

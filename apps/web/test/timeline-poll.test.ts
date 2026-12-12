@@ -6,6 +6,7 @@ describe('timelinePollInterval', () => {
   it.each([
     ['queued', 1500],
     ['in_progress', 1500],
+    ['review', 1500],
     ['done', false],
     ['failed', false],
   ] as const)('%s polls %s', (stage, interval) => {

@@ -2,7 +2,7 @@ import type { Knex } from 'knex';
 
 import type { RepoCheck, RepoConfigPatch } from '../entities/repo.ts';
 import { RepoNotFoundError } from '../errors/errors.ts';
-import * as repoManager from '../managers/repo-manager.ts';
+import { repoManager } from '../managers/index.ts';
 
 export type RepoConfigView = { repoId: number; allowedSenders: string[]; checks: RepoCheck[] };
 

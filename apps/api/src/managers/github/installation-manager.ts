@@ -1,8 +1,8 @@
 import type { Knex } from 'knex';
 
-import type { GithubWebhookOf, WebhookOutcome } from '../entities/github-webhook.ts';
-import type { Logger } from '../types.ts';
-import * as repoManager from './repo-manager.ts';
+import type { GithubWebhookOf, WebhookOutcome } from '../../entities/github-webhook.ts';
+import type { Logger } from '../../types.ts';
+import * as repoManager from '../repo-manager.ts';
 
 const NOT_OWNER_REASON = 'not_owner';
 

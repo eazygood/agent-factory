@@ -55,6 +55,12 @@ export const claimNextRun = ({
     },
   });
 
+// The simulated agent has no checkout, cannot be stopped and writes no log, so it gets inert
+// stand-ins.
+const NO_WORKSPACE = null;
+const NEVER_ABORTED = new AbortController().signal;
+const DISCARD_LOG = (): void => undefined;
+
 const AGENT_ERROR_OUTCOME: AgentOutcome = {
   status: 'failed',
   message: 'Run failed: the agent stopped with an error',
@@ -90,8 +96,7 @@ const recordStep = ({
       }),
   });
 
-// The error text is not stored on the timeline: it may carry secrets, and redaction is not
-// built yet. It reaches the log only.
+// The error text goes to the log only, never the timeline: it may carry secrets.
 const runAgent = async ({
   db,
   claim,
@@ -108,6 +113,9 @@ const runAgent = async ({
   try {
     return await agent.workTicket({
       ticket: claim.ticket,
+      workspacePath: NO_WORKSPACE,
+      signal: NEVER_ABORTED,
+      writeLog: DISCARD_LOG,
       // A step that cannot be recorded fails the run as an agent error: the agent must not
       // run on without its timeline.
       reportStep: async (step) => {

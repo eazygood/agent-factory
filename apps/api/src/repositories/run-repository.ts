@@ -1,32 +1,10 @@
-import { RunStatusSchema } from '@agent-factory/contracts';
-
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
 import type { Run } from '../entities/run.ts';
 import { DbTables } from './db-tables.ts';
+import { reverseTransform } from './run-row.ts';
+import type { RunRow } from './run-row.ts';
 
-type RunRow = {
-  id: number;
-  ticket_id: number;
-  status: string;
-  worker_id: string | null;
-  agent: string | null;
-  claimed_at: Date | null;
-  finished_at: Date | null;
-  created_at: Date;
-};
-
-const reverseTransform = ({ row }: { row: RunRow }): Run => ({
-  id: row.id,
-  ticketId: row.ticket_id,
-  status: RunStatusSchema.parse(row.status),
-  workerId: row.worker_id,
-  agent: row.agent,
-  claimedAt: row.claimed_at,
-  finishedAt: row.finished_at,
-  createdAt: row.created_at,
-});
-
-// An agent given here reserves the run for that agent; the claim filter below honours it.
+// An agent given here reserves the run for that agent; the claims in run-claim-repository honour it.
 export const createOne = async ({
   db,
   ticketId,
@@ -43,59 +21,14 @@ export const createOne = async ({
   return reverseTransform({ row: row! });
 };
 
-// SKIP LOCKED lets concurrent claimers each take a different queued run instead of waiting
-// on the same row; the status guard keeps a run from being claimed twice. A run reserved for
-// another agent is invisible to this claimer, so the filter lives inside the locking subquery.
-const CLAIM_NEXT_QUEUED_SQL = `
-  UPDATE runs SET status = 'running', worker_id = ?, agent = ?, claimed_at = clock_timestamp()
-  WHERE status = 'queued' AND id = (
-    SELECT id FROM runs WHERE status = 'queued' AND (agent IS NULL OR agent = ?)
-    ORDER BY created_at, id
-    FOR UPDATE SKIP LOCKED LIMIT 1)
-  RETURNING *`;
-
-export const claimNextQueued = async ({
+export const findOne = async ({
   db,
-  workerId,
-  agent,
+  runId,
 }: {
   db: DbExecutor;
-  workerId: string;
-  agent: string;
+  runId: number;
 }): Promise<Run | null> => {
-  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_NEXT_QUEUED_SQL, [workerId, agent, agent]);
-  const [row] = result.rows;
-
-  return row ? reverseTransform({ row }) : null;
-};
-
-// Same shape as the claim above, scoped to one ticket and one reserved agent. It leaves agent
-// alone: intake already stored it, and the filter on it is what keeps another agent out.
-const CLAIM_QUEUED_FOR_AGENT_SQL = `
-  UPDATE runs SET status = 'running', worker_id = ?, claimed_at = clock_timestamp()
-  WHERE status = 'queued' AND id = (
-    SELECT id FROM runs WHERE ticket_id = ? AND status = 'queued' AND agent = ?
-    ORDER BY created_at, id
-    FOR UPDATE SKIP LOCKED LIMIT 1)
-  RETURNING *`;
-
-export const claimQueuedForAgent = async ({
-  db,
-  ticketId,
-  agent,
-  sessionId,
-}: {
-  db: DbExecutor;
-  ticketId: number;
-  agent: string;
-  sessionId: string;
-}): Promise<Run | null> => {
-  const result = await db.raw<{ rows: RunRow[] }>(CLAIM_QUEUED_FOR_AGENT_SQL, [
-    sessionId,
-    ticketId,
-    agent,
-  ]);
-  const [row] = result.rows;
+  const row = await db<RunRow>(DbTables.Runs).where({ id: runId }).first();
 
   return row ? reverseTransform({ row }) : null;
 };
@@ -150,6 +83,24 @@ export const findLatestByTicketIds = async ({
     .whereIn('ticket_id', ticketIds)
     .orderBy([
       { column: 'ticket_id' },
+      { column: 'created_at', order: 'desc' },
+      { column: 'id', order: 'desc' },
+    ]);
+
+  return rows.map((row) => reverseTransform({ row }));
+};
+
+// Newest first, the same order findLatestByTicketIds takes its first row from.
+export const findManyByTicketId = async ({
+  db,
+  ticketId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+}): Promise<Run[]> => {
+  const rows = await db<RunRow>(DbTables.Runs)
+    .where({ ticket_id: ticketId })
+    .orderBy([
       { column: 'created_at', order: 'desc' },
       { column: 'id', order: 'desc' },
     ]);

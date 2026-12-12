@@ -1,0 +1,91 @@
+import type { RunLog } from './run-log.ts';
+
+// Bounds for one call. The manager passes the run's signal; whoever implements the port owns
+// the timeout, so a stuck clone or push cannot hold the lease.
+export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
+
+export type PreparedWorkspace = { repoPath: string; publishPath: string; logPath: string };
+
+export type WorkspacePort = {
+  prepare: (input: { runId: number }) => Promise<PreparedWorkspace>;
+  // Deletes the checkout and the publish clone; the run log stays.
+  remove: (input: { runId: number }) => Promise<void>;
+  // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
+  // with how many it removed.
+  removeOlderThan: (input: { days: number }) => Promise<number>;
+  // A ticket's earlier runs: their whole directories, log included.
+  removeForTicketRuns: (input: { runIds: number[] }) => Promise<void>;
+};
+
+export type CheckResult = { exitCode: number | null; timedOut: boolean };
+
+// The sandbox runs nothing on the host. A killed container is the adapter's business: it kills
+// on `signal`, so the port has no kill of its own.
+export type SandboxPort = {
+  runCheck: (input: {
+    repoPath: string;
+    command: string;
+    timeoutMs: number;
+    signal: AbortSignal;
+    writeLog: (line: string) => void;
+  }) => Promise<CheckResult>;
+  // The export is a container of its own, so it gets the run's signal like a check does.
+  exportPatch: (input: {
+    repoPath: string;
+    baseCommit: string;
+    signal: AbortSignal;
+  }) => Promise<string>;
+};
+
+export type CommitAuthor = { name: string; email: string };
+
+export type GitPort = {
+  cloneBranch: (
+    input: { url: string; branch: string; dir: string; token: string } & CallLimits,
+  ) => Promise<void>;
+  // The branch is cut from `startPoint` when given, else from HEAD. A start point that is not a
+  // commit in the clone must reject and create nothing.
+  createBranch: (
+    input: { dir: string; branch: string; startPoint?: string } & CallLimits,
+  ) => Promise<void>;
+  headCommit: (input: { dir: string } & CallLimits) => Promise<string>;
+  // Over-reports paths on purpose, so it is a refusal test and never a list of what changed.
+  exportPatchPaths: (input: { patch: string }) => string[];
+  changedPaths: (input: { dir: string; base: string } & CallLimits) => Promise<string[]>;
+  applyAndCommit: (
+    input: { dir: string; patch: string; message: string; author: CommitAuthor } & CallLimits,
+  ) => Promise<'committed' | 'empty'>;
+  pushBranch: (input: { dir: string; branch: string; token: string } & CallLimits) => Promise<void>;
+};
+
+export type GithubPort = {
+  mintInstallationToken: (
+    input: { installationId: number; repo: string } & CallLimits,
+  ) => Promise<string>;
+  // Needed because nothing stores a repo's default branch yet.
+  fetchDefaultBranch: (input: { token: string; repo: string } & CallLimits) => Promise<string>;
+  botIdentity: (limits?: CallLimits) => Promise<CommitAuthor>;
+  openPullRequest: (
+    input: {
+      token: string;
+      repo: string;
+      head: string;
+      base: string;
+      title: string;
+      body: string;
+    } & CallLimits,
+  ) => Promise<{ number: number; url: string }>;
+  requestReview: (
+    input: { token: string; repo: string; number: number; reviewer: string } & CallLimits,
+  ) => Promise<void>;
+};
+
+export type RunLogPort = { open: (input: { path: string }) => RunLog };
+
+export type RunPorts = {
+  workspace: WorkspacePort;
+  sandbox: SandboxPort;
+  git: GitPort;
+  github: GithubPort;
+  log: RunLogPort;
+};

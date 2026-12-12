@@ -7,6 +7,12 @@ export type Run = {
   workerId: string | null;
   agent: string | null;
   claimedAt: Date | null;
+  heartbeatAt: Date | null;
   finishedAt: Date | null;
+  branch: string | null;
+  pullRequestNumber: number | null;
+  pullRequestUrl: string | null;
+  workspacePath: string | null;
+  logPath: string | null;
   createdAt: Date;
 };

@@ -3,7 +3,7 @@
 const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/repo-manager.ts': 'repo-repository\\.ts$',
   'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
-  'apps/api/src/managers/run-manager.ts': 'run-repository\\.ts$',
+  'apps/api/src/managers/run-manager.ts': 'run-(claim-|lease-)?repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
   'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
 };
@@ -26,6 +26,11 @@ const managerRules = ({ ownRepository }) => ({
           regex: ownRepository ? `/repositories/(?!${ownRepository})` : '/repositories/',
           message:
             "A manager calls only its own entity's repository; another entity goes through its manager.",
+        },
+        {
+          regex: '^(\\.{1,2}/)+index\\.ts$',
+          message:
+            'A manager imports its siblings by path; the managers barrel loads every manager and would loop back.',
         },
       ],
     },

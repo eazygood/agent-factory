@@ -16,11 +16,25 @@ const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
   updatedAt: new Date(),
 });
 
-const work = async ({ labels }: { labels: string[] }) => {
+const work = async ({
+  labels,
+  workspacePath = null,
+  signal = new AbortController().signal,
+}: {
+  labels: string[];
+  workspacePath?: string | null;
+  signal?: AbortSignal;
+}) => {
   const steps: AgentStep[] = [];
+  const written: string[] = [];
   const agent = createSimulatedAgent({ stepDelayMs: 0 });
   const outcome = await agent.workTicket({
     ticket: ticketWith({ labels }),
+    workspacePath,
+    signal,
+    writeLog: (line) => {
+      written.push(line);
+    },
     reportStep: (step) => {
       steps.push(step);
 
@@ -28,7 +42,7 @@ const work = async ({ labels }: { labels: string[] }) => {
     },
   });
 
-  return { agent, steps, outcome };
+  return { agent, steps, outcome, written };
 };
 
 describe('createSimulatedAgent', () => {
@@ -52,6 +66,18 @@ describe('createSimulatedAgent', () => {
     ]);
     expect(outcome).toEqual({ status: 'succeeded', message: 'Run succeeded' });
     expect(agent).toMatchObject({ name: 'simulated', simulated: true });
+  });
+
+  it('ignores the workspace, the signal and the log', async () => {
+    const { steps, outcome, written } = await work({
+      labels: [],
+      workspacePath: '/tmp/some/workspace',
+      signal: AbortSignal.abort(),
+    });
+
+    expect(steps).toHaveLength(3);
+    expect(outcome).toEqual({ status: 'succeeded', message: 'Run succeeded' });
+    expect(written).toEqual([]);
   });
 
   it(`fails the check when the ticket carries ${SIMULATED_FAIL_CHECK_LABEL}`, async () => {

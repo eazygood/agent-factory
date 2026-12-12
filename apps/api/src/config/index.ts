@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+import { HEADLESS_AGENT_NAME, SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
+import {
+  HEADLESS_ENV_SHAPE,
+  addHeadlessIssues,
+  headlessConfig,
+  omitEmptyHeadlessVars,
+} from './headless.ts';
+import type { HeadlessConfig } from './headless.ts';
+
 const DEFAULT_DATABASE_URL = 'postgres://agent_factory:agent_factory@127.0.0.1:5432/agent_factory';
 const DEFAULT_API_HOST = '127.0.0.1';
 const DEFAULT_API_PORT = 3000;
@@ -9,6 +18,8 @@ const MAX_PORT = 65535;
 // 64 is the width of the runs.worker_id column.
 const WORKER_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const MIN_WEBHOOK_SECRET_LENGTH = 16;
+// `openssl rand -hex 32` yields 64 characters; 32 keeps a guessing attack out of reach.
+const MIN_API_TOKEN_LENGTH = 32;
 // 39 is GitHub's longest login.
 const GITHUB_OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
 
@@ -20,7 +31,7 @@ const EnvSchema = z
     LOG_LEVEL: LogLevelSchema.default('info'),
     API_HOST: z.string().min(1).default(DEFAULT_API_HOST),
     API_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_API_PORT),
-    AGENT: z.enum(['simulated']).default('simulated'),
+    AGENT: z.enum([SIMULATED_AGENT_NAME, HEADLESS_AGENT_NAME]).default(SIMULATED_AGENT_NAME),
     WORKER_ID: z.string().regex(WORKER_ID_PATTERN).optional(),
     WORKER_POLL_INTERVAL_MS: z.coerce
       .number()
@@ -34,7 +45,9 @@ const EnvSchema = z
       .default(DEFAULT_SIMULATED_STEP_DELAY_MS),
     GITHUB_WEBHOOK_SECRET: z.string().min(MIN_WEBHOOK_SECRET_LENGTH).optional(),
     FACTORY_GITHUB_OWNER: z.string().regex(GITHUB_OWNER_PATTERN).optional(),
+    FACTORY_API_TOKEN: z.string().min(MIN_API_TOKEN_LENGTH).optional(),
     SMEE_URL: z.url({ protocol: /^https$/ }).optional(),
+    ...HEADLESS_ENV_SHAPE,
   })
   // A secret without an owner (or the reverse) would leave intake half configured.
   .superRefine((env, ctx) => {
@@ -52,6 +65,16 @@ const EnvSchema = z
         message: 'GITHUB_WEBHOOK_SECRET is required when FACTORY_GITHUB_OWNER is set',
       });
     }
+    // A repo's allowlist decides who can start a run, so GitHub intake never runs with the
+    // route that edits it left open.
+    if (env.GITHUB_WEBHOOK_SECRET && env.FACTORY_GITHUB_OWNER && !env.FACTORY_API_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['FACTORY_API_TOKEN'],
+        message: 'FACTORY_API_TOKEN is required when GitHub intake is configured',
+      });
+    }
+    addHeadlessIssues({ env, ctx });
   });
 
 export type AppConfig = {
@@ -64,7 +87,9 @@ export type AppConfig = {
   workerPollIntervalMs: number;
   simulatedStepDelayMs: number;
   github: { webhookSecret: string; owner: string } | null;
+  apiToken: string | null;
   smeeUrl: string | null;
+  headless: HeadlessConfig | null;
 };
 
 const githubConfig = ({ parsed }: { parsed: z.infer<typeof EnvSchema> }): AppConfig['github'] => {
@@ -80,7 +105,7 @@ const githubConfig = ({ parsed }: { parsed: z.infer<typeof EnvSchema> }): AppCon
 };
 
 export const loadConfig = ({ env }: { env: NodeJS.ProcessEnv }): AppConfig => {
-  const parsed = EnvSchema.parse(env);
+  const parsed = EnvSchema.parse(omitEmptyHeadlessVars({ env }));
 
   return {
     databaseUrl: parsed.DATABASE_URL,
@@ -92,6 +117,8 @@ export const loadConfig = ({ env }: { env: NodeJS.ProcessEnv }): AppConfig => {
     workerPollIntervalMs: parsed.WORKER_POLL_INTERVAL_MS,
     simulatedStepDelayMs: parsed.SIMULATED_STEP_DELAY_MS,
     github: githubConfig({ parsed }),
+    apiToken: parsed.FACTORY_API_TOKEN ?? null,
     smeeUrl: parsed.SMEE_URL ?? null,
+    headless: headlessConfig({ env: parsed }),
   };
 };

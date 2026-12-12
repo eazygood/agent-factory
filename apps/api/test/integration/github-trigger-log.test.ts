@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GithubWebhookOf } from '../../src/entities/github-webhook.ts';
-import * as githubIntakeManager from '../../src/managers/github-intake-manager.ts';
-import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github-trigger-manager.ts';
+import * as webhookManager from '../../src/managers/github/webhook-manager.ts';
+import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github/trigger-manager.ts';
 import { useApiApp } from '../support/api-app.ts';
 import {
   TRIGGER_ISSUE_NUMBER,
@@ -31,7 +31,7 @@ describe('github factory label trigger logging', () => {
   const { app } = useApiApp({ env: WEBHOOK_ENV });
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const receive = ({ webhook }: { webhook: GithubWebhookOf<'issue_labeled'> }) =>
-    githubIntakeManager.receiveDelivery({
+    webhookManager.receiveDelivery({
       db: app().db,
       log,
       owner: TEST_OWNER,

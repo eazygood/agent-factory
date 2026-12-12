@@ -68,10 +68,12 @@ const findRepoId = async ({ apiUrl, repo }: { apiUrl: string; repo: string }): P
 
 export const configureRepo = async ({
   apiUrl,
+  apiToken,
   repo,
   request,
 }: {
   apiUrl: string;
+  apiToken: string;
   repo: string;
   request: RepoConfigRequest;
 }): Promise<RepoConfig> => {
@@ -81,7 +83,7 @@ export const configureRepo = async ({
     path: `/repos/${repoId}/config`,
     init: {
       method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiToken}` },
       body: JSON.stringify(request),
     },
   });

@@ -10,9 +10,7 @@ import type { Knex } from 'knex';
 import { SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
 import type { TicketEvent } from '../entities/event.ts';
 import type { Run } from '../entities/run.ts';
-import * as boardManager from '../managers/board-manager.ts';
-import type { BoardEntry } from '../managers/board-manager.ts';
-import * as repoManager from '../managers/repo-manager.ts';
+import { boardManager, repoManager } from '../managers/index.ts';
 
 const toRunSummary = ({ run }: { run: Run }): TicketCard['currentRun'] => ({
   id: run.id,
@@ -20,6 +18,10 @@ const toRunSummary = ({ run }: { run: Run }): TicketCard['currentRun'] => ({
   workerId: run.workerId,
   agent: run.agent,
   simulated: run.agent === SIMULATED_AGENT_NAME,
+  pullRequestUrl: run.pullRequestUrl,
+  workspacePath: run.workspacePath,
+  // The path itself stays on the server; the log route looks it up by run id.
+  hasLog: run.logPath !== null,
 });
 
 const toEventSummary = ({ event }: { event: TicketEvent }): TicketCard['latestEvent'] => ({
@@ -29,7 +31,11 @@ const toEventSummary = ({ event }: { event: TicketEvent }): TicketCard['latestEv
   createdAt: event.createdAt.toISOString(),
 });
 
-const toTimelineTicket = ({ entry }: { entry: BoardEntry }): TicketTimeline['ticket'] => ({
+const toTimelineTicket = ({
+  entry,
+}: {
+  entry: boardManager.BoardEntry;
+}): TicketTimeline['ticket'] => ({
   id: entry.ticket.id,
   repo: { id: entry.repo.id, owner: entry.repo.owner, name: entry.repo.name },
   issueNumber: entry.ticket.issueNumber,
@@ -39,7 +45,7 @@ const toTimelineTicket = ({ entry }: { entry: BoardEntry }): TicketTimeline['tic
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });
 
-const toCard = ({ entry }: { entry: BoardEntry }): TicketCard => ({
+const toCard = ({ entry }: { entry: boardManager.BoardEntry }): TicketCard => ({
   ...toTimelineTicket({ entry }),
   latestEvent: entry.latestEvent && toEventSummary({ event: entry.latestEvent }),
 });

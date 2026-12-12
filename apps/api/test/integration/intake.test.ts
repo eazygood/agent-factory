@@ -151,4 +151,12 @@ describe('intakeIssue', () => {
     expect(second).toBeNull();
     expect(await countRows({ db, table: DbTables.Tickets })).toBe(1);
   });
+
+  it('finds a repo by its id, and returns null for an unknown one', async () => {
+    const { repository } = sampleIntake();
+    const repo = await repoManager.upsertOne({ db, repo: repository });
+
+    expect(await repoManager.findOne({ db, repoId: repo.id })).toEqual(repo);
+    expect(await repoManager.findOne({ db, repoId: repo.id + 1 })).toBeNull();
+  });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ISSUE_BODY_SNAPSHOT_MAX_LENGTH } from '../../src/entities/github-webhook.ts';
-import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github-trigger-manager.ts';
+import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github/trigger-manager.ts';
 import { claimNextRun } from '../../src/managers/worker-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { useApiApp } from '../support/api-app.ts';

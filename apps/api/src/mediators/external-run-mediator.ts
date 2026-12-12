@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 
 import type { AgentStepReport } from '../entities/external-run.ts';
-import * as externalRunManager from '../managers/external-run-manager.ts';
+import { externalRunManager } from '../managers/index.ts';
 
 export const claimTicketRun = async ({
   db,

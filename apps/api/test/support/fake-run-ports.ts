@@ -1,0 +1,153 @@
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
+import type { RunLog } from '../../src/entities/run-log.ts';
+import type { RunPorts } from '../../src/entities/run-ports.ts';
+import { EDIT_PATCH } from './run-patch-fixtures.ts';
+
+export const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+export const DEFAULT_BRANCH = 'main';
+export const PULL_REQUEST = { number: 42, url: 'https://github.com/factory-owner/gamma/pull/42' };
+export const BOT = {
+  name: 'factory-bot[bot]',
+  email: '1+factory-bot[bot]@users.noreply.github.com',
+};
+
+export type PortCall = { name: string; input: unknown };
+
+type Overrides = { [Port in keyof RunPorts]?: Partial<RunPorts[Port]> };
+
+export type FakeRunPorts = {
+  ports: RunPorts;
+  // Every port call and every log call in the order it happened, so a test can say what came
+  // before what.
+  calls: PortCall[];
+  secrets: string[];
+  lines: string[];
+  logState: { opened: string | null; closed: boolean };
+  log: RunLog;
+  inputsOf: (name: string) => unknown[];
+  namesOf: () => string[];
+};
+
+const wrap = <Port extends object>({
+  name,
+  port,
+  calls,
+}: {
+  name: string;
+  port: Port;
+  calls: PortCall[];
+}): Port =>
+  Object.fromEntries(
+    Object.entries(port).map(([method, implementation]) => [
+      method,
+      (input: unknown) => {
+        calls.push({ name: `${name}.${method}`, input });
+
+        return (implementation as (input: unknown) => unknown)(input);
+      },
+    ]),
+  ) as Port;
+
+const workspaceDirs = ({ runId }: { runId: number }) => ({
+  repoPath: `/work/run-${runId}/repo`,
+  publishPath: `/work/run-${runId}/publish`,
+  logPath: `/work/run-${runId}/run.log`,
+});
+
+// In-memory stand-ins that touch no disk, git, Docker or network. The patch parser is the real
+// one, a pure function, so the first `.github/` gate reads real patch text.
+export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
+  const calls: PortCall[] = [];
+  const secrets: string[] = [];
+  const lines: string[] = [];
+  const logState = { opened: null as string | null, closed: false };
+  let minted = 0;
+
+  const log: RunLog = {
+    addSecret: (value) => {
+      calls.push({ name: 'log.addSecret', input: value });
+      secrets.push(value);
+    },
+    write: (line) => {
+      calls.push({ name: 'log.write', input: line });
+      lines.push(line);
+    },
+    close: () => {
+      logState.closed = true;
+
+      return Promise.resolve();
+    },
+  };
+
+  const ports: RunPorts = {
+    workspace: wrap({
+      name: 'workspace',
+      calls,
+      port: {
+        prepare: ({ runId }) => Promise.resolve(workspaceDirs({ runId })),
+        remove: () => Promise.resolve(),
+        removeOlderThan: () => Promise.resolve(0),
+        removeForTicketRuns: () => Promise.resolve(),
+        ...overrides.workspace,
+      },
+    }),
+    sandbox: wrap({
+      name: 'sandbox',
+      calls,
+      port: {
+        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false }),
+        exportPatch: () => Promise.resolve(EDIT_PATCH),
+        ...overrides.sandbox,
+      },
+    }),
+    git: wrap({
+      name: 'git',
+      calls,
+      port: {
+        cloneBranch: () => Promise.resolve(),
+        createBranch: () => Promise.resolve(),
+        headCommit: () => Promise.resolve(BASE_COMMIT),
+        exportPatchPaths,
+        changedPaths: () => Promise.resolve(['src/map-limit.ts']),
+        applyAndCommit: () => Promise.resolve('committed'),
+        pushBranch: () => Promise.resolve(),
+        ...overrides.git,
+      },
+    }),
+    github: wrap({
+      name: 'github',
+      calls,
+      port: {
+        mintInstallationToken: () => Promise.resolve(`ghs_minted_token_${(minted += 1)}`),
+        fetchDefaultBranch: () => Promise.resolve(DEFAULT_BRANCH),
+        botIdentity: () => Promise.resolve(BOT),
+        openPullRequest: () => Promise.resolve(PULL_REQUEST),
+        requestReview: () => Promise.resolve(),
+        ...overrides.github,
+      },
+    }),
+    log: wrap({
+      name: 'log',
+      calls,
+      port: {
+        open: ({ path }) => {
+          logState.opened = path;
+
+          return log;
+        },
+        ...overrides.log,
+      },
+    }),
+  };
+
+  return {
+    ports,
+    calls,
+    secrets,
+    lines,
+    logState,
+    log,
+    inputsOf: (name) => calls.filter((call) => call.name === name).map((call) => call.input),
+    namesOf: () => calls.map((call) => call.name),
+  };
+};

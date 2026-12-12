@@ -17,6 +17,10 @@ export type CodingAgent = {
   simulated: boolean;
   workTicket: (input: {
     ticket: Ticket;
+    // Null for an agent that works without a checkout (the simulated one).
+    workspacePath: string | null;
+    signal: AbortSignal;
+    writeLog: (line: string) => void;
     reportStep: (step: AgentStep) => Promise<void>;
   }) => Promise<AgentOutcome>;
 };

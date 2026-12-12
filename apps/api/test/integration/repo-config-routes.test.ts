@@ -1,7 +1,9 @@
 import { ApiErrorBodySchema } from '@agent-factory/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { API_TOKEN_ENV } from '../support/api-token.ts';
 import { useApiApp } from '../support/api-app.ts';
+import { patchRepoConfig } from '../support/repo-config-request.ts';
 import {
   CONFIG_REPO,
   readStoredConfig,
@@ -23,7 +25,7 @@ const checks = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `check-${index}`, command: 'pnpm test' }));
 
 describe('PATCH /api/repos/:repoId/config', () => {
-  const { app } = useApiApp();
+  const { app } = useApiApp({ env: API_TOKEN_ENV });
   let repoId: number;
 
   beforeEach(async () => {
@@ -31,7 +33,7 @@ describe('PATCH /api/repos/:repoId/config', () => {
   });
 
   const patch = ({ id = repoId, payload }: { id?: number | string; payload: object }) =>
-    app().inject({ method: 'PATCH', url: `/api/repos/${id}/config`, payload });
+    patchRepoConfig({ app: app(), repoId: id, payload });
   const stored = () => readStoredConfig({ db: app().db, repoId });
 
   it('adds lowercased logins to the allowlist, sorted', async () => {
@@ -183,17 +185,5 @@ describe('PATCH /api/repos/:repoId/config', () => {
     const response = await patch({ id, payload: { allow: ['alice'] } });
 
     expect(response.statusCode).toBe(400);
-  });
-
-  it('refuses a cross-site PATCH with 403 and changes nothing', async () => {
-    const response = await app().inject({
-      method: 'PATCH',
-      url: `/api/repos/${repoId}/config`,
-      headers: { 'sec-fetch-site': 'cross-site' },
-      payload: { allow: ['alice'] },
-    });
-
-    expect(response.statusCode).toBe(403);
-    expect((await stored()).allowed_senders).toEqual([OWNER]);
   });
 });

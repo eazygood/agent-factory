@@ -12,6 +12,13 @@ export class RunNotFoundError extends AppError {
   }
 }
 
+// No path in the message: the stored log path is a server-side fact the client never sees.
+export class RunLogNotFoundError extends AppError {
+  constructor({ runId }: { runId: number }) {
+    super({ code: 'not_found', message: `Log for run ${runId} not found`, statusCode: 404 });
+  }
+}
+
 export class RepoNotFoundError extends AppError {
   constructor({ repoId }: { repoId: number }) {
     super({ code: 'not_found', message: `Repo ${repoId} not found`, statusCode: 404 });

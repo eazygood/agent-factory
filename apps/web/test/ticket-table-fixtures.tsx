@@ -27,6 +27,9 @@ const SIMULATED_RUN: RunSummary = {
   workerId: 'worker-a1f3',
   agent: 'simulated',
   simulated: true,
+  pullRequestUrl: null,
+  workspacePath: null,
+  hasLog: false,
 };
 
 const HEADLESS_RUN: RunSummary = {
@@ -35,6 +38,9 @@ const HEADLESS_RUN: RunSummary = {
   workerId: 'w-1',
   agent: 'claude-headless',
   simulated: false,
+  pullRequestUrl: null,
+  workspacePath: null,
+  hasLog: false,
 };
 
 export const OLDEST = buildCard({

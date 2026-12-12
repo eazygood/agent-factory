@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../../src/config/index.ts';
+import { TEST_API_TOKEN } from '../support/api-token.ts';
 
 describe('loadConfig', () => {
   it('defaults every setting for local development', () => {
@@ -14,7 +15,9 @@ describe('loadConfig', () => {
       workerPollIntervalMs: 1000,
       simulatedStepDelayMs: 1500,
       github: null,
+      apiToken: null,
       smeeUrl: null,
+      headless: null,
     });
   });
 
@@ -28,7 +31,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ env: { DATABASE_URL: 'mysql://u:p@h/d' } })).toThrow();
   });
 
-  it('rejects an agent other than simulated', () => {
+  it('rejects an unknown agent', () => {
     expect(() => loadConfig({ env: { AGENT: 'claude' } })).toThrow();
   });
 
@@ -43,15 +46,18 @@ describe('loadConfig', () => {
 
   describe('github intake', () => {
     const SECRET = 'test-secret-0123456789';
+    const GITHUB_ENV = {
+      GITHUB_WEBHOOK_SECRET: SECRET,
+      FACTORY_GITHUB_OWNER: 'Factory-Owner',
+      FACTORY_API_TOKEN: TEST_API_TOKEN,
+    };
 
     it('has no github settings when neither variable is set', () => {
       expect(loadConfig({ env: {} }).github).toBeNull();
     });
 
     it('takes the secret and lowercases the owner', () => {
-      const config = loadConfig({
-        env: { GITHUB_WEBHOOK_SECRET: SECRET, FACTORY_GITHUB_OWNER: 'Factory-Owner' },
-      });
+      const config = loadConfig({ env: GITHUB_ENV });
 
       expect(config.github).toEqual({ webhookSecret: SECRET, owner: 'factory-owner' });
     });
@@ -71,7 +77,7 @@ describe('loadConfig', () => {
     it('rejects a 15-character secret', () => {
       expect(() =>
         loadConfig({
-          env: { GITHUB_WEBHOOK_SECRET: 'x'.repeat(15), FACTORY_GITHUB_OWNER: 'factory-owner' },
+          env: { ...GITHUB_ENV, GITHUB_WEBHOOK_SECRET: 'x'.repeat(15) },
         }),
       ).toThrow();
     });
@@ -79,7 +85,7 @@ describe('loadConfig', () => {
     it('rejects an owner that is not a github login', () => {
       expect(() =>
         loadConfig({
-          env: { GITHUB_WEBHOOK_SECRET: SECRET, FACTORY_GITHUB_OWNER: 'not a login' },
+          env: { ...GITHUB_ENV, FACTORY_GITHUB_OWNER: 'not a login' },
         }),
       ).toThrow();
     });
@@ -93,7 +99,7 @@ describe('loadConfig', () => {
 
     it('does not echo the secret when validation fails', () => {
       const secret = 'short-secret';
-      const env = { GITHUB_WEBHOOK_SECRET: secret, FACTORY_GITHUB_OWNER: 'factory-owner' };
+      const env = { ...GITHUB_ENV, GITHUB_WEBHOOK_SECRET: secret };
       let message = '';
 
       try {
@@ -104,6 +110,56 @@ describe('loadConfig', () => {
 
       expect(message).not.toBe('');
       expect(message).not.toContain(secret);
+    });
+  });
+
+  describe('api token', () => {
+    const GITHUB_WITHOUT_TOKEN = {
+      GITHUB_WEBHOOK_SECRET: 'test-secret-0123456789',
+      FACTORY_GITHUB_OWNER: 'factory-owner',
+    };
+
+    it('is null when neither GitHub nor a token is configured', () => {
+      expect(loadConfig({ env: {} }).apiToken).toBeNull();
+    });
+
+    it('is taken from FACTORY_API_TOKEN', () => {
+      expect(loadConfig({ env: { FACTORY_API_TOKEN: TEST_API_TOKEN } }).apiToken).toBe(
+        TEST_API_TOKEN,
+      );
+    });
+
+    it('is required when GitHub is configured, and the error names it', () => {
+      expect(() => loadConfig({ env: GITHUB_WITHOUT_TOKEN })).toThrow(/FACTORY_API_TOKEN/);
+    });
+
+    it('rejects a token shorter than 32 characters', () => {
+      expect(() => loadConfig({ env: { FACTORY_API_TOKEN: 'x'.repeat(31) } })).toThrow(
+        /FACTORY_API_TOKEN/,
+      );
+      expect(() =>
+        loadConfig({ env: { ...GITHUB_WITHOUT_TOKEN, FACTORY_API_TOKEN: 'x'.repeat(31) } }),
+      ).toThrow(/FACTORY_API_TOKEN/);
+    });
+
+    it('accepts a token of exactly 32 characters', () => {
+      expect(loadConfig({ env: { FACTORY_API_TOKEN: 'x'.repeat(32) } }).apiToken).toBe(
+        'x'.repeat(32),
+      );
+    });
+
+    it('does not echo the token when validation fails', () => {
+      const token = 'short-token-value';
+      let message = '';
+
+      try {
+        loadConfig({ env: { FACTORY_API_TOKEN: token } });
+      } catch (error) {
+        message = String(error);
+      }
+
+      expect(message).not.toBe('');
+      expect(message).not.toContain(token);
     });
   });
 });

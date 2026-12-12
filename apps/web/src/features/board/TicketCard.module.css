@@ -1,3 +1,9 @@
+.wrap {
+  position: relative;
+  /* The room the pull request link takes from the repo row, so it never covers the chip or badge. */
+  --pull-request-room: 2.5rem;
+}
+
 .card {
   display: grid;
   gap: var(--space-1);
@@ -19,6 +25,10 @@
 .repoRow {
   display: flex;
   align-items: center;
+}
+
+.wrap[data-has-pull-request='true'] .repoRow {
+  padding-right: var(--pull-request-room);
 }
 
 .chip {

@@ -1,0 +1,14 @@
+// Routes, mediators, the CLIs and the worker import managers from here. A manager never does:
+// it imports its siblings by path, or this file would loop back through itself.
+export * as boardManager from './board-manager.ts';
+export * as deliveryManager from './delivery-manager.ts';
+export * as eventManager from './event-manager.ts';
+export * as externalRunManager from './external-run-manager.ts';
+export * as githubManager from './github/index.ts';
+export * as intakeManager from './intake-manager.ts';
+export * as repoManager from './repo-manager.ts';
+export * as runLeaseManager from './run-lease-manager.ts';
+export * as runManager from './run-manager.ts';
+export * as ticketManager from './ticket-manager.ts';
+export * as timelineManager from './timeline-manager.ts';
+export * as workerManager from './worker-manager.ts';

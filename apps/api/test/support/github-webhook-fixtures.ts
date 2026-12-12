@@ -2,6 +2,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 
+import { TEST_API_TOKEN } from './api-token.ts';
+
 export const TEST_WEBHOOK_SECRET = 'test-webhook-secret-0123';
 export const TEST_OWNER = 'factory-owner';
 export const WEBHOOK_URL = '/api/github/webhooks';
@@ -10,6 +12,7 @@ export const WEBHOOK_ENV: NodeJS.ProcessEnv = {
   ...process.env,
   GITHUB_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
   FACTORY_GITHUB_OWNER: TEST_OWNER,
+  FACTORY_API_TOKEN: TEST_API_TOKEN,
 };
 
 export const sign = ({ body, secret = TEST_WEBHOOK_SECRET }: { body: string; secret?: string }) =>

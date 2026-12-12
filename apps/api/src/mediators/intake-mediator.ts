@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 
 import type { IntakeIssue, IntakeResult } from '../entities/intake.ts';
-import * as intakeManager from '../managers/intake-manager.ts';
+import { intakeManager } from '../managers/index.ts';
 
 export const submitIssue = ({
   db,
