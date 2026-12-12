@@ -5,7 +5,7 @@ import {
   SIGINT_DEBOUNCE_MS,
   SIGINT_EXIT_CODE,
 } from '../entities/run-constants.ts';
-import { workNextRun } from '../managers/worker-manager.ts';
+import { workerManager } from '../managers/index.ts';
 import { runHeadlessWorker } from './headless-worker.ts';
 import { createSigintHandler } from './sigint.ts';
 import { runWorkerLoop } from './worker-loop.ts';
@@ -52,7 +52,7 @@ try {
     });
   } else {
     await runWorkerLoop({
-      workNext: () => workNextRun({ db, agent, workerId, logger }),
+      workNext: () => workerManager.workNextRun({ db, agent, workerId, logger }),
       pollIntervalMs: config.workerPollIntervalMs,
       signal,
       logger,

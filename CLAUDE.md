@@ -55,9 +55,14 @@ works through (`entities/run-ports.ts`). Either replaces the other without touch
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-` and `delivery-manager` each call only their own repository. `intake-`, `worker-`,
-`external-run-`, `board-`, `run-lease-`, `github-intake-`, `github-installation-`,
-`github-trigger-`, `github-trigger-queue-`, `github-run-` and `github-outcome-manager` compose
-them. `timeline-manager` is the only way to write an event: it also bumps the ticket.
+`external-run-`, `board-` and `run-lease-manager` compose them, and so do the six in
+`managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-manager`
+and `run-pipeline/pipeline-manager`. `timeline-manager` is the only way to write an event: it also
+bumps the ticket.
+
+**Managers are imported through `managers/index.ts`** by mediators and workers
+(`import { githubManager } from '../managers/index.ts'`, then `githubManager.webhookManager.…`).
+A manager imports its siblings by path, never the barrel; lint enforces it.
 
 Full detail, with the intake / claim / run sequence, in
 [`architecture.md`](docs/agent_docs/architecture.md).

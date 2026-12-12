@@ -91,12 +91,22 @@ boundary, opens it, and hands the executor down.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline.
-- **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `run-lease-`,
-  `github-intake-`, `github-installation-`, `github-trigger-`, `github-trigger-queue-`,
-  `github-run-`, `github-outcome-manager`) own no table. They call entity managers, and open the
-  transaction where several writes must land together. The `github-` ones live in `managers/github/`.
-  `github-run-manager` is the headless run; `github-run-prepare`, `-checks`, `-commit`, `-publish`,
-  `-records` and `-context` are its helpers, beside it in `managers/github/run/`.
+- **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `run-lease-manager`
+  and the six in `managers/github/`) own no table. They call entity managers, and open the
+  transaction where several writes must land together. The GitHub ones live in `managers/github/`,
+  so they carry no `github-` prefix: `webhook-manager` (the signed delivery and its dispatch),
+  `installation-manager`, `trigger-manager`, `trigger-queue-manager` and `outcome-manager`.
+  `run-pipeline/pipeline-manager` is the headless run; `prepare`, `checks`, `commit`, `publish`,
+  `records` and `context` are its helpers, beside it in `managers/github/run-pipeline/`.
+  (`webhook-manager` is not `intake-manager`, which is the generic intake; `run-pipeline` is not
+  `run-manager`, which owns the `runs` table.)
+- **One import point.** `managers/index.ts` re-exports every manager as a namespace, and
+  `managers/github/index.ts` the GitHub ones, so a mediator or the worker writes
+  `import { githubManager } from '../managers/index.ts'` and calls
+  `githubManager.webhookManager.receiveDelivery(…)`. The run-pipeline helpers stay internal. A
+  manager never imports a barrel, because the barrel loads every manager and the import would
+  loop; `eslint.boundaries.mjs` rejects it. Nothing forces an outside layer to use the barrel,
+  and tests import the unit under test directly.
 
 ### Errors
 
@@ -230,7 +240,7 @@ delivery that reports back is `pull_request.closed`, which moves the ticket to D
 sequenceDiagram
     participant S as smee.io, via pnpm smee
     participant P as webhook plugin
-    participant M as github-intake-manager
+    participant M as webhook-manager
     participant DB as Postgres
 
     S->>P: POST /api/github/webhooks, raw body + X-Hub-Signature-256
@@ -282,20 +292,20 @@ sequenceDiagram
   removed, title cut to 256 characters, body to `ISSUE_BODY_SNAPSHOT_MAX_LENGTH` (60,000), the
   first 100 labels kept. Logins and repo names must match GitHub's own patterns
   (`routes/schemas/github-names.ts`), which is why a login with an underscore is a 400.
-- **Delivery, then dispatch.** The mediator hands the delivery to `github-intake-manager`, which
+- **Delivery, then dispatch.** The mediator hands the delivery to `webhook-manager`, which
   opens one transaction. `delivery-manager.createOne` inserts the delivery id with
   `ON CONFLICT DO NOTHING`; no row means a redelivery, answered `{ duplicate: true }` with nothing
   else done. The unique constraint decides, never a read. A crash rolls the delivery row back with
   the work, so GitHub's redelivery is processed normally. The dispatch `switch` has no default:
   a new webhook kind is a compile error until it is handled or ignored.
 
-| Webhook kind                                                | Handler                                          | Effect                                                                                                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `installation.created`, `installation_repositories.added`   | `github-installation-manager.connectRepos`       | Only if the account login is `FACTORY_GITHUB_OWNER`: upsert each repo by `github_id` as `connected`, set `installation_id`, allow the owner. |
-| `installation.deleted`, `installation_repositories.removed` | `github-installation-manager.disconnectRepos`    | `disconnected` for the repos tied to that installation (all of them for `deleted`). Not gated on the owner.                                  |
-| `issues.labeled`                                            | `github-trigger-manager.triggerFromLabel`        | The trigger below.                                                                                                                           |
-| `pull_request.closed`                                       | `github-outcome-manager.recordPullRequestClosed` | The outcome below.                                                                                                                           |
-| `ping` and every other event                                | none                                             | 200 `ignored`; the delivery row is still stored.                                                                                             |
+| Webhook kind                                                | Handler                                   | Effect                                                                                                                                       |
+| ----------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `installation.created`, `installation_repositories.added`   | `installation-manager.connectRepos`       | Only if the account login is `FACTORY_GITHUB_OWNER`: upsert each repo by `github_id` as `connected`, set `installation_id`, allow the owner. |
+| `installation.deleted`, `installation_repositories.removed` | `installation-manager.disconnectRepos`    | `disconnected` for the repos tied to that installation (all of them for `deleted`). Not gated on the owner.                                  |
+| `issues.labeled`                                            | `trigger-manager.triggerFromLabel`        | The trigger below.                                                                                                                           |
+| `pull_request.closed`                                       | `outcome-manager.recordPullRequestClosed` | The outcome below.                                                                                                                           |
+| `ping` and every other event                                | none                                      | 200 `ignored`; the delivery row is still stored.                                                                                             |
 
 - **The trigger.** `triggerFromLabel` compares the label (case-insensitively) with
   `FACTORY_LABEL`, then needs the repo to exist and be `connected`, the sender (lowercased) to be in
@@ -303,7 +313,7 @@ sequenceDiagram
   repo in the last 24 hours. Any other label is 200 `ignored` without a log line; each of the other
   refusals is 200 `ignored`, logs `{ deliveryId, event, action, repo, issue, sender, reason }`, and
   writes no ticket and no event, so a stranger cannot make cards appear. The cap is counted before the insert, so a race can exceed it. `queueTicket` in
-  `github-trigger-queue-manager` then inserts the ticket with `ON CONFLICT DO NOTHING`:
+  `trigger-queue-manager` then inserts the ticket with `ON CONFLICT DO NOTHING`:
   - a new ticket gets a queued run reserved for `claude-headless`, and the events `ticket_created`
     and `run_queued`;
   - an existing `failed` ticket is retried: a new run, the issue snapshot refreshed, the stage back
@@ -325,11 +335,11 @@ sequenceDiagram
   `failed`. The messages carry the PR number and nothing else. Events carry the actor
   `github-webhook`, `simulated: false` and `payload { source: 'webhook', deliveryId }`. A relabel on
   a failed ticket retries it.
-- **Managers.** `github-intake-manager`, `github-installation-manager`, `github-trigger-manager`,
-  `github-trigger-queue-manager` and `github-outcome-manager` are orchestrating: they own no table
+- **Managers.** `webhook-manager`, `installation-manager`, `trigger-manager`,
+  `trigger-queue-manager` and `outcome-manager` are orchestrating: they own no table
   and import only managers and `withTransaction`. `delivery-manager` is an entity manager for `deliveries`, pinned to
   `delivery-repository` in `eslint.boundaries.mjs`. The route calls `github-webhook-mediator`,
-  which only forwards to `github-intake-manager`.
+  which only forwards to `webhook-manager`.
 - **Repo config.** `PATCH /api/repos/:repoId/config` (`routes/repo-routes.ts`, through
   `repo-config-mediator` and `repo-manager`) edits a repo's allowlist and its check commands. It is
   what `pnpm repo:configure` calls, after looking the repo id up in `GET /api/repos`. Logins are
@@ -402,7 +412,7 @@ Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `docker-adapter.ts`).
 
 - **One run, in order.** `headless-worker.ts` claims through `claimNextRun`, `headless-run.ts`
-  starts the heartbeat and `github-run-manager.workClaimedHeadlessRun` does the work:
+  starts the heartbeat and `pipeline-manager.workClaimedHeadlessRun` does the work:
   1. Remove the workspaces of the ticket's earlier runs, log included (best effort).
   2. A repo with no checks fails here, "No checks configured for this repo", before anything is
      cloned or spent.
@@ -602,7 +612,7 @@ type CodingAgent = {
 `worker-runtime.ts` picks the agent from `AGENT` through `WIRINGS`: `simulated` or
 `claude-headless`. `worker-manager` runs the simulated one: it records each reported step as an
 event, then the outcome, and passes it no workspace, a signal that is never aborted and a no-op
-`writeLog`. The headless agent is run by `github-run-manager`, which owns the workspace and the
+`writeLog`. The headless agent is run by `pipeline-manager`, which owns the workspace and the
 signal and reports the steps itself. A new agent implements this type and registers in `WIRINGS`;
 no manager changes. The simulated agent inspects a file, prepares an edit and runs a check,
 sleeping `SIMULATED_STEP_DELAY_MS` between steps. A ticket labelled `simulate:fail-check` fails

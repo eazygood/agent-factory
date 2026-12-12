@@ -27,6 +27,11 @@ const managerRules = ({ ownRepository }) => ({
           message:
             "A manager calls only its own entity's repository; another entity goes through its manager.",
         },
+        {
+          regex: '^(\\.{1,2}/)+index\\.ts$',
+          message:
+            'A manager imports its siblings by path; the managers barrel loads every manager and would loop back.',
+        },
       ],
     },
   ],

@@ -2,7 +2,7 @@ import type { Knex } from 'knex';
 
 import type { CodingAgent } from '../entities/coding-agent.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
-import { claimNextRun } from '../managers/worker-manager.ts';
+import { workerManager } from '../managers/index.ts';
 import type { Logger } from '../types.ts';
 import { startMaintenance, type HeadlessIntervals } from './headless-maintenance.ts';
 import { workHeadlessClaim } from './headless-run.ts';
@@ -35,7 +35,7 @@ export const runHeadlessWorker = async ({
   intervals: HeadlessIntervals;
 }): Promise<void> => {
   const workNext = async (): Promise<boolean> => {
-    const claim = await claimNextRun({ db, workerId, agent });
+    const claim = await workerManager.claimNextRun({ db, workerId, agent });
 
     if (!claim) {
       return false;

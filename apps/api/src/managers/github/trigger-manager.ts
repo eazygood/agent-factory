@@ -7,7 +7,7 @@ import type {
   WebhookOutcome,
 } from '../../entities/github-webhook.ts';
 import type { Logger } from '../../types.ts';
-import * as githubTriggerQueueManager from './github-trigger-queue-manager.ts';
+import * as triggerQueueManager from './trigger-queue-manager.ts';
 import * as repoManager from '../repo-manager.ts';
 import * as runManager from '../run-manager.ts';
 
@@ -60,7 +60,7 @@ export const triggerFromLabel = async ({
     return ignore({ reason: IGNORED_REASONS.dailyCap });
   }
 
-  return githubTriggerQueueManager.queueTicket({
+  return triggerQueueManager.queueTicket({
     trigger: { db, delivery, webhook, repoId: repo.id },
   });
 };

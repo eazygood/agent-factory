@@ -2,9 +2,7 @@ import type { Knex } from 'knex';
 
 import type { CodingAgent } from '../entities/coding-agent.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
-import { workClaimedHeadlessRun } from '../managers/github/run/github-run-manager.ts';
-import * as runManager from '../managers/run-manager.ts';
-import type { ClaimedRun } from '../managers/worker-manager.ts';
+import { githubManager, runManager, type workerManager } from '../managers/index.ts';
 import type { Logger } from '../types.ts';
 import { startHeartbeat } from './heartbeat.ts';
 
@@ -17,7 +15,7 @@ const removeEarlierWorkspaces = async ({
   logger,
 }: {
   db: Knex;
-  claim: ClaimedRun;
+  claim: workerManager.ClaimedRun;
   ports: RunPorts;
   logger: Logger;
 }): Promise<void> => {
@@ -69,7 +67,7 @@ export const workHeadlessClaim = async ({
   heartbeatMs,
 }: {
   db: Knex;
-  claim: ClaimedRun;
+  claim: workerManager.ClaimedRun;
   agent: CodingAgent;
   ports: RunPorts;
   workerId: string;
@@ -93,7 +91,7 @@ export const workHeadlessClaim = async ({
 
   try {
     await removeEarlierWorkspaces({ db, claim, ports, logger });
-    await workClaimedHeadlessRun({
+    await githubManager.runPipelineManager.workClaimedHeadlessRun({
       db,
       claim,
       agent,

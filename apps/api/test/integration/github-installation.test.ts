@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import * as githubIntakeManager from '../../src/managers/github/github-intake-manager.ts';
+import * as webhookManager from '../../src/managers/github/webhook-manager.ts';
 import * as repoManager from '../../src/managers/repo-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { useApiApp } from '../support/api-app.ts';
@@ -105,7 +105,7 @@ describe('github installation', () => {
       repositories: [{ githubId: ALPHA.id, owner: TEST_OWNER, name: 'alpha' }],
     };
 
-    const outcome = await githubIntakeManager.receiveDelivery({
+    const outcome = await webhookManager.receiveDelivery({
       db: db(),
       log,
       owner: TEST_OWNER,

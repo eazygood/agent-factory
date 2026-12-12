@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import { recordPullRequestClosed } from '../../src/managers/github/github-outcome-manager.ts';
+import { recordPullRequestClosed } from '../../src/managers/github/outcome-manager.ts';
 import { PULL_REQUEST } from '../support/fake-run-ports.ts';
 import { finishedMessages, readStage, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';

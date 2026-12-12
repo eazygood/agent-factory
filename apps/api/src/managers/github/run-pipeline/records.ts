@@ -4,7 +4,7 @@ import type { Knex } from 'knex';
 import { withTransaction } from '../../../adapters/postgres-adapter.ts';
 import type { Run } from '../../../entities/run.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import type { RunContext } from './github-run-context.ts';
+import type { RunContext } from './context.ts';
 import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
 

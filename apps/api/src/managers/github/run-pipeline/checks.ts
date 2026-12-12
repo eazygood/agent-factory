@@ -1,15 +1,8 @@
 import { CHECK_TIMEOUT_MS } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { CheckResult } from '../../../entities/run-ports.ts';
-import {
-  attempt,
-  halted,
-  proceed,
-  type Prepared,
-  type RunContext,
-  type Step,
-} from './github-run-context.ts';
-import { failRun, recordCheck } from './github-run-records.ts';
+import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { failRun, recordCheck } from './records.ts';
 
 export type CheckReport = { name: string; exitCode: number };
 

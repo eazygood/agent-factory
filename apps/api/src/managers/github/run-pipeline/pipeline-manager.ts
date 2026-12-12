@@ -6,12 +6,12 @@ import type { RunLog } from '../../../entities/run-log.ts';
 import type { PreparedWorkspace, RunPorts } from '../../../entities/run-ports.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { runChecks } from './github-run-checks.ts';
-import { stagePatch } from './github-run-commit.ts';
-import { attempt, reportError, type Prepared, type RunContext } from './github-run-context.ts';
-import { prepareRun } from './github-run-prepare.ts';
-import { publishRun } from './github-run-publish.ts';
-import { failRun, recordStep } from './github-run-records.ts';
+import { runChecks } from './checks.ts';
+import { stagePatch } from './commit.ts';
+import { attempt, reportError, type Prepared, type RunContext } from './context.ts';
+import { prepareRun } from './prepare.ts';
+import { publishRun } from './publish.ts';
+import { failRun, recordStep } from './records.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 

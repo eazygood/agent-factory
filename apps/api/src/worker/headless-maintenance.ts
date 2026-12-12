@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
 import { WORKSPACE_RETENTION_DAYS } from '../entities/run-constants.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
-import { sweepExpiredRuns } from '../managers/run-lease-manager.ts';
+import { runLeaseManager } from '../managers/index.ts';
 import type { Logger } from '../types.ts';
 
 export type HeadlessIntervals = {
@@ -52,7 +52,7 @@ export const startMaintenance = ({
 
   const sweepOnce = async (): Promise<void> => {
     try {
-      const failed = await sweepExpiredRuns({
+      const failed = await runLeaseManager.sweepExpiredRuns({
         db,
         agent: HEADLESS_AGENT_NAME,
         leaseMs: intervals.leaseMs,

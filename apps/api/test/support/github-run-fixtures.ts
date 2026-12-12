@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { HEADLESS_AGENT_NAME, type CodingAgent } from '../../src/entities/coding-agent.ts';
 import type { RepoCheck } from '../../src/entities/repo.ts';
 import type { Run } from '../../src/entities/run.ts';
-import { workClaimedHeadlessRun } from '../../src/managers/github/run/github-run-manager.ts';
+import { workClaimedHeadlessRun } from '../../src/managers/github/run-pipeline/pipeline-manager.ts';
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
 import { claimNextRun, type ClaimedRun } from '../../src/managers/worker-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';

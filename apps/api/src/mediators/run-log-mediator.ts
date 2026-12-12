@@ -4,7 +4,7 @@ import type { Knex } from 'knex';
 
 import type { RunLogReaderPort } from '../entities/run-log-reader.ts';
 import { RunLogNotFoundError } from '../errors/errors.ts';
-import * as runManager from '../managers/run-manager.ts';
+import { runManager } from '../managers/index.ts';
 
 // Every way of having no log, a missing run included, answers the same 404, so the route does
 // not tell a caller which run ids exist.

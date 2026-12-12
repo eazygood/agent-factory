@@ -1,14 +1,7 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import {
-  attempt,
-  halted,
-  proceed,
-  type Prepared,
-  type RunContext,
-  type Step,
-} from './github-run-context.ts';
-import { failRun } from './github-run-records.ts';
+import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { failRun } from './records.ts';
 import * as runManager from '../../run-manager.ts';
 
 const GITHUB_URL = 'https://github.com';
