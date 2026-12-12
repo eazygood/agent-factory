@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createGithubApp } from '../../src/adapters/github-app-adapter.ts';
+import { createGithubApp } from '../../src/adapters/github/github-app-adapter.ts';
 import { GITHUB_REQUEST_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
 import type { CallLimits } from '../../src/entities/run-ports.ts';
 import { createFakeGithub } from '../support/fake-github.ts';

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import { useGitSandbox } from '../support/git-fixtures.ts';
 import { describeAgainstRealGit, patchOf, type HostilePatch } from '../support/hostile-patches.ts';
 

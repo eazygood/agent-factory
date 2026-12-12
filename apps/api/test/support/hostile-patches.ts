@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import type { useGitSandbox } from './git-fixtures.ts';
 
 export type HostilePatch = {

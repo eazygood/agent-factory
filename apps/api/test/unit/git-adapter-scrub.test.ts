@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git-adapter.ts';
+import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import { useStubGit } from '../support/stub-git.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 

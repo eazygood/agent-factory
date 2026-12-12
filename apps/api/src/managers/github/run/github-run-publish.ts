@@ -1,5 +1,5 @@
-import { RUN_FAILURES } from '../entities/run-failures.ts';
-import type { Run } from '../entities/run.ts';
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import type { Run } from '../../../entities/run.ts';
 import type { CheckReport } from './github-run-checks.ts';
 import {
   attempt,
@@ -12,7 +12,7 @@ import {
 import { commitPatch, refuse } from './github-run-commit.ts';
 import { mintToken, repoSlug } from './github-run-prepare.ts';
 import { recordOpenedPullRequest, succeedRun } from './github-run-records.ts';
-import * as runManager from './run-manager.ts';
+import * as runManager from '../../run-manager.ts';
 
 const pullRequestBody = ({ ctx, reports }: { ctx: RunContext; reports: CheckReport[] }): string =>
   [

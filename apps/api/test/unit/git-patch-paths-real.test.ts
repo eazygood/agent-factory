@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import { BINARY_BYTES, REAL_GIT_TEST_TIMEOUT_MS, useGitSandbox } from '../support/git-fixtures.ts';
 
 const EXECUTABLE_MODE = 0o755;

@@ -1,4 +1,4 @@
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import type { RunLog } from '../../src/entities/run-log.ts';
 import type { RunPorts } from '../../src/entities/run-ports.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';

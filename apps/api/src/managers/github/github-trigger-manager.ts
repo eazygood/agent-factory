@@ -1,15 +1,15 @@
 import type { Knex } from 'knex';
 
-import { FACTORY_LABEL } from '../entities/github-webhook.ts';
+import { FACTORY_LABEL } from '../../entities/github-webhook.ts';
 import type {
   GithubDelivery,
   GithubWebhookOf,
   WebhookOutcome,
-} from '../entities/github-webhook.ts';
-import type { Logger } from '../types.ts';
+} from '../../entities/github-webhook.ts';
+import type { Logger } from '../../types.ts';
 import * as githubTriggerQueueManager from './github-trigger-queue-manager.ts';
-import * as repoManager from './repo-manager.ts';
-import * as runManager from './run-manager.ts';
+import * as repoManager from '../repo-manager.ts';
+import * as runManager from '../run-manager.ts';
 
 export const MAX_RUNS_PER_REPO_PER_DAY = 20;
 

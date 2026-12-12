@@ -94,8 +94,9 @@ boundary, opens it, and hands the executor down.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `run-lease-`,
   `github-intake-`, `github-installation-`, `github-trigger-`, `github-trigger-queue-`,
   `github-run-`, `github-outcome-manager`) own no table. They call entity managers, and open the
-  transaction where several writes must land together. `github-run-manager` is the headless run;
-  `github-run-prepare`, `-checks`, `-commit`, `-publish`, `-records` and `-context` are its helpers.
+  transaction where several writes must land together. The `github-` ones live in `managers/github/`.
+  `github-run-manager` is the headless run; `github-run-prepare`, `-checks`, `-commit`, `-publish`,
+  `-records` and `-context` are its helpers, beside it in `managers/github/run/`.
 
 ### Errors
 
@@ -389,13 +390,13 @@ sequenceDiagram
 - **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port            | Does                                                                       | Adapter                                             |
-| --------------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
-| `WorkspacePort` | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `repo/`, `publish/`, `run.log` | `workspace-adapter.ts`                              |
-| `SandboxPort`   | `runCheck` and `exportPatch`, one container each                           | `sandbox-adapter.ts`                                |
-| `GitPort`       | clone, branch, head, path gates, apply and commit, push                    | `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts` |
-| `GithubPort`    | installation token, default branch, bot identity, open PR, request review  | `github-app-adapter.ts`, `github-app-jwt.ts`        |
-| `RunLogPort`    | open the redacting run log                                                 | `run-log-adapter.ts`                                |
+| Port            | Does                                                                       | Adapter                                                                               |
+| --------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `WorkspacePort` | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `repo/`, `publish/`, `run.log` | `workspace-adapter.ts`                                                                |
+| `SandboxPort`   | `runCheck` and `exportPatch`, one container each                           | `sandbox-adapter.ts`                                                                  |
+| `GitPort`       | clone, branch, head, path gates, apply and commit, push                    | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
+| `GithubPort`    | installation token, default branch, bot identity, open PR, request review  | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
+| `RunLogPort`    | open the redacting run log                                                 | `run-log-adapter.ts`                                                                  |
 
 Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `docker-adapter.ts`).

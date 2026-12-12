@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { CallLimits } from '../entities/run-ports.ts';
+import type { CallLimits } from '../../entities/run-ports.ts';
 import { createAppJwt } from './github-app-jwt.ts';
 import { createGithubRequester, discardBody } from './github-request.ts';
 import type { GithubFetch } from './github-request.ts';

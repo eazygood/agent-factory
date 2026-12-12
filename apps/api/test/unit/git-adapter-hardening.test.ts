@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git-adapter.ts';
+import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import {
   AUTHOR,
   BASE_BRANCH,

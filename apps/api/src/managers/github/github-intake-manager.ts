@@ -1,9 +1,13 @@
 import type { Knex } from 'knex';
 
-import { withTransaction } from '../adapters/postgres-adapter.ts';
-import type { GithubDelivery, GithubWebhook, WebhookOutcome } from '../entities/github-webhook.ts';
-import type { Logger } from '../types.ts';
-import * as deliveryManager from './delivery-manager.ts';
+import { withTransaction } from '../../adapters/postgres-adapter.ts';
+import type {
+  GithubDelivery,
+  GithubWebhook,
+  WebhookOutcome,
+} from '../../entities/github-webhook.ts';
+import type { Logger } from '../../types.ts';
+import * as deliveryManager from '../delivery-manager.ts';
 import * as githubInstallationManager from './github-installation-manager.ts';
 import * as githubOutcomeManager from './github-outcome-manager.ts';
 import * as githubTriggerManager from './github-trigger-manager.ts';

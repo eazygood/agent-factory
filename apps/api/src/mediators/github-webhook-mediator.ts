@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 
 import type { GithubDelivery, GithubWebhook, WebhookOutcome } from '../entities/github-webhook.ts';
-import * as githubIntakeManager from '../managers/github-intake-manager.ts';
+import * as githubIntakeManager from '../managers/github/github-intake-manager.ts';
 import type { Logger } from '../types.ts';
 
 export const receiveDelivery = ({

@@ -1,5 +1,5 @@
-import { FACTORY_BRANCH_PREFIX } from '../entities/github-webhook.ts';
-import { RUN_FAILURES } from '../entities/run-failures.ts';
+import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import {
   attempt,
   halted,
@@ -9,7 +9,7 @@ import {
   type Step,
 } from './github-run-context.ts';
 import { failRun } from './github-run-records.ts';
-import * as runManager from './run-manager.ts';
+import * as runManager from '../../run-manager.ts';
 
 const GITHUB_URL = 'https://github.com';
 

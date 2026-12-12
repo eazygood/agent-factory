@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGithubApp } from '../../src/adapters/github-app-adapter.ts';
+import { createGithubApp } from '../../src/adapters/github/github-app-adapter.ts';
 import { AppError } from '../../src/errors/app-error.ts';
 import { GithubRequestError } from '../../src/errors/github-request-error.ts';
 import { createFakeGithub } from '../support/fake-github.ts';

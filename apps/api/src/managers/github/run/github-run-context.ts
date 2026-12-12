@@ -1,11 +1,11 @@
 import type { Knex } from 'knex';
 
-import type { RunLog } from '../entities/run-log.ts';
-import type { CallLimits, RunPorts } from '../entities/run-ports.ts';
-import type { Repo } from '../entities/repo.ts';
-import type { Run } from '../entities/run.ts';
-import type { Logger } from '../types.ts';
-import type { ClaimedRun } from './worker-manager.ts';
+import type { RunLog } from '../../../entities/run-log.ts';
+import type { CallLimits, RunPorts } from '../../../entities/run-ports.ts';
+import type { Repo } from '../../../entities/repo.ts';
+import type { Run } from '../../../entities/run.ts';
+import type { Logger } from '../../../types.ts';
+import type { ClaimedRun } from '../../worker-manager.ts';
 
 // What one run needs at every stage. `runLog` starts inert and is replaced once the workspace
 // names the log's path, so a failure before that point has somewhere harmless to write.

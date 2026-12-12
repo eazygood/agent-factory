@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import * as githubIntakeManager from '../../src/managers/github-intake-manager.ts';
+import * as githubIntakeManager from '../../src/managers/github/github-intake-manager.ts';
 import * as repoManager from '../../src/managers/repo-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { useApiApp } from '../support/api-app.ts';

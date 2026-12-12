@@ -1,6 +1,6 @@
-import { CHECK_TIMEOUT_MS } from '../entities/run-constants.ts';
-import { RUN_FAILURES } from '../entities/run-failures.ts';
-import type { CheckResult } from '../entities/run-ports.ts';
+import { CHECK_TIMEOUT_MS } from '../../../entities/run-constants.ts';
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import type { CheckResult } from '../../../entities/run-ports.ts';
 import {
   attempt,
   halted,

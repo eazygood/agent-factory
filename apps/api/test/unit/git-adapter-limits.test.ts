@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git-adapter.ts';
+import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import type { GitPort } from '../../src/entities/run-ports.ts';
 import { GIT_CALL_NAMES, TOKEN, gitCalls } from '../support/git-adapter-calls.ts';
 import { STUB_SLEEP_SECONDS, useStubGit } from '../support/stub-git.ts';

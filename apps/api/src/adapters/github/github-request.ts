@@ -1,8 +1,8 @@
 import type { z } from 'zod';
 
-import { GITHUB_REQUEST_TIMEOUT_MS } from '../entities/run-constants.ts';
-import type { CallLimits } from '../entities/run-ports.ts';
-import { GithubRequestError } from '../errors/github-request-error.ts';
+import { GITHUB_REQUEST_TIMEOUT_MS } from '../../entities/run-constants.ts';
+import type { CallLimits } from '../../entities/run-ports.ts';
+import { GithubRequestError } from '../../errors/github-request-error.ts';
 
 const GITHUB_API_BASE_URL = 'https://api.github.com';
 const GITHUB_API_VERSION = '2022-11-28';

@@ -1,14 +1,14 @@
 import type { TicketStage } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
-import { GITHUB_WEBHOOK_ACTOR } from '../entities/github-webhook.ts';
+import { GITHUB_WEBHOOK_ACTOR } from '../../entities/github-webhook.ts';
 import type {
   GithubDelivery,
   GithubWebhookOf,
   WebhookOutcome,
-} from '../entities/github-webhook.ts';
-import * as runManager from './run-manager.ts';
-import * as timelineManager from './timeline-manager.ts';
+} from '../../entities/github-webhook.ts';
+import * as runManager from '../run-manager.ts';
+import * as timelineManager from '../timeline-manager.ts';
 
 const WEBHOOK_SOURCE = 'webhook';
 

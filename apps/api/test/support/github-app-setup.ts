@@ -1,4 +1,4 @@
-import { createGithubApp } from '../../src/adapters/github-app-adapter.ts';
+import { createGithubApp } from '../../src/adapters/github/github-app-adapter.ts';
 import { createFakeGithub } from './fake-github.ts';
 import type { FakeReply } from './fake-github.ts';
 import { TEST_PRIVATE_KEY_PEM } from './github-app-keys.ts';

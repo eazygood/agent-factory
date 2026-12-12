@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git-adapter.ts';
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 
 const patchOf = (...lines: string[]) => `${lines.join('\n')}\n`;
 const paths = (...lines: string[]) => exportPatchPaths({ patch: patchOf(...lines) });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { exportPatchPaths } from '../../src/adapters/git-patch-paths.ts';
+import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import { patchOf } from '../support/hostile-patches.ts';
 
 const MODE_CHANGE = ['old mode 100644', 'new mode 100755'];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createAppJwt } from '../../src/adapters/github-app-jwt.ts';
+import { createAppJwt } from '../../src/adapters/github/github-app-jwt.ts';
 import { TEST_PRIVATE_KEY_PEM, decodeJwt } from '../support/github-app-keys.ts';
 
 const NOW_SECONDS = 1_700_000_000;

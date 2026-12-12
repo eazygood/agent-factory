@@ -1,18 +1,18 @@
 import type { TicketStage } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
-import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
-import type { NewTicketEvent } from '../entities/event.ts';
-import { GITHUB_WEBHOOK_ACTOR } from '../entities/github-webhook.ts';
+import { HEADLESS_AGENT_NAME } from '../../entities/coding-agent.ts';
+import type { NewTicketEvent } from '../../entities/event.ts';
+import { GITHUB_WEBHOOK_ACTOR } from '../../entities/github-webhook.ts';
 import type {
   GithubDelivery,
   GithubWebhookOf,
   WebhookOutcome,
-} from '../entities/github-webhook.ts';
-import type { Ticket } from '../entities/ticket.ts';
-import * as runManager from './run-manager.ts';
-import * as ticketManager from './ticket-manager.ts';
-import * as timelineManager from './timeline-manager.ts';
+} from '../../entities/github-webhook.ts';
+import type { Ticket } from '../../entities/ticket.ts';
+import * as runManager from '../run-manager.ts';
+import * as ticketManager from '../ticket-manager.ts';
+import * as timelineManager from '../timeline-manager.ts';
 
 const WEBHOOK_SOURCE = 'webhook';
 const ACTIVE_RUN_REASON = 'a run is already active';

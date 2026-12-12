@@ -1,6 +1,6 @@
-import { touchesGithubDir } from '../entities/github-path-guard.ts';
-import { COMMIT_SUBJECT_MAX_LENGTH } from '../entities/run-constants.ts';
-import { RUN_FAILURES } from '../entities/run-failures.ts';
+import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
+import { COMMIT_SUBJECT_MAX_LENGTH } from '../../../entities/run-constants.ts';
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import {
   attempt,
   halted,

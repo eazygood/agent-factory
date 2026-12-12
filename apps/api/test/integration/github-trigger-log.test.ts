@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GithubWebhookOf } from '../../src/entities/github-webhook.ts';
-import * as githubIntakeManager from '../../src/managers/github-intake-manager.ts';
-import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github-trigger-manager.ts';
+import * as githubIntakeManager from '../../src/managers/github/github-intake-manager.ts';
+import { MAX_RUNS_PER_REPO_PER_DAY } from '../../src/managers/github/github-trigger-manager.ts';
 import { useApiApp } from '../support/api-app.ts';
 import {
   TRIGGER_ISSUE_NUMBER,

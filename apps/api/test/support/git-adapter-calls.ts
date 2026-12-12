@@ -1,4 +1,4 @@
-import type { GitAdapter } from '../../src/adapters/git-adapter.ts';
+import type { GitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import type { CallLimits } from '../../src/entities/run-ports.ts';
 
 export const TOKEN = 'ghs_gitTokenValue123';

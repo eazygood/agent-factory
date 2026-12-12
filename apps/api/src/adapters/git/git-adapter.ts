@@ -1,5 +1,5 @@
-import { GIT_LOCAL_TIMEOUT_MS, GIT_NETWORK_TIMEOUT_MS } from '../entities/run-constants.ts';
-import type { CallLimits, GitPort } from '../entities/run-ports.ts';
+import { GIT_LOCAL_TIMEOUT_MS, GIT_NETWORK_TIMEOUT_MS } from '../../entities/run-constants.ts';
+import type { CallLimits, GitPort } from '../../entities/run-ports.ts';
 import { exportPatchPaths } from './git-patch-paths.ts';
 import { runGit, type GitRun } from './git-runner.ts';
 

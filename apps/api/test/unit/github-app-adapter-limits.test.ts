@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { GithubApp } from '../../src/adapters/github-app-adapter.ts';
+import type { GithubApp } from '../../src/adapters/github/github-app-adapter.ts';
 import { GITHUB_REQUEST_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
 import type { CallLimits, GithubPort } from '../../src/entities/run-ports.ts';
 import { INSTALLATION_TOKEN, setupGithubApp as setup } from '../support/github-app-setup.ts';

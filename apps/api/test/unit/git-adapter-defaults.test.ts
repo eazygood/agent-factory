@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git-adapter.ts';
+import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import { GIT_LOCAL_TIMEOUT_MS, GIT_NETWORK_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
 import { GIT_CALL_NAMES, gitCalls } from '../support/git-adapter-calls.ts';
 import { useStubGit } from '../support/stub-git.ts';

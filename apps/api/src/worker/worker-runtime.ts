@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import type { Knex } from 'knex';
 
 import { createRunContainer } from '../adapters/docker-adapter.ts';
-import { createGitAdapter } from '../adapters/git-adapter.ts';
-import { createGithubApp } from '../adapters/github-app-adapter.ts';
+import { createGitAdapter } from '../adapters/git/git-adapter.ts';
+import { createGithubApp } from '../adapters/github/github-app-adapter.ts';
 import { createHeadlessAgent } from '../adapters/headless-agent-adapter.ts';
 import { createDatabase } from '../adapters/postgres-adapter.ts';
 import { createRunLog } from '../adapters/run-log-adapter.ts';
