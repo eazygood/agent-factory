@@ -3,7 +3,7 @@
 const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/repo-manager.ts': 'repo-repository\\.ts$',
   'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
-  'apps/api/src/managers/run-manager.ts': 'run-repository\\.ts$',
+  'apps/api/src/managers/run-manager.ts': 'run-(claim-|lease-)?repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
   'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
 };

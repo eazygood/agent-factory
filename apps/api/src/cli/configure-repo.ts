@@ -9,6 +9,7 @@ import { configureRepo, type RepoConfig, type RepoConfigRequest } from './repo-c
 
 const REPO_PATTERN = /^[^/\s]+\/[^/\s]+$/;
 const NO_SENDERS = '(none)';
+const MISSING_API_TOKEN_MESSAGE = 'FACTORY_API_TOKEN is not set';
 
 const ArgsSchema = z
   .object({
@@ -88,9 +89,13 @@ export const runConfigureRepo = async ({
       disallow: args.disallow,
       ...(checksFile !== undefined && { checks: await readChecks({ file: checksFile }) }),
     };
-    const { apiHost, apiPort } = loadConfig({ env });
+    const { apiHost, apiPort, apiToken } = loadConfig({ env });
+
+    if (apiToken === null) throw new Error(MISSING_API_TOKEN_MESSAGE);
+
     const config = await configureRepo({
       apiUrl: `http://${apiHost}:${apiPort}/api`,
+      apiToken,
       repo: args.repo,
       request,
     });

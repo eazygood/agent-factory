@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
+import { PullRequestLink } from './PullRequestLink.tsx';
 import styles from './TicketCard.module.css';
 import { boardCopy } from './board-copy.ts';
 import { repoColour } from './repo-colour.ts';
@@ -24,24 +25,31 @@ const colourVars = ({ repoId }: { repoId: number }) => {
   } as CSSProperties;
 };
 
-export const TicketCard = ({ card, now }: TicketCardProps) => (
-  <Link
-    to="/tickets/$ticketId"
-    params={{ ticketId: card.id }}
-    className={styles.card}
-    style={colourVars({ repoId: card.repo.id })}
-  >
-    <span className={styles.repoRow}>
-      <span className={styles.chip}>
-        {card.repo.owner}/{card.repo.name}
-      </span>
-      {card.currentRun && <RunBadge run={card.currentRun} />}
-    </span>
-    <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
-    {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
-    <span className={styles.meta}>
-      <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
-      <span>{formatRelativeTime({ from: card.updatedAt, now })}</span>
-    </span>
-  </Link>
-);
+export const TicketCard = ({ card, now }: TicketCardProps) => {
+  const pullRequestUrl = card.currentRun?.pullRequestUrl ?? null;
+
+  return (
+    <div className={styles.wrap} data-has-pull-request={pullRequestUrl !== null}>
+      <Link
+        to="/tickets/$ticketId"
+        params={{ ticketId: card.id }}
+        className={styles.card}
+        style={colourVars({ repoId: card.repo.id })}
+      >
+        <span className={styles.repoRow}>
+          <span className={styles.chip}>
+            {card.repo.owner}/{card.repo.name}
+          </span>
+          {card.currentRun && <RunBadge run={card.currentRun} />}
+        </span>
+        <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
+        {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
+        <span className={styles.meta}>
+          <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
+          <span>{formatRelativeTime({ from: card.updatedAt, now })}</span>
+        </span>
+      </Link>
+      {pullRequestUrl && <PullRequestLink url={pullRequestUrl} />}
+    </div>
+  );
+};

@@ -22,7 +22,8 @@
     "smee": "pnpm --filter @agent-factory/api smee",
     "test:integration": "pnpm --filter @agent-factory/api test:integration",
     "db:migrate": "pnpm --filter @agent-factory/api db:migrate",
-    "db:make": "pnpm --filter @agent-factory/api db:make"
+    "db:make": "pnpm --filter @agent-factory/api db:make",
+    "agent:image": "docker build -f docker/agent.Dockerfile -t agent-factory-agent:1 ."
   },
   "devDependencies": {
     "eslint": "10.15.0",

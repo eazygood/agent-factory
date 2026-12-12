@@ -1,6 +1,10 @@
 export const FACTORY_LABEL = 'factory';
 export const GITHUB_WEBHOOK_ACTOR = 'github-webhook';
 export const ISSUE_BODY_SNAPSHOT_MAX_LENGTH = 60_000;
+// The branches the factory pushes are named `factory/issue-<n>-run-<id>`.
+export const FACTORY_BRANCH_PREFIX = 'factory/issue-';
+// GitHub's own limit on a branch name, so a longer one is not a real ref.
+export const PULL_REQUEST_HEAD_REF_MAX_LENGTH = 255;
 
 export type GithubRepoRef = { githubId: number; owner: string; name: string };
 
@@ -32,6 +36,14 @@ export type GithubWebhook =
       label: string;
       sender: string;
       issue: IssueSnapshot;
+    }
+  // headRef is only the filter at the boundary; the outcome matches by repo and number.
+  | {
+      kind: 'pull_request_closed';
+      repoGithubId: number;
+      number: number;
+      merged: boolean;
+      headRef: string;
     };
 
 export type GithubWebhookOf<Kind extends GithubWebhook['kind']> = Extract<

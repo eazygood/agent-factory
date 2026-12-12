@@ -1,0 +1,82 @@
+import type { Knex } from 'knex';
+
+import type { RunLog } from '../entities/run-log.ts';
+import type { CallLimits, RunPorts } from '../entities/run-ports.ts';
+import type { Repo } from '../entities/repo.ts';
+import type { Run } from '../entities/run.ts';
+import type { Logger } from '../types.ts';
+import type { ClaimedRun } from './worker-manager.ts';
+
+// What one run needs at every stage. `runLog` starts inert and is replaced once the workspace
+// names the log's path, so a failure before that point has somewhere harmless to write.
+export type RunContext = {
+  db: Knex;
+  claim: ClaimedRun;
+  repo: Repo;
+  ports: RunPorts;
+  workerId: string;
+  owner: string;
+  signal: AbortSignal;
+  limits: CallLimits;
+  logger: Logger;
+  runLog: RunLog;
+};
+
+export type Prepared = {
+  repoPath: string;
+  publishPath: string;
+  baseCommit: string;
+  branch: string;
+  defaultBranch: string;
+};
+
+// A failed step carries the run's final result: the failed run, or null when the lease was lost
+// and nothing more may be written.
+export type Step<T> = { ok: true; value: T } | { ok: false; run: Run | null };
+
+export const proceed = <T>(value: T): Step<T> => ({ ok: true, value });
+
+export const halted = ({ run }: { run: Run | null }): { ok: false; run: Run | null } => ({
+  ok: false,
+  run,
+});
+
+export type Attempt<T> = { ok: true; value: T } | { ok: false };
+
+// The error text goes to the run log, which redacts it, and to the logger. It never goes to the
+// timeline: the caller turns a failed attempt into a fixed message.
+export const reportError = ({
+  ctx,
+  what,
+  error,
+}: {
+  ctx: RunContext;
+  what: string;
+  error: unknown;
+}): void => {
+  const detail = error instanceof Error ? error.message : String(error);
+
+  ctx.runLog.write(`${what} failed: ${detail}`);
+  ctx.logger.error(
+    { err: error, runId: ctx.claim.run.id, workerId: ctx.workerId },
+    `${what} failed`,
+  );
+};
+
+export const attempt = async <T>({
+  ctx,
+  what,
+  action,
+}: {
+  ctx: RunContext;
+  what: string;
+  action: () => Promise<T> | T;
+}): Promise<Attempt<T>> => {
+  try {
+    return { ok: true, value: await action() };
+  } catch (error: unknown) {
+    reportError({ ctx, what, error });
+
+    return { ok: false };
+  }
+};

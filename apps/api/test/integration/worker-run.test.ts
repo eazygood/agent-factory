@@ -106,6 +106,22 @@ describe('workNextRun', () => {
     expect(await db<Row>(DbTables.Tickets).first()).toMatchObject({ stage: 'failed' });
   });
 
+  it('hands the agent no workspace, a signal that never fires and a log that discards', async () => {
+    await intakeIssue({ db, intake: sampleIntake() });
+    const workTicket = vi.fn<CodingAgent['workTicket']>(() =>
+      Promise.resolve({ status: 'succeeded', message: 'Fake agent finished' }),
+    );
+
+    await workOne(fakeAgent({ workTicket }));
+
+    const input = workTicket.mock.calls[0]?.[0];
+
+    expect(input?.workspacePath).toBeNull();
+    expect(input?.signal.aborted).toBe(false);
+    expect(input?.writeLog('a line')).toBeUndefined();
+    expect(input?.ticket.issueNumber).toBe(sampleIntake().issue.number);
+  });
+
   it('returns false when nothing is queued', async () => {
     expect(await workOne(fakeAgent())).toBe(false);
   });

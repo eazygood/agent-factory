@@ -2,7 +2,7 @@
 
 Agent Factory turns issues from connected GitHub repositories into tested, reviewed pull requests. A dashboard shows which agent owns each ticket, what it is doing, and when it needs your input.
 
-Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket, but nothing goes back to GitHub, and those tickets stay Queued until the headless worker arrives in the next PR. The only real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)).
+Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the simulated worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket. The headless worker (see [The headless agent](#the-headless-agent)) takes it, runs Claude Code in a Docker container, runs the repo's checks, pushes a branch and opens a pull request; merging or closing that pull request moves the ticket to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)).
 
 Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md).
 
@@ -11,6 +11,7 @@ Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/archit
 - Node 26 (`.nvmrc`)
 - pnpm 12.4.2: `npm install --global pnpm@12.4.2` (Node 26 no longer ships corepack)
 - Docker for Postgres. On macOS, Colima: `colima start`
+- git 2.31 or later for the headless worker: it hands git the GitHub token through the environment
 
 ```bash
 pnpm install
@@ -39,7 +40,9 @@ pnpm build
 pnpm db:make <name>                    # new migration
 ```
 
-`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. Give each worker its own `WORKER_ID` if you want readable ids.
+`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. Give each worker its own `WORKER_ID` if you want readable ids. `AGENT=claude-headless` makes a worker the headless one (see [The headless agent](#the-headless-agent)); the default is `simulated`.
+
+The API only answers requests whose `Host` is `localhost`, `127.0.0.1` or `[::1]`, so a web page cannot reach it through DNS rebinding. Other names get a 403, even when `API_HOST` binds another interface.
 
 ## Walkthrough
 
@@ -83,7 +86,7 @@ Known limits:
 - A session that dies leaves its run `running`; nothing times it out.
 - A failed run cannot be retried, and running `/factory` on the same issue again is refused with the stage and holder.
 - The PR's check results are what the agent reported, not CI, and the factory does not record the PR URL.
-- The API has no authentication. Run it only on localhost.
+- The API has no login: the loopback `Host` check is its only guard, plus a token on the one route that edits a repo's configuration. Run it only on localhost.
 - Resetting the dev database (above) clears these tickets too.
 
 ## GitHub intake
@@ -99,10 +102,11 @@ On the account that will own the factory: Settings, Developer settings, GitHub A
 - **Webhook secret:** a random string of at least 16 characters, for example `openssl rand -hex 32`. Keep a copy: it goes into `.env` below, and the factory never prints or logs it.
 - **Content type:** `application/json`. GitHub Apps send JSON; if your form offers a choice, pick it. The forwarder re-serialises the body as JSON, so no other type survives it.
 - **Repository permissions:** Contents: Read and write. Pull requests: Read and write. Issues: Read-only. Metadata: Read-only. Grant nothing else; in particular no Workflows.
-- **Subscribe to events:** `issues`, `pull_request`, `installation` and `installation_repositories`, as far as the form lists them. `pull_request` is subscribed for later and ignored today.
+- **Subscribe to events:** `issues`, `pull_request`, `installation` and `installation_repositories`, as far as the form lists them. `pull_request` is how the factory learns that a pull request it opened was merged or closed; any other `pull_request` action is ignored.
 - **Where can this App be installed:** only on this account.
+- **Private key and App id:** only the headless worker needs them (see [The headless agent](#the-headless-agent)). The App id is on the App's page, and Generate a private key downloads a `.pem`.
 
-The read and write permissions are for the worker that arrives in the next PR. The webhook intake itself never calls GitHub.
+The headless worker uses the read and write permissions to clone the repo, push a branch, open the pull request and request a review. The webhook intake itself never calls GitHub.
 
 ### 2. Install it on a test repo
 
@@ -118,13 +122,14 @@ The App can write to the repo, so require a review before anything lands: on the
 cp .env.example .env     # gitignored; every API script loads it, and a variable already set in the shell wins
 ```
 
-| Variable                | Value                                                                              |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| `GITHUB_WEBHOOK_SECRET` | The webhook secret from step 1                                                     |
-| `FACTORY_GITHUB_OWNER`  | The login of the account that owns the App and the installation (case-insensitive) |
-| `SMEE_URL`              | The smee channel URL from step 1                                                   |
+| Variable                | Value                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `GITHUB_WEBHOOK_SECRET` | The webhook secret from step 1                                                         |
+| `FACTORY_GITHUB_OWNER`  | The login of the account that owns the App and the installation (case-insensitive)     |
+| `FACTORY_API_TOKEN`     | A token of at least 32 characters, for example `openssl rand -hex 32`; step 6 sends it |
+| `SMEE_URL`              | The smee channel URL from step 1                                                       |
 
-Set the secret and the owner together: with only one of them the API refuses to start, and with neither GitHub intake is off and the webhook route does not exist. `.env.example` also lists `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `FACTORY_ANTHROPIC_API_KEY` and `FACTORY_WORKSPACES_DIR`; nothing reads them until the headless worker arrives, so leave them commented out. Restart `pnpm dev` after changing `.env`.
+Set the secret, the owner and the token together: with only one of the first two the API refuses to start, with both but no token it refuses too, and with neither GitHub intake is off and the webhook route does not exist. `.env.example` also lists `AGENT`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `FACTORY_ANTHROPIC_API_KEY` and `FACTORY_WORKSPACES_DIR`; they only matter for the headless worker (see [The headless agent](#the-headless-agent)), so leave them commented out until then. Restart `pnpm dev` after changing `.env`.
 
 ### 5. Forward the webhooks
 
@@ -138,7 +143,7 @@ It prints each forwarded delivery and the status the API answered. Without `SMEE
 
 ### 6. Choose who can trigger a run
 
-A label counts only when the person who added it is on the repo's allowlist. Installing the App puts the owner on it. A refused label (sender not on the list, repo not connected, daily cap reached) is stored and is not retried by GitHub's Redeliver, which answers 200 as a duplicate and creates nothing: after fixing the cause, remove the `factory` label and add it again. To add or remove people, or to store the check commands the worker will run:
+A label counts only when the person who added it is on the repo's allowlist. Installing the App puts the owner on it. A refused label (sender not on the list, repo not connected, daily cap reached) is stored and is not retried by GitHub's Redeliver, which answers 200 as a duplicate and creates nothing: after fixing the cause, remove the `factory` label and add it again. To add or remove people, or to store the check commands the worker will run (this sends `FACTORY_API_TOKEN`, so it needs `.env` or the variable in your shell):
 
 ```bash
 pnpm repo:configure --repo owner/name --allow octocat --allow hubot-fan
@@ -148,7 +153,7 @@ pnpm repo:configure --repo owner/name --checks-file ./checks.json
 
 `--repo owner/name` is required, plus at least one of `--allow` and `--disallow` (each repeatable) and `--checks-file`. The repo must already be known to the factory, through the install above. Logins are stored in lower case. `checks.json` is an array of at most 10 checks, for example `[{ "name": "test", "command": "pnpm test" }]`: a name of lower-case letters, digits and hyphens, and a command of up to 2000 characters. It replaces the stored list, and `[]` clears it. The command prints the resulting allowlist and checks.
 
-The headless worker is the next PR, so for now a ticket queued by a label stays Queued; no worker takes it, and it carries no SIMULATED badge. When that worker arrives it will run the stored check commands as shell commands on the machine it runs on. Store only commands you would run yourself.
+A ticket queued by a label carries no SIMULATED badge, and the simulated worker never takes it: it stays Queued until a headless worker runs (see [The headless agent](#the-headless-agent)). That worker runs the stored check commands as `sh -c` in a throwaway Docker container on the checkout, with network access and no environment. Store only commands you are willing to run that way.
 
 To check the whole path by hand, follow [the manual acceptance walkthrough](docs/agent_docs/testing.md#github-intake-a-manual-acceptance-walkthrough).
 
@@ -158,5 +163,57 @@ Known limits:
 - An installation is accepted only when its account's login is `FACTORY_GITHUB_OWNER`. An installation on any other account, including an organisation you belong to, is ignored. If you do set an organisation's login as the owner, the allowlist starts with that login, which no person matches, so add people with `pnpm repo:configure --allow`.
 - A bot (`app[bot]`) cannot be put on the allowlist, so a label it adds is ignored.
 - The daily cap is 20 runs per repo in the last 24 hours. It is counted before the run is inserted, so deliveries racing each other can pass it by a few.
-- Tickets queued by a label stay Queued until the headless worker arrives. A `failed` ticket labelled again is queued again, and a label on a ticket that already has an active run is recorded as a duplicate and starts nothing.
+- Without a headless worker running, tickets queued by a label stay Queued. A `failed` ticket labelled again is queued again, and a label on a ticket that already has an active run is recorded as a duplicate and starts nothing.
 - GitHub's signature is not guaranteed to survive smee.io. It forwards a re-serialised copy of the body, not the bytes GitHub signed, so an `issues` payload that serialises differently (for example an issue title with `<`, `&` or an emoji) can be refused with a 401. No test covers this: check it by hand with step 4 of the walkthrough, and if it fails, change the tunnel rather than the signature check.
+
+## The headless agent
+
+With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. For each one it clones the repo, runs Claude Code in a Docker container on the checkout, runs the stored checks in separate containers, pushes `factory/issue-<n>-run-<runId>`, opens a pull request, asks `FACTORY_GITHUB_OWNER` to review it and moves the card to Review. Merging the pull request moves the ticket to Done, and closing it without merging to Failed. The simulated worker never takes these runs, and this worker never takes simulated or `/factory` ones.
+
+**It has not run against the real thing yet.** The tests use a fake container, a fake `docker` and a fake GitHub. The agent image, the `claude -p` flags and the patch export have never run with a real Anthropic key. Work through [the manual acceptance list](docs/agent_docs/testing.md#manual-acceptance-headless-agent) on a private test repo before relying on it.
+
+### Set up
+
+1. Finish [GitHub intake](#github-intake), including `FACTORY_API_TOKEN` and the stored checks for the repo (a repo with no checks fails the run before it starts). Save the App's private key where only you can read it.
+2. Build the agent image once. It needs the network and produces `agent-factory-agent:1`:
+
+   ```bash
+   pnpm agent:image
+   ```
+
+3. Add these to `.env` (`.env.example` explains each):
+
+   | Variable                      | Value                                                                                                          |
+   | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+   | `AGENT`                       | `claude-headless`                                                                                              |
+   | `GITHUB_APP_ID`               | The App id, a positive integer                                                                                 |
+   | `GITHUB_APP_PRIVATE_KEY_PATH` | The `.pem`, read as written: a leading `~` is not expanded                                                     |
+   | `FACTORY_ANTHROPIC_API_KEY`   | A dedicated key with a low spend limit. The agent's container has network access and a shell                   |
+   | `FACTORY_WORKSPACES_DIR`      | Optional, default `~/.agent-factory/workspaces`: where clones and run logs go. Absolute, or starting with `~/` |
+
+   The API reads `.env` too and must see `AGENT=claude-headless` and the same `FACTORY_WORKSPACES_DIR` to serve run logs; without them every "View log" link is a 404. With `AGENT=simulated` the four headless variables (`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `FACTORY_ANTHROPIC_API_KEY`, `FACTORY_WORKSPACES_DIR`) are ignored.
+
+4. After pulling, run `pnpm db:migrate`: the lease column comes from `20261211000001_run_lease.ts`, and a worker on the older schema fails at its first claim.
+5. Start it, with `pnpm dev` and `pnpm smee` running:
+
+   ```bash
+   AGENT=claude-headless pnpm worker    # or set AGENT in .env; WORKER_ID=name gives it a readable id
+   ```
+
+   A shell value beats `.env`, so `AGENT=simulated pnpm worker` still starts a simulated worker.
+
+### What you see
+
+The card goes Queued, In progress, then Review with a link to the pull request. The timeline lists the files the agent read and edited, one line per check and `Pull request #<n> opened`; none of it is SIMULATED. A failed run ends with a fixed message (`Check "test" failed (exit 1)`, `The agent changed nothing`, `Publishing to GitHub failed`) and the ticket page offers "View log" and the path of the kept checkout. The log, `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, is where the detail lives: the timeline never carries agent, git or GitHub error text. The log redacts the Anthropic key, the App's private key, the webhook secret, the API token and anything shaped like a token before it is written.
+
+### Stopping, crashes and cleanup
+
+- **Ctrl-C or SIGTERM** stops the container, ends the run in flight as Failed with `Stopped by the operator` and exits. Under `pnpm` one Ctrl-C arrives twice within milliseconds and counts once; a second Ctrl-C more than a second later exits at once with status 130 and leaves the run for the sweep.
+- **A worker that dies** (`kill -9`, power loss) stops renewing its run's lease. Once the lease is 2 minutes old, any headless worker's sweep (at its start, then every minute) fails the run with `The worker stopped before the run finished`. Its container is not stopped by that: only the dead worker enforced the 30-minute limit, so it ends when Claude Code does, bounded by the 60-turn limit and by no wall-clock limit at all.
+- **Disk.** A succeeded run's checkout is removed and its log kept. A failed run keeps its checkout until the ticket's next run. A headless worker removes run directories older than 7 days when it starts, and only then.
+
+### Known limits
+
+- Everything in the [headless run's known limits](docs/agent_docs/architecture.md#known-limits-of-the-headless-run): among them, a worker killed with SIGKILL leaves its container running.
+- The run log route needs no token; it is guarded by the loopback `Host` check and, in the log itself, the redaction. Run the API only on localhost.
+- One worker runs one run at a time; run more workers for more.

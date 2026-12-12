@@ -11,6 +11,15 @@ export const boardCopy = {
   tableColumns: ['Repo', 'Issue', 'Stage', 'Agent', 'Doing now', 'Updated'],
   noActivity: '—',
   columnHeading: ({ title, count }: { title: string; count: number }) => `${title} · ${count}`,
+  pullRequestChip: { text: 'PR', label: 'PR: open the pull request in a new tab' },
+  runLinks: {
+    pullRequest: 'Pull request',
+    viewLog: 'View log',
+    workspace: 'Workspace',
+    copyPath: 'Copy path',
+    copied: 'Copied',
+    copyFailed: 'Copy failed',
+  },
   agentOwner: ({ agent, workerId }: { agent: string; workerId: string }) =>
     `${agent} · ${workerId}`,
 };

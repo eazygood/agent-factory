@@ -141,6 +141,18 @@ export const findOneByGithubId = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
+export const findOne = async ({
+  db,
+  repoId,
+}: {
+  db: DbExecutor;
+  repoId: number;
+}): Promise<Repo | null> => {
+  const row = await db<RepoRow>(DbTables.Repos).where({ id: repoId }).first();
+
+  return row ? reverseTransform({ row }) : null;
+};
+
 export const findMany = async ({ db }: { db: DbExecutor }): Promise<Repo[]> => {
   const rows = await db<RepoRow>(DbTables.Repos).orderBy([{ column: 'owner' }, { column: 'name' }]);
 

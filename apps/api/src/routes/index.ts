@@ -6,16 +6,18 @@ import { githubWebhookPlugin } from './github-webhook-routes.ts';
 import { registerHealthRoutes } from './health-routes.ts';
 import { registerIntakeRoutes } from './intake-routes.ts';
 import { registerRepoRoutes } from './repo-routes.ts';
+import { registerRunLogRoutes } from './run-log-routes.ts';
 import { registerTicketRoutes } from './ticket-routes.ts';
 
 export const registerRoutes = async (
   app: FastifyInstance,
-  { github }: { github: AppConfig['github'] },
+  { github, apiToken }: { github: AppConfig['github']; apiToken: AppConfig['apiToken'] },
 ) => {
   registerHealthRoutes(app);
   registerExternalRunRoutes(app);
   registerIntakeRoutes(app);
-  registerRepoRoutes(app);
+  registerRepoRoutes(app, { apiToken });
+  registerRunLogRoutes(app);
   registerTicketRoutes(app);
 
   // Without a secret there is nothing to verify a delivery against, so the route does not exist.

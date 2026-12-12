@@ -5,6 +5,7 @@ import type { GithubDelivery, GithubWebhook, WebhookOutcome } from '../entities/
 import type { Logger } from '../types.ts';
 import * as deliveryManager from './delivery-manager.ts';
 import * as githubInstallationManager from './github-installation-manager.ts';
+import * as githubOutcomeManager from './github-outcome-manager.ts';
 import * as githubTriggerManager from './github-trigger-manager.ts';
 
 // Every line a delivery logs names the delivery, so a refusal can be matched to GitHub's own
@@ -43,6 +44,8 @@ const dispatch = async ({
       return githubInstallationManager.disconnectRepos({ db, webhook });
     case 'issue_labeled':
       return githubTriggerManager.triggerFromLabel({ db, log: deliveryLog, delivery, webhook });
+    case 'pull_request_closed':
+      return githubOutcomeManager.recordPullRequestClosed({ db, delivery, webhook });
     case 'ping':
     case 'ignored':
       return 'ignored';

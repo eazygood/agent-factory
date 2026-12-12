@@ -14,6 +14,7 @@ import {
   readRows,
 } from '../support/github-trigger-fixtures.ts';
 import { TEST_OWNER, WEBHOOK_ENV } from '../support/github-webhook-fixtures.ts';
+import { patchRepoConfig } from '../support/repo-config-request.ts';
 
 const DELIVERY_ID = 'trigger-delivery-1';
 const ISSUE_REFERENCE = `${TEST_OWNER}/${TRIGGER_REPO.name}#${TRIGGER_ISSUE_NUMBER}`;
@@ -83,9 +84,9 @@ describe('github factory label trigger', () => {
       const [repo] = await readRows({ db: db(), table: DbTables.Repos });
       const before = await label({ sender: 'alice' });
 
-      const patch = await app().inject({
-        method: 'PATCH',
-        url: `/api/repos/${repo?.id as number}/config`,
+      const patch = await patchRepoConfig({
+        app: app(),
+        repoId: repo?.id as number,
         payload: { allow: ['Alice'] },
       });
       const after = await label({ sender: 'alice' });

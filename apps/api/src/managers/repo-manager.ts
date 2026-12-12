@@ -33,6 +33,9 @@ export const updateManyStatus = ({
   status: RepoStatus;
 }): Promise<number> => repoRepository.updateManyStatus({ db, installationId, githubIds, status });
 
+export const findOne = ({ db, repoId }: { db: Knex; repoId: number }): Promise<Repo | null> =>
+  repoRepository.findOne({ db, repoId });
+
 export const findOneByGithubId = ({
   db,
   githubId,

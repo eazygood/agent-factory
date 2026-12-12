@@ -38,6 +38,7 @@ describe('claimNextRun', () => {
       workerId: 'worker-a',
       agent: 'simulated',
       claimedAt: expect.any(Date) as Date,
+      heartbeatAt: expect.any(Date) as Date,
     });
     expect(claim?.ticket.stage).toBe('in_progress');
     const claimed = await db<Row>(DbTables.Events).where({ type: 'run_claimed' }).first();

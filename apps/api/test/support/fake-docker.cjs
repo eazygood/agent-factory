@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// A stand-in for the docker CLI, copied next to its own state files by fake-docker.ts.
+// CommonJS on purpose: it runs as a bare executable with no package.json beside it.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const stateDirectory = __dirname;
+const stateFile = (name) => path.join(stateDirectory, name);
+const config = JSON.parse(fs.readFileSync(stateFile('config.json'), 'utf8'));
+const [command, ...args] = process.argv.slice(2);
+
+const env = Object.fromEntries(
+  (config.recordEnv ?? []).map((name) => [name, process.env[name] ?? null]),
+);
+
+fs.appendFileSync(stateFile('calls.jsonl'), `${JSON.stringify({ command, args, env })}\n`);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const write = ({ stream, text }) => new Promise((resolve) => process[stream].write(text, resolve));
+
+const KILLED_EXIT_CODE = 137;
+const POLL_MS = 10;
+const CHUNK_GAP_MS = 25;
+
+const waitForKill = async () => {
+  while (!fs.existsSync(stateFile('killed'))) {
+    await sleep(POLL_MS);
+  }
+};
+
+const run = async () => {
+  for (const chunk of config.output ?? []) {
+    await write({ stream: chunk.stream ?? 'stdout', text: chunk.text.repeat(chunk.repeat ?? 1) });
+    await sleep(CHUNK_GAP_MS);
+  }
+
+  if (config.ignoreKill) {
+    await new Promise(() => setInterval(() => undefined, 1_000));
+  }
+
+  if (config.hang) {
+    await waitForKill();
+    process.exit(KILLED_EXIT_CODE);
+  }
+
+  process.exit(config.exitCode ?? 0);
+};
+
+if (command === 'kill') {
+  fs.writeFileSync(stateFile('killed'), args[0] ?? '');
+  process.exit(0);
+}
+
+void run();

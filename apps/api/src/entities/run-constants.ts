@@ -1,0 +1,37 @@
+// Fixed text, never agent or tool output: it goes onto the timeline, where secrets must not.
+export const WORKER_STOPPED_MESSAGE = 'The worker stopped before the run finished';
+
+export const RUN_HEARTBEAT_INTERVAL_MS = 30_000;
+export const RUN_LEASE_MS = 120_000;
+export const RUN_LEASE_SWEEP_INTERVAL_MS = 60_000;
+// Shorter than the heartbeat interval, so a hung connection cannot hold one renewal into the next.
+export const RUN_RENEW_QUERY_TIMEOUT_MS = 10_000;
+// pnpm forwards one Ctrl-C as two SIGINTs a few milliseconds apart; they must count as one.
+export const SIGINT_DEBOUNCE_MS = 1_000;
+// The shell's convention for a process ended by SIGINT: 128 + 2.
+export const SIGINT_EXIT_CODE = 130;
+
+export const REDACTED_PLACEHOLDER = '[REDACTED]';
+// Owner-only: the log can still hold fragments of agent output that no secret list recognised.
+export const RUN_LOG_FILE_MODE = 0o600;
+
+export const AGENT_IMAGE = 'agent-factory-agent:1';
+export const AGENT_MAX_TURNS = 60;
+export const AGENT_TIMEOUT_MS = 1_800_000;
+export const STEP_MESSAGE_MAX_LENGTH = 500;
+export const GITHUB_REQUEST_TIMEOUT_MS = 30_000;
+export const CHECK_TIMEOUT_MS = 600_000;
+export const COMMIT_SUBJECT_MAX_LENGTH = 72;
+// What a container's stderr line gets in the run log, so it reads apart from stdout.
+export const STDERR_LOG_PREFIX = '[stderr] ';
+
+export const WORKSPACE_RETENTION_DAYS = 7;
+export const MILLISECONDS_PER_DAY = 86_400_000;
+
+// The caller's own timeout wins; these apply when it passes none. Only the two network calls
+// (clone, push) get the long one.
+export const GIT_NETWORK_TIMEOUT_MS = 300_000;
+export const GIT_LOCAL_TIMEOUT_MS = 60_000;
+
+export const EXPORT_PATCH_TIMEOUT_MS = 120_000;
+export const EXPORT_PATCH_MAX_BYTES = 33_554_432;

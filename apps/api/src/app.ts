@@ -5,9 +5,11 @@ import { DEFAULT_APP_LIMITS } from './app-limits.ts';
 import type { AppConfig } from './config/index.ts';
 import {
   crossSiteGuardPlugin,
+  hostGuardPlugin,
   jsonOnlyBodiesPlugin,
   notFoundHandler,
   postgresPlugin,
+  runLogPlugin,
   securityHeadersPlugin,
   zodValidatorCompiler,
 } from './plugins/index.ts';
@@ -36,13 +38,20 @@ export const buildApp = async ({
   });
 
   await app.register(postgresPlugin, { config });
+  await app.register(runLogPlugin, { config });
   await app.register(securityHeadersPlugin);
+  // Ahead of every other guard and route plugin, the webhook scope included.
+  await app.register(hostGuardPlugin);
   await app.register(crossSiteGuardPlugin);
   await app.register(jsonOnlyBodiesPlugin);
   app.setValidatorCompiler(zodValidatorCompiler);
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
-  await app.register(registerRoutes, { prefix: API_PREFIX, github: config.github });
+  await app.register(registerRoutes, {
+    prefix: API_PREFIX,
+    github: config.github,
+    apiToken: config.apiToken,
+  });
 
   return app;
 };

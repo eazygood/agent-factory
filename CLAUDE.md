@@ -4,10 +4,11 @@ Turns issues from connected GitHub repositories into tested, reviewed pull reque
 shows which agent owns each ticket, what it is doing, and when it needs your input.
 
 Milestone 1 is the local workflow: intake, a queue, a **simulated** worker and the dashboard.
-GitHub intake is in: a signed webhook turns a `factory` label into a queued ticket. Nothing goes
-back to GitHub, and those tickets stay Queued until the headless worker arrives. The only real
-agent is a Claude Code session driven by the `/factory` skill in `skills/factory`; everything a
-simulated agent does is labelled SIMULATED.
+GitHub intake is in: a signed webhook turns a `factory` label into a queued ticket. With
+`AGENT=claude-headless` a worker takes that ticket, runs Claude Code in a Docker container, runs
+the repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket
+to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill in
+`skills/factory`. Everything the simulated agent does is labelled SIMULATED.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -18,6 +19,8 @@ docker compose up -d --wait postgres   # Postgres on 127.0.0.1 (dev and test dat
 pnpm db:migrate                        # apps/api/src/migrate.ts: knex latest
 pnpm dev                               # api on :3000 + web on :5173 (Vite proxies /api)
 pnpm worker                            # one worker; run it in a second terminal for two
+pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:1)
+AGENT=claude-headless pnpm worker      # the headless worker; needs the variables in .env.example
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
@@ -42,18 +45,19 @@ downward only. Never skip a layer, never call upward. Entry points are `routes/`
 `app.ts` and `worker/worker-runtime.ts` are the composition roots. `eslint.boundaries.mjs`
 enforces the boundaries.
 
-**The server and the worker are separate processes.** They share nothing but Postgres. Intake
-writes a queued run; a worker claims it. Any number of workers can run at once.
+**The server and the worker are separate processes.** They share Postgres, and the workspaces
+directory the API reads run logs from. Intake writes a queued run; a worker claims it. Any number
+of workers can run at once.
 
 **The agent is injected.** The worker gets a `CodingAgent` (`entities/coding-agent.ts`) from its
-runtime. Milestone 1 has one implementation, the simulated agent. A real agent replaces it without
-touching a manager.
+runtime: the simulated agent, or with `AGENT=claude-headless` the headless one plus the ports it
+works through (`entities/run-ports.ts`). Either replaces the other without touching a manager.
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-` and `delivery-manager` each call only their own repository. `intake-`, `worker-`,
-`external-run-`, `board-`, `github-intake-`, `github-installation-`, `github-trigger-` and
-`github-trigger-queue-manager` compose them. `timeline-manager` is the only way to write an event:
-it also bumps the ticket.
+`external-run-`, `board-`, `run-lease-`, `github-intake-`, `github-installation-`,
+`github-trigger-`, `github-trigger-queue-`, `github-run-` and `github-outcome-manager` compose
+them. `timeline-manager` is the only way to write an event: it also bumps the ticket.
 
 Full detail, with the intake / claim / run sequence, in
 [`architecture.md`](docs/agent_docs/architecture.md).
@@ -66,6 +70,10 @@ Full detail, with the intake / claim / run sequence, in
 - **SIMULATED comes from stored facts.** On a card, from the current run's `agent`; on an event,
   from `events.simulated`. Intake events and `run_claimed` are never simulated.
 - **Never store agent error text on the timeline.** It may carry secrets; it goes to the log only.
+  The same goes for anything an issue, the agent, git or GitHub can influence: output, errors,
+  patch paths. The timeline gets fixed messages; the redacted run log gets the rest.
+- **After a claim, only the owner writes the run.** Every write is fenced on
+  `status = 'running' AND worker_id = ?`; null back means the lease is lost, so stop.
 - **`pg` returns `int8` and `count()` as strings.** Convert with `Number()` in
   `reverseTransform`.
 - **Every time column is `timestamptz`.**
@@ -115,10 +123,10 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 
 ## Agent docs
 
-| Document                                             | Content                                                                                      |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, external agents, agent seam, SIMULATED |
-| [`database.md`](docs/agent_docs/database.md)         | Five tables, constraints and why, append-only events, migrations                             |
-| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, the skill walkthrough           |
+| Document                                             | Content                                                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, headless run and lease, agent seam, SIMULATED   |
+| [`database.md`](docs/agent_docs/database.md)         | Five tables, constraints and why, append-only events, migrations                                      |
+| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, manual acceptance, the skill walkthrough |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.

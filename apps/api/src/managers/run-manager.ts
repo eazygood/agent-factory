@@ -1,6 +1,8 @@
 import type { Knex } from 'knex';
 
 import type { Run } from '../entities/run.ts';
+import * as runClaimRepository from '../repositories/run-claim-repository.ts';
+import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
 // The one way other managers reach runs, so the table has a single owner even
@@ -23,7 +25,7 @@ export const claimNextQueued = ({
   db: Knex;
   workerId: string;
   agent: string;
-}): Promise<Run | null> => runRepository.claimNextQueued({ db, workerId, agent });
+}): Promise<Run | null> => runClaimRepository.claimNextQueued({ db, workerId, agent });
 
 export const claimQueuedForAgent = ({
   db,
@@ -35,7 +37,11 @@ export const claimQueuedForAgent = ({
   ticketId: number;
   agent: string;
   sessionId: string;
-}): Promise<Run | null> => runRepository.claimQueuedForAgent({ db, ticketId, agent, sessionId });
+}): Promise<Run | null> =>
+  runClaimRepository.claimQueuedForAgent({ db, ticketId, agent, sessionId });
+
+export const findOne = ({ db, runId }: { db: Knex; runId: number }): Promise<Run | null> =>
+  runRepository.findOne({ db, runId });
 
 export const findOneForUpdate = ({ db, runId }: { db: Knex; runId: number }): Promise<Run | null> =>
   runRepository.findOneForUpdate({ db, runId });
@@ -58,6 +64,14 @@ export const findLatestByTicketIds = ({
   ticketIds: number[];
 }): Promise<Run[]> => runRepository.findLatestByTicketIds({ db, ticketIds });
 
+export const findManyByTicketId = ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<Run[]> => runRepository.findManyByTicketId({ db, ticketId });
+
 export const createOneIfNoneActive = ({
   db,
   ticketId,
@@ -75,3 +89,69 @@ export const countCreatedInLastDayForRepo = ({
   db: Knex;
   repoId: number;
 }): Promise<number> => runRepository.countCreatedInLastDayForRepo({ db, repoId });
+
+type Lease = { db: Knex; runId: number; workerId: string };
+
+// The fenced writes below return null when this worker no longer owns a running run: the lease
+// is lost and the caller must stop.
+export const renewLease = ({
+  db,
+  runId,
+  workerId,
+  timeoutMs,
+}: Lease & { timeoutMs?: number | undefined }): Promise<Run | null> =>
+  runLeaseRepository.renewLease({ db, runId, workerId, timeoutMs });
+
+export const recordWorkspace = ({
+  db,
+  runId,
+  workerId,
+  workspacePath,
+  logPath,
+}: Lease & { workspacePath: string; logPath: string }): Promise<Run | null> =>
+  runLeaseRepository.recordWorkspace({ db, runId, workerId, workspacePath, logPath });
+
+export const recordBranch = ({
+  db,
+  runId,
+  workerId,
+  branch,
+}: Lease & { branch: string }): Promise<Run | null> =>
+  runLeaseRepository.recordBranch({ db, runId, workerId, branch });
+
+export const recordPullRequest = ({
+  db,
+  runId,
+  workerId,
+  number,
+  url,
+}: Lease & { number: number; url: string }): Promise<Run | null> =>
+  runLeaseRepository.recordPullRequest({ db, runId, workerId, number, url });
+
+export const finishFenced = ({
+  db,
+  runId,
+  workerId,
+  status,
+}: Lease & { status: 'succeeded' | 'failed' }): Promise<Run | null> =>
+  runLeaseRepository.finishFenced({ db, runId, workerId, status });
+
+export const findManyExpired = ({
+  db,
+  agent,
+  leaseMs,
+}: {
+  db: Knex.Transaction;
+  agent: string;
+  leaseMs: number;
+}): Promise<Run[]> => runLeaseRepository.findManyExpired({ db, agent, leaseMs });
+
+export const findOneByPullRequest = ({
+  db,
+  repoGithubId,
+  number,
+}: {
+  db: Knex;
+  repoGithubId: number;
+  number: number;
+}): Promise<Run | null> => runLeaseRepository.findOneByPullRequest({ db, repoGithubId, number });

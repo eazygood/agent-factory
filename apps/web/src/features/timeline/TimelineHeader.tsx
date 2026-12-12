@@ -3,6 +3,7 @@ import { Link, useCanGoBack, useRouter } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
 
 import { StagePill } from '../../shared/StagePill.tsx';
+import { RunLinks } from './RunLinks.tsx';
 import styles from './TimelineHeader.module.css';
 
 export const TimelineHeader = ({ ticket }: { ticket: TicketTimeline['ticket'] }) => {
@@ -39,6 +40,7 @@ export const TimelineHeader = ({ ticket }: { ticket: TicketTimeline['ticket'] })
           </span>
         )}
       </p>
+      {ticket.currentRun && <RunLinks run={ticket.currentRun} />}
     </header>
   );
 };

@@ -20,6 +20,10 @@ const toRunSummary = ({ run }: { run: Run }): TicketCard['currentRun'] => ({
   workerId: run.workerId,
   agent: run.agent,
   simulated: run.agent === SIMULATED_AGENT_NAME,
+  pullRequestUrl: run.pullRequestUrl,
+  workspacePath: run.workspacePath,
+  // The path itself stays on the server; the log route looks it up by run id.
+  hasLog: run.logPath !== null,
 });
 
 const toEventSummary = ({ event }: { event: TicketEvent }): TicketCard['latestEvent'] => ({

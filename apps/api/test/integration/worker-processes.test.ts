@@ -1,5 +1,7 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { SIGINT_DEBOUNCE_MS, SIGINT_EXIT_CODE } from '../../src/entities/run-constants.ts';
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { countEvents } from '../support/db-reads.ts';
@@ -11,6 +13,9 @@ import { waitFor } from '../support/wait-for.ts';
 
 const FAST_WORKER_ENV = { WORKER_POLL_INTERVAL_MS: '50', SIMULATED_STEP_DELAY_MS: '20' };
 const SLOW_STEP_DELAY_MS = '300';
+// Long enough that the run is still going when the second SIGINT lands.
+const VERY_SLOW_STEP_DELAY_MS = '5000';
+const SECOND_SIGINT_MARGIN_MS = 200;
 const RUN_TIMEOUT_MS = 15_000;
 const CLAIM_TIMEOUT_MS = 10_000;
 const WAIT_INTERVAL_MS = 50;
@@ -110,6 +115,32 @@ describe('worker processes', () => {
       expect(await worker.exited).toBe(0);
       expect(await db<Row>(DbTables.Runs).first()).toMatchObject({ status: 'succeeded' });
       expect(await countEvents({ db, type: 'run_finished' })).toBe(1);
+    },
+  );
+
+  it(
+    'exits at once with 130 on a second SIGINT after the debounce, without finishing the run',
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const worker = start({
+        workerId: 'worker-test-a',
+        env: { ...FAST_WORKER_ENV, SIMULATED_STEP_DELAY_MS: VERY_SLOW_STEP_DELAY_MS },
+      });
+
+      await worker.started;
+      await intakeIssue({ db, intake: sampleIntake() });
+      await waitFor({
+        check: async () => (await countEvents({ db, type: 'run_claimed' })) === 1,
+        timeoutMs: CLAIM_TIMEOUT_MS,
+        intervalMs: CLAIM_WAIT_INTERVAL_MS,
+      });
+      worker.child.kill('SIGINT');
+      await sleep(SIGINT_DEBOUNCE_MS + SECOND_SIGINT_MARGIN_MS);
+      worker.child.kill('SIGINT');
+
+      expect(await worker.exited).toBe(SIGINT_EXIT_CODE);
+      expect(await db<Row>(DbTables.Runs).first()).toMatchObject({ status: 'running' });
+      expect(await countEvents({ db, type: 'run_finished' })).toBe(0);
     },
   );
 });

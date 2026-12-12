@@ -6,6 +6,7 @@ import { loadConfig } from '../../src/config/index.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { emptyTables } from '../support/integration-db.ts';
 
+const GITHUB_INTAKE_MIGRATION = '20261210000001_github_intake.ts';
 const UNIQUE_VIOLATION = '23505';
 const PG_SLEEP_SECONDS = 0.01;
 
@@ -169,7 +170,7 @@ describe('core schema migration', () => {
     await emptyTables({ db });
     await insertMilestoneTwoRows();
 
-    await db.migrate.down();
+    await db.migrate.down({ name: GITHUB_INTAKE_MIGRATION });
 
     expect(await db(DbTables.Tickets).pluck('stage')).toEqual(['in_progress']);
     expect(await db(DbTables.Repos).pluck('status')).toEqual(['connected', 'connected']);

@@ -1,0 +1,26 @@
+import type { ContainerLine, RunContainerInput } from '../../src/entities/container-runner.ts';
+
+export const CONTAINER_NAME = 'agent-factory-test-1';
+export const CONTAINER_IMAGE = 'agent-factory-test-image:1';
+export const WORKSPACE_PATH = '/tmp/agent-factory-test-workspace';
+const GENEROUS_TIMEOUT_MS = 30_000;
+
+// The lines are collected as the adapter delivers them, so a test can read them after the run.
+export const containerInput = (overrides: Partial<RunContainerInput> = {}) => {
+  const lines: ContainerLine[] = [];
+  const input: RunContainerInput = {
+    name: CONTAINER_NAME,
+    image: CONTAINER_IMAGE,
+    workspacePath: WORKSPACE_PATH,
+    env: {},
+    command: ['claude', '-p', 'hello'],
+    timeoutMs: GENEROUS_TIMEOUT_MS,
+    signal: new AbortController().signal,
+    onLine: (line) => {
+      lines.push(line);
+    },
+    ...overrides,
+  };
+
+  return { input, lines };
+};
