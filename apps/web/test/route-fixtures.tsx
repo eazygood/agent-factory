@@ -21,12 +21,14 @@ export const BILLING_CARD: TicketCard = {
   stage: 'queued',
   currentRun: null,
   latestEvent: null,
+  usageTotal: null,
   updatedAt: new Date().toISOString(),
 };
 
 export const BILLING_TIMELINE: TicketTimeline = {
   ticket: { ...BILLING_CARD, currentRun: null },
   events: [],
+  runs: [],
 };
 
 export const renderRoute = ({ path }: { path: string }) => {

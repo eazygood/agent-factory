@@ -16,6 +16,8 @@ export type FakeDockerConfig = {
   ignoreKill?: boolean;
   // Names of environment variables whose values the fake records for the test to read.
   recordEnv?: string[];
+  // `docker run` exits 0 when the host file its `-v` maps the last argument to is non-empty, else 1.
+  emulateMounts?: boolean;
 };
 
 export type FakeDockerCall = {

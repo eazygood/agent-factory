@@ -33,7 +33,16 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 
 const KEY_MESSAGE = 'Could not read the file named by GITHUB_APP_PRIVATE_KEY_PATH';
-const PORT_NAMES = ['workspace', 'sandbox', 'git', 'github', 'log'];
+const PORT_NAMES = [
+  'workspace',
+  'sandbox',
+  'git',
+  'github',
+  'modelAccess',
+  'janitor',
+  'mountCheck',
+  'log',
+];
 
 describe('createWorkerRuntime', () => {
   let keyDirectory: string;
@@ -76,7 +85,7 @@ describe('createWorkerRuntime', () => {
     expect(runtime.agent.name).toBe('simulated');
   });
 
-  it('wires the headless agent and all five ports for AGENT=claude-headless', () => {
+  it('wires the headless agent and all eight ports for AGENT=claude-headless', () => {
     const runtime = create({ env: headlessEnv() });
 
     expect(runtime.agent).toMatchObject({ name: 'claude-headless', simulated: false });

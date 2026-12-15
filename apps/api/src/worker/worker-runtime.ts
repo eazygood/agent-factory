@@ -1,12 +1,17 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 
 import type { Knex } from 'knex';
 
 import { createRunContainer } from '../adapters/docker-adapter.ts';
+import { createDockerJanitor } from '../adapters/docker-janitor-adapter.ts';
 import { createGitAdapter } from '../adapters/git/git-adapter.ts';
 import { createGithubApp } from '../adapters/github/github-app-adapter.ts';
 import { createHeadlessAgent } from '../adapters/headless-agent-adapter.ts';
+import { createModelAccess } from '../adapters/model-access-adapter.ts';
+import { createModelProxy, type ModelProxy } from '../adapters/model-proxy/model-proxy.ts';
+import { createMountCheck } from '../adapters/mount-check-adapter.ts';
 import { createDatabase } from '../adapters/postgres-adapter.ts';
 import { createRunLog } from '../adapters/run-log-adapter.ts';
 import { createSandbox } from '../adapters/sandbox-adapter.ts';
@@ -19,6 +24,10 @@ import type { RunPorts } from '../entities/run-ports.ts';
 import type { Logger } from '../types.ts';
 
 const WORKER_ID_RANDOM_BYTES = 2;
+const INSTANCE_ID_LENGTH = 12;
+const DATABASE_URL_UNREADABLE = 'DATABASE_URL is not a URL with a database name';
+// The agent's model proxy runs on the worker's host; Linux needs this entry to resolve the name.
+const AGENT_ADD_HOSTS = ['host.docker.internal:host-gateway'];
 // Fixed on purpose: the OS error can quote the path, and the file holds a secret.
 const PRIVATE_KEY_UNREADABLE = 'Could not read the file named by GITHUB_APP_PRIVATE_KEY_PATH';
 
@@ -28,7 +37,13 @@ const consoleLogger: Logger = {
   error: (details, message) => console.error(message, details),
 };
 
-export type HeadlessWiring = { ports: RunPorts; owner: string; secrets: string[] };
+export type HeadlessWiring = {
+  ports: RunPorts;
+  // Not started here: the headless worker starts it before its first claim and stops it last.
+  proxy: ModelProxy;
+  owner: string;
+  secrets: string[];
+};
 
 export type WorkerRuntime = {
   config: AppConfig;
@@ -40,6 +55,31 @@ export type WorkerRuntime = {
 };
 
 type Wiring = { agent: CodingAgent; headless: HeadlessWiring | null };
+type WiringInput = { config: AppConfig; workerId: string; instanceId: string };
+
+// Which factory the containers belong to: the database name and the host, so two factories on one
+// machine do not clean up after each other. Never the URL itself: it holds the password, and a
+// URL that does not parse must not put it into an error either.
+export const instanceIdOf = ({
+  databaseUrl,
+  hostname: host,
+}: {
+  databaseUrl: string;
+  hostname: string;
+}): string => {
+  let databaseName: string;
+
+  try {
+    databaseName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
+  } catch {
+    throw new Error(DATABASE_URL_UNREADABLE);
+  }
+
+  return createHash('sha256')
+    .update(`${databaseName}@${host}`)
+    .digest('hex')
+    .slice(0, INSTANCE_ID_LENGTH);
+};
 
 const readPrivateKey = ({ path }: { path: string }): string => {
   try {
@@ -51,7 +91,7 @@ const readPrivateKey = ({ path }: { path: string }): string => {
 
 // Everything here only builds objects: no container is started and no request is made until a
 // run needs one.
-const wireHeadless = ({ config }: { config: AppConfig }): Wiring => {
+const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => {
   const { headless, github } = config;
 
   // loadConfig refuses AGENT=claude-headless without them; the check narrows the types.
@@ -61,25 +101,46 @@ const wireHeadless = ({ config }: { config: AppConfig }): Wiring => {
 
   const privateKeyPem = readPrivateKey({ path: headless.privateKeyPath });
   const runContainer = createRunContainer();
+  // The upstream is left to the proxy, which picks it from the credential's kind.
+  const proxy = createModelProxy({
+    credential: headless.credential,
+    bindHost: headless.proxyBindHost,
+    connectHost: headless.proxyConnectHost,
+    logger: consoleLogger,
+  });
 
   return {
-    agent: createHeadlessAgent({ runContainer, apiKey: headless.anthropicApiKey }),
+    agent: createHeadlessAgent({
+      runContainer,
+      addHosts: AGENT_ADD_HOSTS,
+      instanceId,
+      workerId,
+    }),
     headless: {
       ports: {
         workspace: createWorkspaceAdapter({ rootDir: headless.workspacesDir }),
-        sandbox: createSandbox({ runContainer }),
+        sandbox: createSandbox({ runContainer, instanceId, workerId }),
         git: createGitAdapter(),
         github: createGithubApp({
           appId: String(headless.appId),
           privateKeyPem,
           fetch: globalThis.fetch,
         }),
+        modelAccess: createModelAccess({ proxy, agentModel: headless.agentModel }),
+        janitor: createDockerJanitor({ instanceId, logger: consoleLogger }),
+        mountCheck: createMountCheck({
+          workspacesDir: headless.workspacesDir,
+          instanceId,
+          workerId,
+        }),
         log: { open: ({ path }) => createRunLog({ path }) },
       },
+      proxy,
       owner: github.owner,
-      // The PEM is one string, as the log scrubs it: its lines are not secrets on their own.
+      // The PEM is one string, as the log scrubs it: its lines are not secrets on their own. The
+      // credential is listed though the container never sees it, for anything that echoes it.
       secrets: [
-        headless.anthropicApiKey,
+        headless.credential.value,
         github.webhookSecret,
         privateKeyPem,
         ...(config.apiToken ? [config.apiToken] : []),
@@ -88,7 +149,7 @@ const wireHeadless = ({ config }: { config: AppConfig }): Wiring => {
   };
 };
 
-const WIRINGS: Record<AppConfig['agent'], (input: { config: AppConfig }) => Wiring> = {
+const WIRINGS: Record<AppConfig['agent'], (input: WiringInput) => Wiring> = {
   simulated: ({ config }) => ({
     agent: createSimulatedAgent({ stepDelayMs: config.simulatedStepDelayMs }),
     headless: null,
@@ -98,14 +159,17 @@ const WIRINGS: Record<AppConfig['agent'], (input: { config: AppConfig }) => Wiri
 
 export const createWorkerRuntime = ({ env }: { env: NodeJS.ProcessEnv }): WorkerRuntime => {
   const config = loadConfig({ env });
+  const workerId =
+    config.workerId ?? `worker-${randomBytes(WORKER_ID_RANDOM_BYTES).toString('hex')}`;
+  const instanceId = instanceIdOf({ databaseUrl: config.databaseUrl, hostname: hostname() });
   // Before the pool exists: a worker that cannot start must not leave one open.
-  const { agent, headless } = WIRINGS[config.agent]({ config });
+  const { agent, headless } = WIRINGS[config.agent]({ config, workerId, instanceId });
 
   return {
     config,
     db: createDatabase({ config }),
     agent,
-    workerId: config.workerId ?? `worker-${randomBytes(WORKER_ID_RANDOM_BYTES).toString('hex')}`,
+    workerId,
     logger: consoleLogger,
     headless,
   };

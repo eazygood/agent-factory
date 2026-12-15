@@ -1,10 +1,17 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { HEADLESS, OLDEST, SIMULATED, renderTable, rowOf } from './ticket-table-fixtures.tsx';
+import {
+  HEADLESS,
+  METERED,
+  OLDEST,
+  SIMULATED,
+  renderTable,
+  rowOf,
+} from './ticket-table-fixtures.tsx';
 
 describe('ticket table', () => {
-  it('renders the six column headers', async () => {
+  it('renders the seven column headers', async () => {
     renderTable({ tickets: [OLDEST] });
 
     await screen.findByRole('table');
@@ -15,6 +22,7 @@ describe('ticket table', () => {
       'Stage',
       'Agent',
       'Doing now',
+      'Usage',
       'Updated',
     ]);
   });
@@ -64,5 +72,23 @@ describe('ticket table', () => {
     renderTable({ tickets: [OLDEST] });
 
     expect(within(await rowOf({ title: 'Oldest ticket' })).getByText('unassigned')).toBeVisible();
+  });
+
+  it('shows the usage line in the Usage column', async () => {
+    renderTable({ tickets: [METERED] });
+
+    const row = await rowOf({ title: 'Metered ticket' });
+
+    expect(within(row).getByText('≥ 48K tokens · ≥ $1.34 · running')).toBeVisible();
+  });
+
+  it('leaves the Usage cell empty when the ticket has no usage', async () => {
+    renderTable({ tickets: [OLDEST] });
+
+    const row = await rowOf({ title: 'Oldest ticket' });
+
+    expect(within(row).queryByText(/tokens/)).toBeNull();
+    expect(within(row).getAllByRole('cell')).toHaveLength(7);
+    expect(within(row).getAllByRole('cell')[5]).toBeEmptyDOMElement();
   });
 });

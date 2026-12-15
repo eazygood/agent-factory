@@ -1,6 +1,7 @@
 import { TEST_API_TOKEN } from './api-token.ts';
 
 export const ANTHROPIC_KEY = 'sk-ant-test-key-do-not-echo-0123456789';
+export const OPENROUTER_KEY = 'sk-or-test-key-do-not-echo-9876543210';
 
 export const GITHUB_ENV = {
   GITHUB_WEBHOOK_SECRET: 'test-secret-0123456789',

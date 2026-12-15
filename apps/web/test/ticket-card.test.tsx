@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { TicketCard } from '../src/features/board/TicketCard.tsx';
 import { renderInRouter } from './render.tsx';
 import { PULL_REQUEST_URL, buildCard, buildRun } from './run-fixtures.ts';
+import { buildUsageTotal } from './usage-fixtures.ts';
 
 const NOW = Date.parse('2026-11-30T07:32:00.000Z');
 
@@ -53,5 +54,22 @@ describe('the pull request link on a ticket card', () => {
     await cardLink();
 
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});
+
+describe('the usage line on a ticket card', () => {
+  it('shows the ticket usage as one line', async () => {
+    renderCard(buildCard({ usageTotal: buildUsageTotal() }));
+
+    expect(await cardLink()).toHaveTextContent('48K tokens · $1.34');
+  });
+
+  it('null usageTotal renders nothing on the card', async () => {
+    renderCard(buildCard({ usageTotal: null }));
+
+    const link = await cardLink();
+
+    expect(link).not.toHaveTextContent(/tokens|cost unknown|running/);
+    expect(link).not.toHaveTextContent('$');
   });
 });

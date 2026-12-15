@@ -37,6 +37,7 @@ try {
     await runHeadlessWorker({
       db,
       ports: headless.ports,
+      proxy: headless.proxy,
       agent,
       workerId,
       owner: headless.owner,

@@ -1,5 +1,6 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import type { PreparedWorkspace } from '../../../entities/run-ports.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { failRun } from './records.ts';
 import * as runManager from '../../run-manager.ts';
@@ -44,7 +45,7 @@ const cloneRepo = async ({
 }: {
   ctx: RunContext;
   repoPath: string;
-}): Promise<Omit<Prepared, 'publishPath' | 'repoPath'>> => {
+}): Promise<Omit<Prepared, 'publishPath' | 'repoPath' | 'controlPath'>> => {
   const { git, github } = ctx.ports;
   const token = await mintToken({ ctx });
   const defaultBranch =
@@ -73,9 +74,9 @@ export const prepareRun = async ({
   workspace,
 }: {
   ctx: RunContext;
-  workspace: { repoPath: string; publishPath: string; logPath: string };
+  workspace: PreparedWorkspace;
 }): Promise<Step<Prepared>> => {
-  const { repoPath, publishPath, logPath } = workspace;
+  const { repoPath, publishPath, logPath, controlPath } = workspace;
   const recorded = await runManager.recordWorkspace({
     db: ctx.db,
     runId: ctx.claim.run.id,
@@ -101,5 +102,5 @@ export const prepareRun = async ({
     branch: cloned.value.branch,
   });
 
-  return branched ? proceed({ repoPath, publishPath, ...cloned.value }) : lost();
+  return branched ? proceed({ repoPath, publishPath, controlPath, ...cloned.value }) : lost();
 };

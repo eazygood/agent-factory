@@ -4,6 +4,7 @@ import { MAX_BASE64_CHARS } from '../../src/adapters/patch-collector.ts';
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { EXPORT_PATCH_MAX_BYTES } from '../../src/entities/run-constants.ts';
 import { fakeRunContainer } from '../support/fake-run-container.ts';
+import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { exportInput, printingPatch } from '../support/sandbox-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
@@ -35,7 +36,9 @@ describe('createSandbox.exportPatch size cap', { timeout: REAL_GIT_TEST_TIMEOUT_
   it('accepts a patch of exactly the cap', async () => {
     const { runContainer } = printingPatch({ bytes: Buffer.alloc(EXPORT_PATCH_MAX_BYTES, 'a') });
 
-    const exported = await createSandbox({ runContainer }).exportPatch(exportInput());
+    const exported = await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+      exportInput(),
+    );
 
     expect(exported).toHaveLength(EXPORT_PATCH_MAX_BYTES);
   });
@@ -45,9 +48,9 @@ describe('createSandbox.exportPatch size cap', { timeout: REAL_GIT_TEST_TIMEOUT_
     const { runContainer } = printingPatch({ bytes });
 
     expect(bytes.toString('base64')).toHaveLength(MAX_BASE64_CHARS);
-    await expect(createSandbox({ runContainer }).exportPatch(exportInput())).rejects.toThrow(
-      TOO_LARGE,
-    );
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput()),
+    ).rejects.toThrow(TOO_LARGE);
   });
 
   it('aborts the container as soon as the output passes the cap, and rejects once it ends', async () => {
@@ -56,7 +59,9 @@ describe('createSandbox.exportPatch size cap', { timeout: REAL_GIT_TEST_TIMEOUT_
     const controller = new AbortController();
 
     await expect(
-      createSandbox({ runContainer }).exportPatch(exportInput({ signal: controller.signal })),
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+        exportInput({ signal: controller.signal }),
+      ),
     ).rejects.toThrow(TOO_LARGE);
 
     expect(inputs[0]?.signal.aborted).toBe(true);
@@ -69,9 +74,9 @@ describe('createSandbox.exportPatch size cap', { timeout: REAL_GIT_TEST_TIMEOUT_
     const { delivered, script } = runaway({ obeysAbort: false });
     const { runContainer } = fakeRunContainer({ script });
 
-    await expect(createSandbox({ runContainer }).exportPatch(exportInput())).rejects.toThrow(
-      TOO_LARGE,
-    );
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput()),
+    ).rejects.toThrow(TOO_LARGE);
     expect(delivered.chars).toBeGreaterThan(2 * MAX_BASE64_CHARS);
   });
 });

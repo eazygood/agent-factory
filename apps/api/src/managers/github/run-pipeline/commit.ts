@@ -32,6 +32,7 @@ export const stagePatch = async ({
     what: 'patch export',
     action: () =>
       sandbox.exportPatch({
+        runId: ctx.claim.run.id,
         repoPath: prepared.repoPath,
         baseCommit: prepared.baseCommit,
         signal: ctx.signal,

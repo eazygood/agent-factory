@@ -52,6 +52,7 @@ export const runChecks = async ({
       what: `check "${name}"`,
       action: () =>
         ctx.ports.sandbox.runCheck({
+          runId: ctx.claim.run.id,
           repoPath: prepared.repoPath,
           command,
           timeoutMs: CHECK_TIMEOUT_MS,

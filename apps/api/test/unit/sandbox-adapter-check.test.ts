@@ -4,9 +4,11 @@ import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { AGENT_IMAGE } from '../../src/entities/run-constants.ts';
 import type { SandboxPort } from '../../src/entities/run-ports.ts';
 import { fakeRunContainer, printing } from '../support/fake-run-container.ts';
+import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
 const REPO_PATH = '/work/run-4/repo';
+const RUN_ID = 4;
 const CHECK_TIMEOUT_MS = 90_000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
@@ -16,6 +18,7 @@ const checkInput = (overrides: Partial<Parameters<SandboxPort['runCheck']>[0]> =
   return {
     written,
     input: {
+      runId: RUN_ID,
       repoPath: REPO_PATH,
       command: 'pnpm test && echo "done; ok"',
       timeoutMs: CHECK_TIMEOUT_MS,
@@ -33,7 +36,7 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
     const { runContainer, inputs } = fakeRunContainer();
     const { input } = checkInput();
 
-    await createSandbox({ runContainer }).runCheck(input);
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(input);
 
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
@@ -49,14 +52,14 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
     const { runContainer, inputs } = fakeRunContainer();
     const { input } = checkInput();
 
-    await createSandbox({ runContainer }).runCheck(input);
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(input);
 
     expect(inputs[0]?.command).toStrictEqual(['sh', '-c', 'pnpm test && echo "done; ok"']);
   });
 
   it('gives each container a prefixed, unique name', async () => {
     const { runContainer, inputs } = fakeRunContainer();
-    const sandbox = createSandbox({ runContainer });
+    const sandbox = createSandbox({ runContainer, ...CONTAINER_OWNER });
 
     await sandbox.runCheck(checkInput().input);
     await sandbox.runCheck(checkInput().input);
@@ -83,7 +86,7 @@ describe('createSandbox.runCheck output and result', { timeout: REAL_GIT_TEST_TI
     });
     const { input, written } = checkInput();
 
-    await createSandbox({ runContainer }).runCheck(input);
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(input);
 
     expect(written).toStrictEqual(['running tests', '[stderr] warning: slow', '', '[stderr] ']);
   });
@@ -112,7 +115,7 @@ describe('createSandbox.runCheck output and result', { timeout: REAL_GIT_TEST_TI
       const { runContainer } = fakeRunContainer({ script: () => result });
 
       await expect(
-        createSandbox({ runContainer }).runCheck(checkInput().input),
+        createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(checkInput().input),
       ).resolves.toStrictEqual(expected);
     },
   );
@@ -121,8 +124,8 @@ describe('createSandbox.runCheck output and result', { timeout: REAL_GIT_TEST_TI
     const failure = new Error('Could not run docker: ENOENT');
     const { runContainer } = fakeRunContainer({ script: () => Promise.reject(failure) });
 
-    await expect(createSandbox({ runContainer }).runCheck(checkInput().input)).rejects.toBe(
-      failure,
-    );
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(checkInput().input),
+    ).rejects.toBe(failure);
   });
 });

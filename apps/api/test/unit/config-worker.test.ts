@@ -17,14 +17,17 @@ const errorMessage = ({ env }: { env: NodeJS.ProcessEnv }) => {
 };
 
 describe('loadConfig, headless agent', () => {
-  it('builds the headless settings from the four variables', () => {
+  it('builds the headless settings from the variables', () => {
     const config = loadConfig({ env: HEADLESS_ENV });
 
     expect(config.agent).toBe('claude-headless');
     expect(config.headless).toEqual({
       appId: 12345,
       privateKeyPath: '/keys/app.pem',
-      anthropicApiKey: ANTHROPIC_KEY,
+      credential: { kind: 'api_key', value: ANTHROPIC_KEY },
+      proxyBindHost: '127.0.0.1',
+      proxyConnectHost: 'host.docker.internal',
+      agentModel: null,
       workspacesDir: '/var/factory/workspaces',
     });
   });

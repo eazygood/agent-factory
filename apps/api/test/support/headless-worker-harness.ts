@@ -2,8 +2,10 @@ import type { Knex } from 'knex';
 import { afterEach } from 'vitest';
 
 import type { CodingAgent } from '../../src/entities/coding-agent.ts';
+import type { ModelAccessHost } from '../../src/entities/run-ports.ts';
 import type { Logger } from '../../src/types.ts';
 import { runHeadlessWorker, type HeadlessIntervals } from '../../src/worker/headless-worker.ts';
+import { fakeModelProxy } from './fake-model-proxy.ts';
 import { fakeRunPorts, type FakeRunPorts } from './fake-run-ports.ts';
 import { OWNER, WORKER, headlessAgent } from './github-run-fixtures.ts';
 import {
@@ -21,6 +23,7 @@ export type StartedWorker = { controller: AbortController; done: Promise<void> }
 type StartInput = {
   fake?: FakeRunPorts;
   agent?: CodingAgent;
+  proxy?: ModelAccessHost;
   intervals?: Partial<HeadlessIntervals>;
   logger?: Logger;
 };
@@ -45,6 +48,7 @@ export const useHeadlessWorkers = ({ db }: { db: Knex }) => {
   const start = ({
     fake = fakeRunPorts(),
     agent = headlessAgent(),
+    proxy = fakeModelProxy(),
     intervals = {},
     logger = recordingLogger(),
   }: StartInput = {}): StartedWorker => {
@@ -53,6 +57,7 @@ export const useHeadlessWorkers = ({ db }: { db: Knex }) => {
       db,
       ports: fake.ports,
       agent,
+      proxy,
       workerId: WORKER,
       owner: OWNER,
       secrets: [],

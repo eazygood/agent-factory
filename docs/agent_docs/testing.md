@@ -2,12 +2,12 @@
 
 ## Levels
 
-| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------- | --------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag)                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, and the headless adapters: agent prompt and stream parser, Docker, git, GitHub App, sandbox, workspace, run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the lease and its sweep (`run-lease*`, `headless-worker*`), the pull request outcome (`github-outcome`), the run log route                                      |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, and a failed run's "View log" link and workspace path                                                                                                                                                                                                                                                                   |
+| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | --------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, and the headless adapters: agent prompt and stream parser, Docker, git, GitHub App, sandbox, workspace, run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the lease and its sweep (`run-lease*`, `headless-worker*`), the pull request outcome (`github-outcome`), the run log route, the usage writes and the board's usage totals, orphan-container cleanup, the worker's model proxy                                                                                                   |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, and the attempts list on the timeline                                                                                                                                                                                                                                                                                                                                                                                |
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -71,7 +71,7 @@ The webhook suites never call the route with a hand-made header. They sign like 
 
 ### Headless helpers
 
-None of these needs Docker, a GitHub account or an Anthropic key. Each stands in for the one thing
+None of these needs Docker, a GitHub account or a model key. Each stands in for the one thing
 outside the process.
 
 - `fake-run-container.ts` and `headless-agent-fixtures.ts`: `fakeRunContainer` and
@@ -82,8 +82,9 @@ outside the process.
   whether it ignores that (`ignoreKill`) and which environment variables to `recordEnv`; every call
   lands in `calls.jsonl` for the test to read. The Docker adapter's real `spawn`, line splitting
   and kill path run against it.
-- `fake-run-ports.ts`: `fakeRunPorts` is the five ports of `entities/run-ports.ts` (workspace,
-  sandbox, git, GitHub and log) with every call recorded, over `BASE_COMMIT`, `DEFAULT_BRANCH`, `PULL_REQUEST` and `BOT`. Its `fake-moving-branch.ts`
+- `fake-run-ports.ts`: `fakeRunPorts` is the seven ports of `entities/run-ports.ts` (workspace,
+  sandbox, git, GitHub, model access, janitor and log) with every call recorded, over `BASE_COMMIT`, `DEFAULT_BRANCH`, `PULL_REQUEST` and `BOT`. The model access port opens an empty
+  session and the janitor finds nothing, so a test that needs usage or containers overrides them. Its `fake-moving-branch.ts`
   sibling is a default branch that gains a commit after the agent's checkout, to prove the publish
   clone is cut from the commit the agent worked on.
 - `github-run-fixtures.ts`, `headless-worker-harness.ts` and `headless-worker-fixtures.ts`: a
@@ -104,8 +105,22 @@ outside the process.
   workspaces directory, and a headless run seeded in the database with its log on disk, for the log
   route and the retention tests (`useWorkspaceSandbox`, `seedHeadlessRun`).
 - `query-capture.ts`: records every query and transaction knex issues (`captureQueries`), so a test
-  can prove the lock order: the run row before the ticket row, and no step event inside a
-  transaction that writes the run.
+  can prove the lock order (the run row before the ticket row, and no step event inside a
+  transaction that writes the run) and that the board costs the same number of queries for any
+  number of tickets.
+- `fake-anthropic.ts` and `model-proxy-fixtures.ts`: `createFakeAnthropic()` is a local upstream that
+  records each request and answers as scripted (`respondBytes`, `respondParts` with a gate or a
+  dropped connection, `respondNothing`); the fixtures hold the canary keys that must never reach a
+  log, `loggerCapture()` and `authHeadersFor`.
+- `fake-model-proxy.ts` and `fake-janitor.ts`: a `ModelAccessHost` that only records whether it was
+  started and stopped, and a janitor whose removal takes the container out of what is listed next,
+  so a second cleanup sees what a real one would.
+- `run-usage-fixtures.ts` and `board-usage-fixtures.ts`: `fakeModelAccess` and the `STAND_IN`, live
+  and final usages for a run through the agent phase; `seedTicket` runs a ticket's attempts through
+  the real usage writes, and `readBoard` and `readTimeline` read the API.
+- `watchdog-harness.ts`: `useWatchdogHarness()` runs `docker/agent-watchdog.sh` against a counter
+  file the test controls and reports the exit code, the time and stderr; it kills whatever a test
+  leaves running.
 - `github-outcome-fixtures.ts`: `pullRequestClosed` and `closePullRequest` build and deliver a signed
   `pull_request` `closed` payload for a `factory/issue-` branch; `seedReviewTicket` leaves a ticket
   in Review with the run that opened the pull request.
@@ -178,7 +193,7 @@ Integration tests, all through the real app with signed requests (`WEBHOOK_ENV`)
 
 ## Headless agent tests
 
-Nothing here starts a real container, calls GitHub or spends an Anthropic token. The Docker adapter
+Nothing here starts a real container, calls GitHub or spends a model token. The Docker adapter
 runs against `useFakeDocker()`, git adapter tests run real `git` on temporary repositories, and
 the manager tests hand the run `fakeRunPorts`.
 
@@ -188,8 +203,9 @@ Unit tests, no database:
   and a delimiter inside the title or body is escaped, so the issue cannot close its own block.
 - `claude-stream-parser*.test.ts`, `headless-agent-*.test.ts`: a `stream-json` line becomes a
   `file_inspected` (`Read`, `Glob`, `Grep`) or `edit_prepared` (`Edit`, `Write`) step; `Bash`,
-  unknown tools and anything malformed are not steps. The container gets only the API key, the
-  command is an argv array, a clean exit succeeds, a timeout or `error_max_turns` is the limit
+  unknown tools and anything malformed are not steps. The container gets only the environment its
+  model session built (the proxy address and the stand-in, never the real key), the command runs
+  under `agent-watchdog` and is an argv array, a clean exit succeeds, a timeout or `error_max_turns` is the limit
   message, any other failure is the error message, and no stream text reaches the outcome.
 - `docker-adapter*.test.ts`, `line-splitter.test.ts`: one throwaway container with the fixed flags,
   environment values passed through the child's environment and never argv, a timeout or an abort
@@ -223,10 +239,12 @@ Unit tests, no database:
   configured.
 - `config-worker.test.ts`, `config-workspaces-dir.test.ts`, `worker-runtime.test.ts`: for
   `AGENT=claude-headless` every missing one of `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH` and
-  `FACTORY_ANTHROPIC_API_KEY` is named at once and a malformed `GITHUB_APP_ID` is rejected, and for
-  `simulated` all three are ignored, even malformed or empty; `FACTORY_WORKSPACES_DIR` defaults, expands a leading `~/` and rejects a
-  relative path; the runtime opens no process and no connection while it is built, and lists the
-  key, the webhook secret, the PEM and the API token as secrets.
+  a model key (one of `FACTORY_ANTHROPIC_API_KEY` or `FACTORY_OPENROUTER_API_KEY`; see
+  `config-model-access.test.ts` below) is named at once and a malformed `GITHUB_APP_ID` is rejected,
+  and for `simulated` all of them are ignored, even malformed or empty; `FACTORY_WORKSPACES_DIR`
+  defaults, expands a leading `~/` and rejects a relative path; the runtime opens no process and no
+  connection while it is built, and lists the model key, the webhook secret, the PEM and the API
+  token as secrets.
 
 Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 
@@ -272,6 +290,93 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 - `run-summary-fields.test.ts`: a run on the board carries its pull request, its workspace path and
   whether it has a log, never the log path itself; a simulated run carries none. `run-find-by-ticket.test.ts`
   returns a ticket's runs newest first.
+
+## Usage monitoring tests
+
+Nothing here calls a model API or needs Docker. The proxy runs against `createFakeAnthropic()`, a
+local HTTP server that stands in for the upstream, so the real `node:http` code, the headers on the
+wire and the byte framing are all exercised. Even the watchdog tests need only a POSIX shell.
+
+Unit tests, no database:
+
+- `model-proxy*.test.ts` (ten files): a stand-in is swapped for the real key before the request goes
+  upstream and never the other way (Anthropic `x-api-key`, OpenRouter `Authorization: Bearer`); an
+  unknown, missing or closed stand-in is 401 with nothing forwarded; a path or method outside the
+  allowlist, `HEAD` included, is 403 before the credential is looked at; a body past
+  `MAX_REQUEST_BYTES` is 413; an upstream that never answers is 504; a stream that keeps sending is
+  not cut, one that goes quiet after its headers is, keeping the usage seen so far. `count_tokens` is
+  forwarded and not metered. `accept-encoding` upstream is always `identity`; a gzip, deflate or br
+  reply is decoded for metering and passed through unchanged, and one that cannot be decoded counts
+  as one unknown call. A non-2xx answer is not a call. Two sessions never count to each other, and
+  `close` waits for the calls in flight, so `onUsage` never fires after it resolves. A meter that
+  throws (on a chunk or at the end, plain or gzip) leaves the reply intact and counts the call as
+  unknown, and a usage callback that throws fails neither the reply nor the close. No log line holds
+  a body, a header value, the key or the stand-in; a wildcard bind host is refused in every spelling.
+- `usage-meter*.test.ts`, `model-usage.test.ts`: the usage is read from a server-sent-event stream
+  (the start's values, then the last delta's, including OpenRouter's all-zero start) and from a plain
+  JSON reply, however it is chunked, one byte at a time included; cache writes are counted by
+  lifetime and a total larger than the split counts the remainder as 1h; a corrupt number (negative,
+  fractional, `1e999`) makes the call unreadable and adds no tokens, and a later error event does not
+  rescue it; the models list is normalized and a null cost stays null once any model is unpriced.
+- `model-prices*.test.ts`, `model-id-normalize.test.ts`: the price table per model, the Haiku tier
+  above 100k prompt tokens, and the id normalization (provider prefix, `[1m]`, dots to hyphens, a
+  trailing date) with exact-or-dated matching, so a model that only starts the same does not take
+  another's price.
+- `usage-saver.test.ts`: one save in flight, the offers made meanwhile merged into the newest, `drain`
+  resolving after the last save, and a rejected save not stopping the next.
+- `config-model-access.test.ts`, `worker-runtime-model-access.test.ts`, `worker-runtime-instance.test.ts`:
+  exactly one of the two keys (both or neither is refused, naming the variables and quoting no
+  value; a bare `OPENROUTER_API_KEY` is ignored; a simulated worker ignores all of it), the model pin
+  and the two proxy hosts, the container getting the stand-in and never the real key, the key listed
+  among the secrets, and `instanceIdOf` hashing the database name and the host and never the URL.
+- `agent-watchdog*.test.ts`, `watchdog-harness.ts`: see below.
+- `alive-writer.test.ts`, `headless-agent-alive.test.ts`: the counter counts 1, 2, 3 and its first
+  tick is on disk before the container starts; the file is 0644 whatever the umask; a failed tick is
+  skipped and reported once, by its error code and never a path; `stop` leaves no temp file; the
+  adapter starts the writer before the container and stops it in every case.
+- `docker-adapter-mounts.test.ts`, `container-labels.test.ts`, `docker-janitor-adapter.test.ts`: the
+  `--label`, read-only `-v` and `--add-host` arguments, a label value with a line break or a mount
+  path with a colon refused, the four labels on the agent, check and export containers, and the
+  janitor listing only this instance, removing only validated names and logging counts and error
+  codes alone.
+- `headless-agent-container.test.ts` (extended): the container gets exactly the session's env and no
+  `ANTHROPIC_API_KEY` of its own.
+
+The watchdog tests run `docker/agent-watchdog.sh` itself, under a Docker-less POSIX shell, so they
+need no container and no Docker VM. They use real wall-clock time (a 2 s stale limit, so the file
+takes about 23 s) and the margins are about a second: on a loaded machine rerun the file alone
+before reading a failure as real. They cover the kill when the counter stops changing, a child kept
+alive while it changes and its exit code passed on, the hard limit that kills even a ticking
+counter, a missing, empty or unreadable counter counting as no information, a command that ignores
+TERM being killed with 137 after the grace period, and a usage error exiting 2 without running
+anything.
+
+Integration tests, over Postgres:
+
+- `run-usage.test.ts`, `run-usage-migration.test.ts`: `recordAgentStart`, `recordUsage` and
+  `recordFinalUsage` round-trip as numbers, a second write sets the totals instead of adding, a
+  started run with nothing saved reads as zeros and not as unpriced, every write returns null and
+  changes nothing once the run is failed or owned by another worker, the `billing` check rejects
+  other values, and the migration adds nullable columns of the listed types and drops them on the
+  way down.
+- `github-run-usage*.test.ts`: the agent phase stores `agent_started_at` before the agent runs and
+  the final usage after; a lost lease before the start closes the session and runs nothing; a
+  session that cannot open fails the run without a close; one that cannot close keeps the outcome and
+  writes no final; a failed save is logged and changes nothing; the stand-in is redacted from the
+  log; the final save waits for a live save in flight.
+- `board-usage.test.ts`, `board-usage-state.test.ts`, with `board-usage-fixtures.ts`: a card totals
+  its attempts, flags `atLeast` and `costUnknown`, and has no total when no attempt reached the
+  agent; the timeline lists the attempts newest first; the SQL state of every combination of final
+  write, unknown calls and status agrees with `usageStateOf`; and, with `query-capture.ts`, the board
+  costs the same number of queries for 1 ticket and for 20, with exactly one aggregate query.
+- `headless-worker-proxy.test.ts`: the worker starts the proxy before it claims, stops it after the
+  run in flight and not before, and when the proxy cannot start it fails at once, claiming and
+  sweeping nothing.
+- `orphan-containers*.test.ts`, `orphan-selection.test.ts`: the containers of failed, finished,
+  missing and stale runs are removed and one of a running run with a fresh heartbeat is kept; at
+  start the worker also removes the containers labelled with its own id; it claims nothing until that
+  cleanup is done, and a cleanup that fails is only logged; the selection reads every run in one
+  query and never writes.
 
 ## Concurrency tests
 
@@ -399,8 +504,10 @@ so run it against a private test repo before trusting the headless agent.
 **None of it has been run.** The `claude -p` flags and the `stream-json` parsing were built from
 the documentation and a fake container, the agent image (`docker/agent.Dockerfile`) has not run a
 real session, and the script inside the container that exports the patch has never run in the real
-image. No run has used a real Anthropic key. Treat every item below as unverified until you have
-done it, and expect to fix something.
+image. No run has used a real model key: the metering proxy has never carried a real call, so no
+price, token count or cost has been compared with a provider's own figures, and the watchdog has
+never watched a live agent on a real host mount. Treat every item below as unverified until you
+have done it, and expect to fix something.
 
 ### Set up
 
@@ -408,16 +515,54 @@ done it, and expect to fix something.
    [README](../../README.md), with `GITHUB_WEBHOOK_SECRET`, `FACTORY_GITHUB_OWNER`,
    `FACTORY_API_TOKEN` and `SMEE_URL` set. Store the checks the worker will run, for example
    `pnpm repo:configure --repo owner/name --checks-file ./checks.json`.
-2. `pnpm agent:image` builds `agent-factory-agent:1`. It needs the network.
-3. In `.env`, set `AGENT=claude-headless`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`,
-   `FACTORY_ANTHROPIC_API_KEY` (a dedicated key with a low spend limit) and, if you want it
-   elsewhere, `FACTORY_WORKSPACES_DIR`. The API reads `.env` too, and without `AGENT=claude-headless`
+2. `pnpm agent:image` builds `agent-factory-agent:1`. It needs the network. Build it again after
+   pulling the usage monitoring: the agent's command now starts with the `agent-watchdog` script,
+   which only an image built from the current `docker/agent.Dockerfile` has.
+3. In `.env`, set `AGENT=claude-headless`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, exactly
+   one of `FACTORY_ANTHROPIC_API_KEY` and `FACTORY_OPENROUTER_API_KEY` (both set, or neither, stops
+   the worker at start; use a dedicated key with a low spend limit), `FACTORY_AGENT_MODEL=claude-sonnet-5-5`
+   to pin the model for the run, and, if you want it elsewhere, `FACTORY_WORKSPACES_DIR`. That
+   directory must be one the Docker VM can mount and write, because the agent's counter file lives
+   under it: under Colima the VM's `mounts` decide. The worker checks this itself at start, see
+   [Docker mounts](#docker-mounts). The API reads `.env` too, and without `AGENT=claude-headless`
    there it answers 404 to every run log link.
 4. `docker compose up -d --wait postgres && pnpm db:migrate && pnpm dev`, then `pnpm smee` in a
    second terminal and `pnpm worker` in a third. `pnpm db:migrate` matters after pulling: the
-   `runs.heartbeat_at` column comes from `20261211000001_run_lease.ts`, and a worker on the older
-   schema fails at its first claim. For two workers, give each its own id:
-   `WORKER_ID=headless-a pnpm worker` and `WORKER_ID=headless-b pnpm worker`.
+   `runs.heartbeat_at` column comes from `20261211000001_run_lease.ts`, a worker on the older
+   schema fails at its first claim, and the usage columns come from `20261214000001_run_usage.ts`,
+   without which the usage writes fail. For two workers, give each its own id:
+   `WORKER_ID=headless-a pnpm worker` and `WORKER_ID=headless-b pnpm worker`. Each worker starts its
+   own model proxy before it claims anything.
+
+### Docker mounts
+
+The agent's container sees its control directory through a bind mount of a directory under
+`FACTORY_WORKSPACES_DIR`. A Docker VM that does not share that path with the host (under Colima, a
+path outside the VM's `mounts`, or `mounts: null`) gives the container an empty directory instead
+of an error, and every agent would then be ended by its watchdog after a minute.
+
+So the headless worker checks before it claims anything, right after its model proxy starts: it
+writes a sentinel file to a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR`, runs one
+throwaway container of `agent-factory-agent:1` (`--rm`, `--pull never`, `--network none`, the
+entrypoint replaced by `test -s`) with that directory mounted the way the agent's control
+directory is, and removes the directory again. If the container cannot see the file, the image is
+not built, docker is missing or the check takes over 60 s, the worker stops with:
+
+```
+The Docker VM cannot see the workspaces directory, or the agent image is missing. See docs/agent_docs/testing.md (Docker mounts).
+```
+
+The log line `mount check failed` carries the code: `SENTINEL_NOT_VISIBLE` (the mount is empty),
+`125` (docker could not start the container, most often the image is not built: run
+`pnpm agent:image`), `ENOENT` (no `docker` on the `PATH`) or `ETIMEDOUT`. For
+`SENTINEL_NOT_VISIBLE`, give the VM a mount that covers `FACTORY_WORKSPACES_DIR`, or move that
+directory under one it already has. To check by hand, put any file in the workspaces directory,
+then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:1 /w` must list
+it.
+
+On the Colima VM this was built on (no host mounts), the check ran once against the real image and
+failed as expected with `SENTINEL_NOT_VISIBLE` in about 2 s, leaving no container and no sentinel.
+It has not yet passed against a VM that does share the directory.
 
 ### The checks
 
@@ -431,18 +576,31 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    `factory/issue-<n>-run-<runId>` and a pull request (not a draft) with the issue's title, a body
    with each check's exit code and `Closes #<n>`, the owner as a requested reviewer, and a commit
    authored by the App's bot. The card has a "PR" chip and the ticket page a "Pull request" link. The run's `repo/` and `publish/`
-   directories are gone and `run.log` is there; `grep -c sk-ant run.log` prints 0.
+   directories are gone and `run.log` is there; `grep -c sk-ant run.log` prints 0. The card has a
+   usage line, for example `210K tokens · $0.52`: while the agent works it grows and ends with
+   `running`, and once the card is in Review the `running` is gone and, normally, there is no `≥`. The ticket
+   page lists the run under "Attempts" with its state `exact` and the model ids it used. The
+   ids are `claude-sonnet-5-5`, with at most a Haiku beside it; an Opus or Fable entry means the pin
+   did not hold. Compare the cost with the figure on the provider's usage page for the key: the
+   factory's number comes from its own price table, and this is the first time it meets a real
+   bill.
 2. **A failing check fails the run.** Store a check that fails, for example `exit 1`, and label
    another issue. The card lands in Failed with `Check "<name>" failed (exit 1)`, and the ticket page offers
    "View log", which opens the log as plain text, and the workspace path with "Copy path". The `repo/`
    directory is still on disk. Nothing was pushed (`git ls-remote origin 'factory/*'`).
-3. **A killed worker's run is failed after the lease.** Start a run that lasts a few minutes (a
-   stored check of `sleep 200` does it). While it is In progress, `kill -9` the worker's node
-   process (`pgrep -f 'node.*src/worker/run-worker.ts'`). The card stays In progress. Start a worker
-   again, or leave a second one running. About `RUN_LEASE_MS` (2 minutes) after the last heartbeat,
-   the next sweep (at the new worker's start, then every minute) fails it: Failed, with `The worker
-stopped before the run finished`. The agent's container is not stopped by any of this
-   (`docker ps`); `docker kill` it.
+3. **A killed worker's run is failed after the lease, and its container stops itself.** Start a
+   run whose agent works for a few minutes. While it is In progress, `kill -9` the worker's node
+   process (`pgrep -f 'node.*src/worker/run-worker.ts'`) and watch `docker ps`. The agent's
+   container is gone within about 70 seconds: the watchdog sees the counter stop, ends the command
+   after `WATCHDOG_STALE_SECONDS` (60 s, then 5 s of grace before it is killed), and the container is
+   removed. The card stays In progress. Start a worker again, or leave a second one running. About
+   `RUN_LEASE_MS` (2 minutes) after the last heartbeat, the next sweep (at the new worker's start,
+   then every minute) fails it: Failed, with `The worker stopped before the run finished`. Its usage
+   line starts with `≥` and its row under "Attempts" reads `at least`, because no final usage was
+   written. A container the
+   watchdog did not stop shows in `docker ps -a --filter label=agent-factory.managed=1`. The
+   cleanup runs when a worker starts and right after a sweep that failed a run, so one that is
+   still listed after the sweep failed this run is a bug.
 4. **Two workers do not fail each other's live runs.** Run `headless-a` and `headless-b`, label two
    issues and give both a `sleep 200` check, so each run outlives the lease. Both reach Review. Each
    worker's heartbeat, every `RUN_HEARTBEAT_INTERVAL_MS` (30 s), is the only thing keeping its run
@@ -459,6 +617,17 @@ merging`.
 7. **A foreign Host is refused.**
    `curl -i -H 'Host: evil.example' http://127.0.0.1:3000/api/tickets` answers 403, and the same
    request without the header answers 200. The dashboard at http://localhost:5173 still loads.
+8. **The container holds a stand-in, never the real key.** While a run is In progress, read the
+   agent container's environment:
+   `docker exec "$(docker ps --filter name=agent-factory-agent- --format '{{.Names}}' | head -1)" env | grep ANTHROPIC`.
+   It shows `ANTHROPIC_BASE_URL` (`http://host.docker.internal:<port>`), the model pin, and the
+   stand-in as `ANTHROPIC_API_KEY` (with an OpenRouter key, as `ANTHROPIC_AUTH_TOKEN`, and
+   `ANTHROPIC_API_KEY` empty). None of it is your key. Note the port and the stand-in.
+9. **A closed stand-in is refused.** After that run ends, with the worker still running, send one
+   request to the proxy on the host with the stand-in you noted:
+   `curl -i -X POST -H 'x-api-key: <stand-in>' http://127.0.0.1:<port>/v1/messages -d '{}'` answers
+   401 (with an OpenRouter key send `Authorization: Bearer <stand-in>` instead). A `GET` to any
+   other path answers 403. Neither reaches the provider, so neither spends anything.
 
 ### What only the real thing can show
 
@@ -476,6 +645,28 @@ Look for these during the checks above. None is covered by a test.
   Colima the agent may not be able to write there. A run that fails at once with `The agent stopped
 with an error` and a permission error in the log is the sign; the fix would be to chmod or chown
   the checkout, or to pass the host uid to the container.
+- **The control mount and the watchdog.** The worker writes a counter to `<run>/control/alive`
+  every 5 s and the container sees it read-only at `/run/factory`. The watchdog treats a failed or
+  empty read as no information because a file just renamed over can show as missing for a moment
+  on such a mount. How often that happens, and how far the counter lags, has not been measured with
+  the agent image on a real host mount. A mount the VM does not share at all now stops the worker
+  at start ([Docker mounts](#docker-mounts)); a mount that is shared but slow or flaky would still
+  show as agents ending after about 60 s with `The agent stopped with an error`.
+- **Reaching the proxy.** The container reaches the worker's proxy at `host.docker.internal`,
+  added with `--add-host ...:host-gateway`, while the proxy listens on `127.0.0.1`. On the Colima VM
+  used while building, a container reached a listener bound that way, because Colima's dockerd
+  points `host-gateway` at the host. On native Linux `host-gateway` is the Docker bridge's address
+  (usually `172.17.0.1`), which a proxy on `127.0.0.1` does not serve: there
+  `FACTORY_MODEL_PROXY_BIND_HOST` must be an address the bridge reaches, such as the bridge's own
+  address (it takes any one interface, never a wildcard). That setup has not been tried.
+- **The model pin.** `FACTORY_AGENT_MODEL` sets `ANTHROPIC_MODEL`, which Claude Code may not apply
+  to every call: it can send some to Haiku. The proxy counts and prices whatever arrives, so the
+  "Models" column shows what really happened. Whether a real session ever sends anything the proxy
+  refuses (a path outside `POST /v1/messages` and `/v1/messages/count_tokens` answers 403) is
+  unknown until you read the worker log for `model proxy refused a request`.
+- **The usage line in a browser.** Nobody has looked at the dashboard with these changes. Eyeball a
+  card that is `live`, `at least` and `cost unknown` at once, and the attempts table at a narrow
+  width.
 - **Pinned versions.** The Dockerfile pins Claude Code, corepack and pnpm, but the base image is
   `node:26-slim` by major version with no digest, so a rebuilt image can differ.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`**, and killing git does not kill what it

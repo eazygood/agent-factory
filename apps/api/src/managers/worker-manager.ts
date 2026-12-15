@@ -58,6 +58,8 @@ export const claimNextRun = ({
 // The simulated agent has no checkout, cannot be stopped and writes no log, so it gets inert
 // stand-ins.
 const NO_WORKSPACE = null;
+const NO_ENV: Record<string, string> = {};
+const NO_CONTROL_PATH = null;
 const NEVER_ABORTED = new AbortController().signal;
 const DISCARD_LOG = (): void => undefined;
 
@@ -115,6 +117,9 @@ const runAgent = async ({
       ticket: claim.ticket,
       workspacePath: NO_WORKSPACE,
       signal: NEVER_ABORTED,
+      runId: claim.run.id,
+      env: NO_ENV,
+      controlPath: NO_CONTROL_PATH,
       writeLog: DISCARD_LOG,
       // A step that cannot be recorded fails the run as an agent error: the agent must not
       // run on without its timeline.

@@ -38,7 +38,9 @@ const TIMELINE: TicketTimeline = {
       pullRequestUrl: null,
       workspacePath: null,
       hasLog: false,
+      usage: null,
     },
+    usageTotal: null,
     updatedAt: '2026-11-30T07:31:06.000Z',
   },
   events: [
@@ -63,6 +65,7 @@ const TIMELINE: TicketTimeline = {
       simulated: true,
     }),
   ],
+  runs: [],
 };
 
 const TICKET_PATH = `GET /api/tickets/${TICKET_ID}`;
@@ -131,6 +134,7 @@ describe('TimelineScreen', () => {
           pullRequestUrl: null,
           workspacePath: null,
           hasLog: false,
+          usage: null,
         },
       },
     };

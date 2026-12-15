@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 
 import { respondOk, stubApi } from './fetch-stub.ts';
 import { REPOS, renderRoute } from './route-fixtures.tsx';
+import { buildUsageTotal } from './usage-fixtures.ts';
 
 const MS_PER_MINUTE = 60_000;
 
@@ -17,6 +18,7 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   stage: 'queued',
   currentRun: null,
   latestEvent: null,
+  usageTotal: null,
   updatedAt: minutesAgo({ minutes: 1 }),
   ...overrides,
 });
@@ -30,6 +32,7 @@ const SIMULATED_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  usage: null,
 };
 
 const HEADLESS_RUN: RunSummary = {
@@ -41,6 +44,7 @@ const HEADLESS_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  usage: null,
 };
 
 export const OLDEST = buildCard({
@@ -75,7 +79,16 @@ export const HEADLESS = buildCard({
   updatedAt: minutesAgo({ minutes: 10 }),
 });
 
-const TIMELINE = { ticket: HEADLESS, events: [] };
+export const METERED = buildCard({
+  id: 4,
+  issueNumber: 14,
+  title: 'Metered ticket',
+  stage: 'in_progress',
+  usageTotal: buildUsageTotal({ atLeast: true, live: true }),
+  updatedAt: minutesAgo({ minutes: 5 }),
+});
+
+const TIMELINE = { ticket: HEADLESS, events: [], runs: [] };
 
 export const TABLE_PATH = '/?view=table';
 

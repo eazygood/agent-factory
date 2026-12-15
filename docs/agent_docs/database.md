@@ -51,6 +51,19 @@ erDiagram
         timestamptz heartbeat_at "nullable, the headless worker's lease"
         timestamptz finished_at
         timestamptz created_at
+        bigint input_tokens "nullable, the usage columns (see Usage on runs)"
+        bigint output_tokens "nullable"
+        bigint cache_write_5m_tokens "nullable"
+        bigint cache_write_1h_tokens "nullable"
+        bigint cache_read_tokens "nullable"
+        int model_calls "nullable"
+        int unknown_calls "nullable, calls whose usage could not be read"
+        text_array models "nullable"
+        decimal cost_usd "nullable, null once a model has no price"
+        varchar billing "nullable, api_key | subscription"
+        timestamptz agent_started_at "nullable"
+        timestamptz usage_updated_at "nullable"
+        timestamptz usage_final_at "nullable"
     }
     events {
         bigserial id PK
@@ -82,9 +95,10 @@ once, and anything already allowed stays). `allowed_senders` and `checks` are ed
 and `checks` is replaced whole. `default_branch` and `mcp_servers` have no writer yet; the
 headless run reads `default_branch` when it is set and asks GitHub when it is not. The `runs`
 columns `branch`, `pull_request_*`, `workspace_path` and `log_path` are written by the headless
-worker, each as a [fenced write](#fenced-writes-and-the-lease).
+worker, each as a [fenced write](#fenced-writes-and-the-lease). The usage columns are
+[their own section](#usage-on-runs).
 
-Three migrations build the schema:
+Four migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -92,6 +106,8 @@ Three migrations build the schema:
   `deliveries`, adds the `runs_one_active_per_ticket` index, and replaces three `CHECK`s (below).
 - `apps/api/migrations/20261211000001_run_lease.ts` adds `runs.heartbeat_at` and the
   `runs_running_heartbeat` index. It adds no event type and no other column.
+- `apps/api/migrations/20261214000001_run_usage.ts` adds the thirteen nullable usage columns to
+  `runs`, [below](#usage-on-runs). It adds no index, no event type and no table.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -114,6 +130,7 @@ check under its Postgres default name, `<table>_<column>_check`. The order of th
 | `events.created_at` default `clock_timestamp()`                                   | `now()` is fixed for a whole transaction and would tie every event in it, leaving order to `id` alone.                                                                                   |
 | `events (ticket_id, created_at, id)` index                                        | Timeline order is `created_at, id`; the index serves it.                                                                                                                                 |
 | `ON DELETE CASCADE` on every foreign key                                          | A ticket's runs and events go with it.                                                                                                                                                   |
+| `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                         |
 
 Every time column is `timestamptz`. `pg` parses it into a correct JS `Date`.
 
@@ -146,6 +163,73 @@ The outcome webhook finds a run by the repo's `github_id` and `runs.pull_request
 through the ticket, newest run first. Nothing indexes `pull_request_number`: a known limit, harmless
 while a repo has few runs.
 
+The usage writes are fenced the same way: `recordAgentStart`, `recordUsage` and
+`recordFinalUsage` (see [Usage on runs](#usage-on-runs)). A worker whose lease was lost gets null
+back and stops saving; the totals already written stay, and the run shows them as `at_least`.
+
+## Usage on runs
+
+A headless run records what the model cost on its own `runs` row. Every column is nullable, so a
+run that never reached the agent (queued, failed in prepare, simulated, external) has none of them.
+The [model proxy](architecture.md#the-model-proxy) meters each call; the pipeline writes the totals.
+
+| Column                                           | Why it exists                                                                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_started_at`                               | Set when the agent phase begins. A run has a usage only if this and `billing` are both set, so it is the test for "the agent started".        |
+| `billing`                                        | `api_key` or `subscription` (a `CHECK`). The headless worker always writes `api_key`, OpenRouter included; nothing writes `subscription` yet. |
+| `input_tokens`, `output_tokens`                  | Summed over the run's calls.                                                                                                                  |
+| `cache_write_5m_tokens`, `cache_write_1h_tokens` | Cache writes by lifetime, because the two are priced differently. A write the reply does not split counts as 1h.                              |
+| `cache_read_tokens`                              | Cache reads, priced lowest.                                                                                                                   |
+| `model_calls`                                    | Calls whose usage the meter read.                                                                                                             |
+| `unknown_calls`                                  | Calls that went upstream and answered 2xx, but whose usage could not be read. They add no tokens.                                             |
+| `models`                                         | The distinct model ids seen, normalized (for example `claude-sonnet-5-5`). It shows whether the run stayed on the pinned model.               |
+| `cost_usd`                                       | Dollars, from the price table in `entities/model-prices.ts`. `decimal(12,6)`. Null means a call used a model with no price.                   |
+| `usage_updated_at`                               | The last usage write, live or final. Null until the first one.                                                                                |
+| `usage_final_at`                                 | Set by the final write only. Null means the totals may still change, or the run ended without a final write.                                  |
+
+The migration is `apps/api/migrations/20261214000001_run_usage.ts`. It uses literals (the billing
+modes, the decimal precision and the column names), as every migration does, and its `down` drops
+the thirteen columns.
+
+### The writes
+
+Three statements write usage, all through `updateOwned` in
+`repositories/run-fenced-update.ts`, so each ends in
+`WHERE id = ? AND status = 'running' AND worker_id = ?` like every other write after a claim. No row
+back means the lease is lost. The times come from `clock_timestamp()`, the same clock the lease uses.
+
+- `recordAgentStart` writes zero counters, an empty `models`, `cost_usd = 0`, `billing` and
+  `agent_started_at`. Writing the zeros with the start means a null `cost_usd` can only mean a model
+  with no price. `usage_updated_at` stays null: nothing has been saved yet.
+- `recordUsage` writes the running totals while the agent works.
+- `recordFinalUsage` writes the closing totals and sets `usage_final_at`.
+
+Both usage writes set the totals to absolute values and never add to them, so a write that is
+retried cannot count a call twice. The pipeline keeps one save in flight and collapses the offers
+made meanwhile into the newest (`usage-saver.ts`), so totals reach the row in order.
+
+### The three states
+
+The API reports each run's usage with a `state`, derived from stored facts, never stored.
+`usageStateOf` in `entities/model-usage.ts` decides:
+
+| `usage_final_at` | `unknown_calls` | Run status | State      | Meaning                                                    |
+| ---------------- | --------------- | ---------- | ---------- | ---------------------------------------------------------- |
+| null             | any             | `running`  | `live`     | The agent is working; the totals are a snapshot.           |
+| null             | any             | any other  | `at_least` | No final write: the worker died or lost its lease mid-run. |
+| set              | 0               | any        | `exact`    | Every call was counted.                                    |
+| set              | above 0         | any        | `at_least` | At least one call went upstream and could not be read.     |
+
+`at_least` is a lower bound: the real spend is the number shown or more. A null cost is a separate
+fact, not a state: it reads "cost unknown" next to whichever state applies.
+
+A ticket's total sums its runs in one statement (`sumUsageByTicketIds` in
+`repositories/run-usage-repository.ts`: a single `GROUP BY ticket_id`, whatever the number of
+tickets). It counts only runs whose `agent_started_at` and `billing` are set. The total is
+`atLeast` when any attempt is, `live` when any attempt is, and its cost is null when any attempt's
+cost is null, because a sum with a hole in it is not a lower bound. The SQL repeats `usageStateOf`
+(`AT_LEAST_SQL`, `LIVE_SQL`); a test holds the two together.
+
 ## Append-only events
 
 `event-repository.ts` exposes `createOne`, `findMany` and `findLatestByTicketIds`: no update, no
@@ -154,9 +238,10 @@ through `timeline-manager.recordEvent`, which also bumps the ticket.
 
 ## `int8` comes back as a string
 
-`pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`) and `count()` as
-strings. Convert with
-`Number()` in the repository's `reverseTransform` and in test helpers.
+`pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`, and the five token
+columns on `runs`), `numeric` (`runs.cost_usd`), `count()` and `sum()` as strings. Convert with
+`Number()` in the repository's `reverseTransform` and in test helpers; `run-row.ts` does it for the
+usage columns, and `sumUsageByTicketIds` does it for the sums.
 
 ## Transactions
 

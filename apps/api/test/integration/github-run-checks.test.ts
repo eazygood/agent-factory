@@ -79,6 +79,7 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
     await runHeadless({ db, claim, fake, signal: controller.signal });
 
     expect(fake.inputsOf('sandbox.runCheck')[0]).toMatchObject({
+      runId: claim.run.id,
       repoPath: `/work/run-${claim.run.id}/repo`,
       command: 'pnpm test',
       timeoutMs: 600_000,

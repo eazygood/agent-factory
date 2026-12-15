@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { MILLISECONDS_PER_DAY } from '../entities/run-constants.ts';
@@ -7,9 +7,12 @@ import type { WorkspacePort } from '../entities/run-ports.ts';
 // The workspace holds checkouts of private repositories and a log that may keep fragments of
 // agent output, so nobody but the worker's user may read it.
 const WORKSPACE_DIRECTORY_MODE = 0o700;
+// The control directory holds what the agent's container must reach, so it is not owner-only.
+const CONTROL_DIRECTORY_MODE = 0o755;
 const RUN_DIRECTORY = /^run-\d+$/;
 const REPO_DIRECTORY = 'repo';
 const PUBLISH_DIRECTORY = 'publish';
+const CONTROL_DIRECTORY = 'control';
 const LOG_FILE = 'run.log';
 const MISSING_ENTRY = 'ENOENT';
 
@@ -69,11 +72,18 @@ export const createWorkspaceAdapter = ({
       await mkdir(rootDir, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
       await mkdir(dir, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
 
+      const controlPath = join(dir, CONTROL_DIRECTORY);
+
+      await mkdir(controlPath, { recursive: true, mode: CONTROL_DIRECTORY_MODE });
+      // mkdir's mode is cut by the umask; the mode must be exactly this.
+      await chmod(controlPath, CONTROL_DIRECTORY_MODE);
+
       // The clone creates repo and publish; both are left absent so git sees an empty target.
       return {
         repoPath: join(dir, REPO_DIRECTORY),
         publishPath: join(dir, PUBLISH_DIRECTORY),
         logPath: join(dir, LOG_FILE),
+        controlPath,
       };
     },
     remove: async ({ runId }) => {

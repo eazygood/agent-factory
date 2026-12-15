@@ -150,7 +150,7 @@ describe('RunLinks', () => {
 
     stubApi({
       'GET /api/tickets/7': respondOk({
-        body: { ticket: buildCard({ currentRun: run }), events: [] },
+        body: { ticket: buildCard({ currentRun: run }), events: [], runs: [] },
       }),
     });
 

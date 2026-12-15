@@ -16,6 +16,7 @@ const buildCard = ({
   stage,
   currentRun: null,
   latestEvent: null,
+  usageTotal: null,
   updatedAt,
 });
 

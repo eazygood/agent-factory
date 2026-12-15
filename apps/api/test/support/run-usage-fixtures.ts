@@ -1,0 +1,130 @@
+import type { Knex } from 'knex';
+
+import type { CodingAgent } from '../../src/entities/coding-agent.ts';
+import { EMPTY_USAGE, type ModelUsage } from '../../src/entities/model-usage.ts';
+import type { ModelAccessPort } from '../../src/entities/run-ports.ts';
+import type { Run } from '../../src/entities/run.ts';
+import type { Prepared, RunContext } from '../../src/managers/github/run-pipeline/context.ts';
+import * as repoManager from '../../src/managers/repo-manager.ts';
+import * as runManager from '../../src/managers/run-manager.ts';
+import type { ClaimedRun } from '../../src/managers/worker-manager.ts';
+import { capturingLogger, headlessAgent, OWNER, WORKER } from './github-run-fixtures.ts';
+import { BASE_COMMIT, DEFAULT_BRANCH, type FakeRunPorts } from './fake-run-ports.ts';
+
+// What the model proxy would hand the agent in place of the real key.
+export const STAND_IN = 'sk-factory-stand-in-4d1e90';
+
+export const LIVE_USAGE: ModelUsage = {
+  ...EMPTY_USAGE,
+  inputTokens: 400,
+  outputTokens: 100,
+  modelCalls: 1,
+  models: ['claude-sonnet-5-5'],
+  costUsd: 0.0027,
+};
+
+export const FINAL_USAGE: ModelUsage = {
+  ...LIVE_USAGE,
+  inputTokens: 1_200,
+  outputTokens: 300,
+  modelCalls: 2,
+  costUsd: 0.0081,
+};
+
+export type FakeModelAccess = {
+  port: ModelAccessPort;
+  // What the proxy does when a call finishes: it hands the session's running totals to `onUsage`.
+  emit: (usage: ModelUsage) => void;
+};
+
+export const fakeModelAccess = ({
+  final = FINAL_USAGE,
+  lateUsage = null,
+}: {
+  final?: ModelUsage;
+  // Offered from inside `close`, as a call that was still finishing when the session closed.
+  lateUsage?: ModelUsage | null;
+} = {}): FakeModelAccess => {
+  let onUsage: (usage: ModelUsage) => void = () => undefined;
+
+  return {
+    emit: (usage) => {
+      onUsage(usage);
+    },
+    port: {
+      open: (input) => {
+        onUsage = input.onUsage;
+
+        return { env: { ANTHROPIC_API_KEY: STAND_IN }, billing: 'api_key', secrets: [STAND_IN] };
+      },
+      close: () => {
+        if (lateUsage !== null) {
+          onUsage(lateUsage);
+        }
+
+        return Promise.resolve(final);
+      },
+    },
+  };
+};
+
+export const readUsage = async ({
+  db,
+  runId,
+}: {
+  db: Knex;
+  runId: number;
+}): Promise<Run['usage']> => (await runManager.findOne({ db, runId }))!.usage;
+
+export const succeedingAgent = ({
+  during = () => undefined,
+}: { during?: () => void } = {}): CodingAgent =>
+  headlessAgent({
+    workTicket: () => {
+      during();
+
+      return Promise.resolve({ status: 'succeeded', message: 'Agent finished' });
+    },
+  });
+
+// What `prepareRun` hands the agent phase, for a test that calls the phase directly.
+export const prepared = ({ runId }: { runId: number }): Prepared => ({
+  repoPath: `/work/run-${runId}/repo`,
+  publishPath: `/work/run-${runId}/publish`,
+  controlPath: `/work/run-${runId}/control`,
+  baseCommit: BASE_COMMIT,
+  branch: `factory/issue-12-run-${runId}`,
+  defaultBranch: DEFAULT_BRANCH,
+});
+
+export const phaseInput = async ({
+  db,
+  claim,
+  fake,
+  agent,
+}: {
+  db: Knex;
+  claim: ClaimedRun;
+  fake: FakeRunPorts;
+  agent: CodingAgent;
+}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared }> => {
+  const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
+  const signal = new AbortController().signal;
+
+  return {
+    ctx: {
+      db,
+      claim,
+      repo: repo!,
+      ports: fake.ports,
+      workerId: WORKER,
+      owner: OWNER,
+      signal,
+      limits: { signal },
+      logger: capturingLogger(),
+      runLog: fake.log,
+    },
+    agent,
+    prepared: prepared({ runId: claim.run.id }),
+  };
+};

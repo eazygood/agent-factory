@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { AGENT_IMAGE, EXPORT_PATCH_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
 import { base64Lines, fakeRunContainer, printing, stdout } from '../support/fake-run-container.ts';
+import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { BASE_COMMIT, REPO_PATH, exportInput, printingPatch } from '../support/sandbox-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
@@ -15,7 +16,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
     const { runContainer, inputs } = fakeRunContainer();
     const input = exportInput();
 
-    await createSandbox({ runContainer }).exportPatch(input);
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(input);
 
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
@@ -28,7 +29,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
 
   it('names each export container uniquely under its own prefix', async () => {
     const { runContainer, inputs } = fakeRunContainer();
-    const sandbox = createSandbox({ runContainer });
+    const sandbox = createSandbox({ runContainer, ...CONTAINER_OWNER });
 
     await sandbox.exportPatch(exportInput());
     await sandbox.exportPatch(exportInput());
@@ -43,7 +44,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
   it('hands the base commit over as its own argument, never inside the script', async () => {
     const { runContainer, inputs } = fakeRunContainer();
 
-    await createSandbox({ runContainer }).exportPatch(exportInput());
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput());
 
     const command = inputs[0]?.command ?? [];
     const script = command[2] ?? '';
@@ -58,7 +59,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
   it('stages everything and diffs the index, binary and with no external driver', async () => {
     const { runContainer, inputs } = fakeRunContainer();
 
-    await createSandbox({ runContainer }).exportPatch(exportInput());
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput());
 
     const script = inputs[0]?.command[2] ?? '';
     const safe = SAFE_DIRECTORY.join(' ');
@@ -74,7 +75,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
   it('puts safe.directory behind -c, before the subcommand, in both git calls', async () => {
     const { runContainer, inputs } = fakeRunContainer();
 
-    await createSandbox({ runContainer }).exportPatch(exportInput());
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput());
 
     const calls = (inputs[0]?.command[2] ?? '').split('&&').slice(0, 2);
 
@@ -91,7 +92,9 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
     const { runContainer, inputs } = fakeRunContainer();
     const controller = new AbortController();
 
-    await createSandbox({ runContainer }).exportPatch(exportInput({ signal: controller.signal }));
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+      exportInput({ signal: controller.signal }),
+    );
     controller.abort();
 
     expect(inputs[0]?.signal.aborted).toBe(true);
@@ -100,7 +103,9 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
   it.each([BASE_COMMIT, SHA256_COMMIT])('accepts the object name %s', async (baseCommit) => {
     const { runContainer, inputs } = fakeRunContainer();
 
-    await createSandbox({ runContainer }).exportPatch(exportInput({ baseCommit }));
+    await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+      exportInput({ baseCommit }),
+    );
 
     expect(inputs[0]?.command[4]).toBe(baseCommit);
   });
@@ -122,7 +127,9 @@ describe('createSandbox.exportPatch output', { timeout: REAL_GIT_TEST_TIMEOUT_MS
     );
     const { runContainer } = printingPatch({ bytes: patch });
 
-    const exported = await createSandbox({ runContainer }).exportPatch(exportInput());
+    const exported = await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+      exportInput(),
+    );
 
     expect(Buffer.from(exported, 'utf8').equals(patch)).toBe(true);
     expect(exported.endsWith('No newline at end of file')).toBe(true);
@@ -133,7 +140,9 @@ describe('createSandbox.exportPatch output', { timeout: REAL_GIT_TEST_TIMEOUT_MS
     const patch = Buffer.from(`diff --git a/x b/x\n${'+line of text\n'.repeat(5_000)}`, 'utf8');
     const { runContainer } = printingPatch({ bytes: patch });
 
-    const exported = await createSandbox({ runContainer }).exportPatch(exportInput());
+    const exported = await createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+      exportInput(),
+    );
 
     expect(exported).toBe(patch.toString('utf8'));
   });
@@ -141,7 +150,9 @@ describe('createSandbox.exportPatch output', { timeout: REAL_GIT_TEST_TIMEOUT_MS
   it('returns an empty string for no output and a clean exit', async () => {
     const { runContainer } = fakeRunContainer();
 
-    await expect(createSandbox({ runContainer }).exportPatch(exportInput())).resolves.toBe('');
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput()),
+    ).resolves.toBe('');
   });
 
   it('ignores stderr, so a git warning cannot corrupt the patch', async () => {
@@ -155,8 +166,8 @@ describe('createSandbox.exportPatch output', { timeout: REAL_GIT_TEST_TIMEOUT_MS
       }),
     });
 
-    await expect(createSandbox({ runContainer }).exportPatch(exportInput())).resolves.toBe(
-      patch.toString('utf8'),
-    );
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput()),
+    ).resolves.toBe(patch.toString('utf8'));
   });
 });

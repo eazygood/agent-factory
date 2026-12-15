@@ -21,12 +21,14 @@ flowchart TB
     subgraph worker["Worker process(es): pnpm worker"]
         LOOP["worker-loop: poll, claim, work"]
         AGENT["CodingAgent: simulated, or claude-headless"]
+        PROXY["Model proxy: holds the real key, meters usage"]
     end
 
     CLI["cli/: pnpm intake:sample"]
     GH["GitHub, via smee.io: pnpm smee"]
     GHAPI["GitHub: API and git remote"]
     DOCKER["Docker: agent and check containers"]
+    MODEL["Model API: Anthropic or OpenRouter"]
     LOGS[("Workspaces directory: run.log")]
     SKILL["Claude Code session: /factory skill"]
     MAN["Managers"]
@@ -42,6 +44,8 @@ flowchart TB
     LOOP --> AGENT
     AGENT -->|"headless only: clone, push, open PR"| GHAPI
     AGENT -->|"headless only"| DOCKER
+    DOCKER -->|"model calls, stand-in credential"| PROXY
+    PROXY -->|"real credential swapped in"| MODEL
     AGENT -->|"headless only"| LOGS
     R -->|"GET /api/runs/:runId/log"| LOGS
     MAN --> REPO --> DB
@@ -52,7 +56,8 @@ CLI reaches the API over HTTP, as GitHub's webhook does (through `pnpm smee`, se
 [GitHub intake](#github-intake)), and so does a Claude Code session running the `/factory` skill
 (see [External agents](#external-agents)). The worker is its own process with its own pool. With
 `AGENT=claude-headless` it also drives Docker and GitHub (see
-[The headless agent](#the-headless-agent)).
+[The headless agent](#the-headless-agent)) and runs the model proxy that meters each run's token
+use (see [Usage monitoring](#usage-monitoring)).
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
 `repo`, `ticket`, `errors`).
@@ -87,7 +92,10 @@ boundary, opens it, and hands the executor down.
 ### Entity and orchestrating managers
 
 - **Entity managers** (`repo-`, `ticket-`, `run-`, `event-`, `delivery-manager`) own one table and
-  call only its repository. Lint pins each to its own repository.
+  call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
+  `run-manager-usage.ts` (`recordAgentStart`, `recordUsage`, `recordFinalUsage` and
+  `sumUsageByTicketIds`, over `run-usage-repository.ts`), split off only to keep both files under
+  the line limit; callers still write `runManager.recordUsage`.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline.
@@ -96,8 +104,9 @@ boundary, opens it, and hands the executor down.
   transaction where several writes must land together. The GitHub ones live in `managers/github/`,
   so they carry no `github-` prefix: `webhook-manager` (the signed delivery and its dispatch),
   `installation-manager`, `trigger-manager`, `trigger-queue-manager` and `outcome-manager`.
-  `run-pipeline/pipeline-manager` is the headless run; `prepare`, `checks`, `commit`, `publish`,
-  `records` and `context` are its helpers, beside it in `managers/github/run-pipeline/`.
+  `run-pipeline/pipeline-manager` is the headless run; `prepare`, `agent-phase`, `usage-saver`,
+  `checks`, `commit`, `publish`, `records` and `context` are its helpers, beside it in
+  `managers/github/run-pipeline/`.
   (`webhook-manager` is not `intake-manager`, which is the generic intake; `run-pipeline` is not
   `run-manager`, which owns the `runs` table.)
 - **One import point.** `managers/index.ts` re-exports every manager as a namespace, and
@@ -377,7 +386,11 @@ sequenceDiagram
     W->>GH: installation token, default branch
     W->>GH: git clone, cut factory/issue-N-run-ID
     W->>DB: fenced: branch
+    W->>W: open the model session: a stand-in credential
+    W->>DB: fenced: agent_started_at, zero usage
     W->>D: claude -p, stream-json lines become steps
+    D->>W: model calls through the proxy, metered
+    W->>DB: fenced: running totals, then the final usage
     W->>D: export patch: git add -A, git diff --cached
     W->>W: gate 1 on the patch
     loop each repo check
@@ -392,24 +405,31 @@ sequenceDiagram
 ```
 
 - **Wiring.** `WIRINGS` in `worker-runtime.ts` maps `AGENT` to the agent and, for
-  `claude-headless`, a `HeadlessWiring`: the ports, the owner (`FACTORY_GITHUB_OWNER`, who gets the
-  review request) and the secrets to redact (the Anthropic key, the webhook secret, the App's
-  private key and `FACTORY_API_TOKEN`). The key file is read once at start; an unreadable file is a
+  `claude-headless`, a `HeadlessWiring`: the ports, the model proxy, the owner
+  (`FACTORY_GITHUB_OWNER`, who gets the review request) and the secrets to redact (the model key,
+  the webhook secret, the App's private key and `FACTORY_API_TOKEN`; each run adds its stand-in
+  credential, see [Usage monitoring](#usage-monitoring)). Wiring also gets the worker's instance
+  id, which labels its containers. The key file is read once at start; an unreadable file is a
   startup error with a fixed message that does not quote the path. Wiring is built before the
   database pool, so a bad configuration leaves no connection open.
 - **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port            | Does                                                                       | Adapter                                                                               |
-| --------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `WorkspacePort` | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `repo/`, `publish/`, `run.log` | `workspace-adapter.ts`                                                                |
-| `SandboxPort`   | `runCheck` and `exportPatch`, one container each                           | `sandbox-adapter.ts`                                                                  |
-| `GitPort`       | clone, branch, head, path gates, apply and commit, push                    | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
-| `GithubPort`    | installation token, default branch, bot identity, open PR, request review  | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
-| `RunLogPort`    | open the redacting run log                                                 | `run-log-adapter.ts`                                                                  |
+| Port                   | Does                                                                                   | Adapter                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `repo/`, `publish/`, `control/`, `run.log` | `workspace-adapter.ts`                                                                |
+| `SandboxPort`          | `runCheck` and `exportPatch`, one container each                                       | `sandbox-adapter.ts`                                                                  |
+| `GitPort`              | clone, branch, head, path gates, apply and commit, push                                | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
+| `GithubPort`           | installation token, default branch, bot identity, open PR, request review              | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage       | `model-access-adapter.ts`, over `adapters/model-proxy/`                               |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                            | `docker-janitor-adapter.ts`                                                           |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount  | `mount-check-adapter.ts`                                                              |
+| `RunLogPort`           | open the redacting run log                                                             | `run-log-adapter.ts`                                                                  |
 
 Both the agent and the sandbox start containers through `RunContainer`
-(`entities/container-runner.ts`, implemented by `docker-adapter.ts`).
+(`entities/container-runner.ts`, implemented by `docker-adapter.ts`), and every container they
+start carries labels ([Labels and the janitor](#labels-and-the-janitor)). The model proxy is not a
+port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager starts it.
 
 - **One run, in order.** `headless-worker.ts` claims through `claimNextRun`, `headless-run.ts`
   starts the heartbeat and `pipeline-manager.workClaimedHeadlessRun` does the work:
@@ -423,7 +443,8 @@ Both the agent and the sandbox start containers through `RunContainer`
      The header reaches git through the environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0`,
      `GIT_CONFIG_VALUE_0`, git 2.31 or later), never its argv, where `ps` would show it. Cut
      `factory/issue-<n>-run-<runId>` and record the branch.
-  5. Run the agent in its container. Stream lines become steps; see below.
+  5. Run the agent in its container, between opening the run's model session and saving its final
+     usage ([The model-access seam](#the-model-access-seam)). Stream lines become steps; see below.
   6. Export the patch from a container and check it (gate 1), before any check runs, so files a
      check leaves behind (`dist/`, `coverage/`, a changed lockfile) never reach the pull request.
   7. Run each check in its own container. The first one that does not pass ends the run.
@@ -439,12 +460,20 @@ Both the agent and the sandbox start containers through `RunContainer`
       post-mortem (the ticket page shows the path) until the ticket's next run removes it, or the
       retention does.
 - **The agent container.** `docker run --rm --user 1000:1000 --network bridge` with the checkout
-  mounted at `/workspace`, running `claude -p` with `--output-format stream-json`, `--max-turns`
+  mounted at `/workspace` and the run's control directory read-only at `/run/factory`, plus
+  `--add-host host.docker.internal:host-gateway` so it can reach the proxy. PID 1 is
+  `agent-watchdog` ([Watchdog and alive counter](#watchdog-and-alive-counter)); under it runs
+  `claude -p` with `--output-format stream-json`, `--max-turns`
   `AGENT_MAX_TURNS` (60), the tools `Read,Glob,Grep,Edit,Write,Bash` allowed, `WebFetch` and
-  `WebSearch` disallowed, an empty MCP config and `--dangerously-skip-permissions`. The Anthropic key
-  reaches the container through the docker CLI's environment; only its name is in the arguments. The
+  `WebSearch` disallowed, an empty MCP config and `--dangerously-skip-permissions`. Its
+  environment is exactly what the run's model session gave it: `ANTHROPIC_BASE_URL` pointing at the
+  proxy, the run's stand-in credential, two switches that turn off telemetry and non-essential
+  traffic, and `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set. The real model key never enters
+  the container. The values reach docker through the CLI's environment; only the names are in the
+  arguments. The
   prompt is the issue title (cut to 500 characters) and body (20,000) between `untrusted_issue`
-  delimiters. A run is bounded by `AGENT_TIMEOUT_MS` (30 minutes). `claude-stream-parser.ts` turns
+  delimiters. A run is bounded by `AGENT_TIMEOUT_MS` (30 minutes), and in the container by the
+  watchdog's hard limit, two minutes past it. `claude-stream-parser.ts` turns
   `Read`, `Glob` and `Grep` calls into `file_inspected` steps and `Edit` and `Write` into
   `edit_prepared`, with `payload.source = "agent_observed"`; any other tool use, `Bash` included, is
   not a step. A step message is at most `STEP_MESSAGE_MAX_LENGTH` (500) characters. The flags and
@@ -474,20 +503,20 @@ Both the agent and the sandbox start containers through `RunContainer`
 - **Failure messages.** The timeline carries only these (`entities/run-failures.ts`), and a check's
   `<name>` comes from the repo's own configuration:
 
-| Message                                      | When                                                            |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| `No checks configured for this repo`         | the repo has no checks, before any work                         |
-| `Could not clone the repository`             | workspace, token, default branch, clone or branch cut failed    |
-| `The agent hit its time or turn limit`       | the container ran out of time or turns                          |
-| `The agent stopped with an error`            | the container exited with an error or the agent threw           |
-| `Check "<name>" failed (exit <n>)`           | a check exited non-zero                                         |
-| `Check "<name>" timed out`                   | a check passed `CHECK_TIMEOUT_MS`                               |
-| `Check "<name>" could not run`               | a check's container could not start, or ended with no exit code |
-| `The agent changed nothing`                  | the exported patch or the commit is empty                       |
-| `The agent changed files under .github/`     | gate 1 or gate 2                                                |
-| `Publishing to GitHub failed`                | export, commit, push, pull request or review request failed     |
-| `The worker stopped before the run finished` | the lease sweep ([Lease and sweep](#lease-and-sweep))           |
-| `Stopped by the operator`                    | the worker was signalled ([Signals](#signals))                  |
+| Message                                      | When                                                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `No checks configured for this repo`         | the repo has no checks, before any work                                                  |
+| `Could not clone the repository`             | workspace, token, default branch, clone or branch cut failed                             |
+| `The agent hit its time or turn limit`       | the container ran out of time or turns                                                   |
+| `The agent stopped with an error`            | the container exited with an error, the agent threw, or the model session could not open |
+| `Check "<name>" failed (exit <n>)`           | a check exited non-zero                                                                  |
+| `Check "<name>" timed out`                   | a check passed `CHECK_TIMEOUT_MS`                                                        |
+| `Check "<name>" could not run`               | a check's container could not start, or ended with no exit code                          |
+| `The agent changed nothing`                  | the exported patch or the commit is empty                                                |
+| `The agent changed files under .github/`     | gate 1 or gate 2                                                                         |
+| `Publishing to GitHub failed`                | export, commit, push, pull request or review request failed                              |
+| `The worker stopped before the run finished` | the lease sweep ([Lease and sweep](#lease-and-sweep))                                    |
+| `Stopped by the operator`                    | the worker was signalled ([Signals](#signals))                                           |
 
 A passing check records `Check "<name>" passed`.
 
@@ -496,8 +525,8 @@ A passing check records `Check "<name>" passed`.
 - **The run log.** `<FACTORY_WORKSPACES_DIR>/run-<id>/run.log`, mode 0600 in a 0700 directory. It
   records the agent's stream lines, container stderr (prefixed `[stderr] `) and the errors above.
   Every line goes through `redact` (`entities/redaction.ts`) first: the known secrets, the
-  installation tokens as they are minted, and the patterns `sk-ant-…`, `gh[pousr]_…` and
-  `github_pat_…` become `[REDACTED]`. The log is best effort: an I/O error is swallowed and the run
+  installation tokens as they are minted, the run's stand-in credential once its session opens, and
+  the patterns `sk-ant-…`, `gh[pousr]_…` and `github_pat_…` become `[REDACTED]`. The log is best effort: an I/O error is swallowed and the run
   goes on.
 - **Outcome.** The run ends at `review`, not `done`. The ticket reaches Done or Failed when
   `pull_request.closed` arrives (see [The outcome](#github-intake)).
@@ -512,7 +541,9 @@ A headless run belongs to the worker that claimed it only while it keeps proving
   missed beats.
 - **Fenced writes.** After the claim, every run write is
   `WHERE id = ? AND status = 'running' AND worker_id = ?`: `renewLease`, `recordWorkspace`,
-  `recordBranch`, `recordPullRequest` and `finishFenced`. No row means the lease is lost: the
+  `recordBranch`, `recordPullRequest`, `finishFenced` and the three usage writes
+  (`recordAgentStart`, `recordUsage`, `recordFinalUsage`, all through one `updateOwned` helper in
+  `run-fenced-update.ts`). No row means the lease is lost: the
   write returns null, and the worker stops without recording anything, because whoever took the run
   away already did. A database error is never read as a lost lease; a renewal that throws or times
   out is logged and retried on the next beat.
@@ -544,14 +575,228 @@ not on a timer. It removes whole `run-<id>` directories, log included, whose mod
 older than that, never following symlinks. `runs.log_path` is not cleared, so a ticket page whose
 log was removed still offers "View log", which then answers 404.
 
+## Usage monitoring
+
+A headless run's token use and cost are measured where the calls pass, not reported by the agent.
+The worker runs one metering proxy, the agent's container talks to it with a stand-in credential,
+and the totals are saved on the run while it works. This is monitoring only: nothing here stops a
+run for spending too much (see [Deferred](#deferred)).
+
+### The model proxy
+
+`adapters/model-proxy/` (`createModelProxy`) is one `node:http` server per worker process. The
+worker starts it before it claims anything and stops it after the last run's final usage is saved
+(`runHeadlessWorker`: proxy start, then the mount check, then maintenance, then the claim loop,
+then proxy stop). A proxy that cannot start fails the worker with a fixed message, "The model proxy
+could not start; check `FACTORY_MODEL_PROXY_BIND_HOST` and `FACTORY_MODEL_PROXY_CONNECT_HOST`",
+and claims nothing. The proxy is stopped on every way out once it has started. When an error
+already ends the worker, a stop that also fails is logged ("model proxy did not stop", with its
+code) and the first error is the one the worker fails with; after a clean exit a stop failure is
+the worker's error.
+
+- **The credential stays here.** The worker holds exactly one of `FACTORY_ANTHROPIC_API_KEY` and
+  `FACTORY_OPENROUTER_API_KEY`; both set, or neither, is a startup error that names the variables
+  and quotes no value. A bare `OPENROUTER_API_KEY` is never read, because it may be exported for
+  another tool. An Anthropic key is sent as `x-api-key` to `https://api.anthropic.com`; an
+  OpenRouter key as `Authorization: Bearer` to `https://openrouter.ai/api`. The upstream follows
+  the credential, so a key is never sent to the other provider. The real key lives only in the
+  proxy and in the worker's redaction list.
+- **A stand-in per run.** `openSession` makes 32 random bytes (base64url) for the run. The
+  container's environment is `ANTHROPIC_BASE_URL` (the proxy), the stand-in (as `ANTHROPIC_API_KEY`
+  for an Anthropic key; as `ANTHROPIC_AUTH_TOKEN` with `ANTHROPIC_API_KEY` blank for OpenRouter's)
+  and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`. The proxy compares what
+  a request presents against every open stand-in with `timingSafeEqual`, then swaps in the real
+  credential. Headers other than the credential are forwarded (`anthropic-*` included), hop-by-hop
+  ones are dropped, and `accept-encoding` is forced to `identity` so the meter reads plain bytes.
+  `cookie`, `forwarded`, `via`, `x-real-ip` and every `x-forwarded-*` are dropped on the way up;
+  `set-cookie` and `anthropic-organization-id` on the way back. Status, body, `retry-after` and
+  `request-id` pass unchanged, a 429, a 529 or an error event in a stream included.
+- **An allowlist, matched exactly as sent.** `POST /v1/messages` is metered and
+  `POST /v1/messages/count_tokens` is forwarded but not. Anything else is refused 403, before the
+  credential is looked at. Other refusals are 401 (no open stand-in), 413 (a request body over
+  10 MiB, nothing sent upstream), 502 (upstream unreachable) and 504 (no reply headers within
+  `UPSTREAM_TIMEOUT_MS`, 600 s). Once a reply has started, a silence that long between chunks cuts
+  it short instead; the limit is on silence, not on the length of a healthy stream. Every refusal
+  body is fixed text.
+- **Where it listens.** One non-wildcard host, `FACTORY_MODEL_PROXY_BIND_HOST` (default
+  `127.0.0.1`), on an ephemeral port. A wildcard (`0.0.0.0`, `::`, empty, or any spelling that
+  means it) is refused at configuration and again after the bind, against the address the server
+  really got. Bound to every interface the proxy would be open to the network, with the stand-in as
+  its only guard. The container reaches it at `FACTORY_MODEL_PROXY_CONNECT_HOST` (default
+  `host.docker.internal`, which the container's `--add-host ...:host-gateway` resolves).
+- **What the meter counts** (`usage-meter.ts`, over SSE or a plain JSON reply): input, output,
+  cache-write (5-minute and 1-hour kinds apart; cache writes the split does not cover are priced as
+  1-hour), and cache-read tokens, `modelCalls`, `unknownCalls` and the `models` seen. A 2xx reply
+  it cannot read (corrupt, a token count that is not a non-negative integer, a body it cannot
+  decode) is one unknown call, never zeros. A non-2xx upstream answer is not a call. Cost comes only from
+  `entities/model-prices.ts`: model ids are normalised (an `anthropic/` prefix, a `[1m]` suffix,
+  dots to hyphens, a trailing `-YYYYMMDD`), matched exactly, and Haiku 5.5 has a tier above 100,000
+  prompt tokens. A model with no entry makes the run's cost null for good: a sum with a hole in it
+  is not a lower bound. Prompts and responses are neither stored nor logged; the proxy logs fixed
+  messages with a status, a reason or an error code.
+
+### The model-access seam
+
+`ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model-access-adapter.ts`) is
+how a manager reaches the proxy. `open({ runId, onUsage })` is synchronous and returns the
+container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set), `billing` and
+`secrets: [standIn]`; `close({ runId })` returns the run's final totals. `ModelAccessHost` (`start`,
+`stop`) is the worker's own and no manager sees it.
+
+`runAgentPhase` (`managers/github/run-pipeline/agent-phase.ts`) is the only caller, in this order:
+
+1. **Open** the session. If that throws, log it and fail the run with the agent-error message; there
+   is nothing to close.
+2. Register the stand-in with the run log's redaction.
+3. **Record the start** (`recordAgentStart`: zero counters, `billing`, `agent_started_at`). A null
+   (lease lost) or a throw closes the session; null returns from the phase and the agent never runs.
+4. **Run the agent.** An agent that throws becomes the agent-error outcome.
+5. In a `finally`: **close** the session, **drain** the saver, then **write the final usage**
+   (`recordFinalUsage`).
+
+The usage saver (`usage-saver.ts`) turns the proxy's per-call callbacks into at most one save in
+flight: offers made while one runs collapse into the newest, and `drain` waits. Draining before the
+final write means a late live save cannot overwrite the final totals. Writes are absolute totals,
+never additions, so a retried write counts nothing twice.
+
+`closeSession` takes the stand-in out of the proxy's table first, so nothing new authenticates,
+and only then waits for the requests already in flight; it returns the totals once the last one
+has been metered, and `onUsage` never fires after it resolves. A close that throws, or a final
+save that throws, is logged and the run goes on: the live totals already saved stay, and with no
+`usage_final_at` the run reads as a lower bound. A null from the final save (lease lost) is not
+treated as an abort: the next fenced write of the pipeline finds out, and nothing unfenced is
+written. Usage errors never change a run's outcome and never reach the timeline.
+
+**Usage survives a dead worker.** Because the totals are saved as the calls happen, a killed worker
+leaves the last saved totals on the run, with `usage_final_at` null: the attempt shows as "at
+least". Nothing is lost except the calls after the last save.
+
+### Watchdog and alive counter
+
+A worker that dies cannot kill its agent, so the agent does it itself.
+`docker/agent-watchdog.sh` is PID 1 of the agent container and runs `claude -p` as its child. It is
+a POSIX `sh` script copied into the image, called as
+`agent-watchdog <stale_seconds> <hard_limit_seconds> <alive_file> -- <command...>`.
+
+- **The counter.** `adapters/alive-writer.ts` writes an increasing integer to `alive` in the run's
+  control directory every `ALIVE_INTERVAL_MS` (5 s). The first value is written before the
+  container starts; each later one is a temporary file renamed over `alive`, mode 0644. The
+  directory (`<run>/control`, mode 0755, beside `repo/`, never inside the checkout) is mounted
+  read-only at `/run/factory`, so the agent can neither stop nor forge it. The headless agent
+  adapter starts the writer before `runContainer` and stops it in a `finally`. A failed tick is
+  skipped; the first failure is written to the run log once, with an error code and no path.
+- **The rule.** Every second the watchdog reads the counter. A changed value resets the clock;
+  after `WATCHDOG_STALE_SECONDS` (60) of no change it sends TERM to the command, waits 5 s, then
+  sends KILL, and exits 137. An empty or failed read is no information: it neither resets the clock
+  nor counts as a new value (a read can fail for a moment right after a rename on a shared
+  mount). The same exit follows a hard limit of `AGENT_TIMEOUT_MS` plus
+  `WATCHDOG_HARD_LIMIT_MARGIN_MS` (2 minutes), so a wedged `claude` also ends. Otherwise the
+  watchdog exits with the command's own code (2 for bad arguments). A TERM, INT or HUP sent to the
+  watchdog is passed on to the command.
+- **The mount must be real.** The control directory lives under `FACTORY_WORKSPACES_DIR`, so that
+  directory has to be a path the Docker VM can mount, writable. A path it cannot see shows up as an
+  empty directory inside the VM, no counter ever appears, and the watchdog ends every agent after
+  60 s. Under Colima this is set by the VM's `mounts`.
+- **The worker checks the mount before it claims.** Right after the proxy starts, and before the
+  start-up cleanup and the first claim, `MountCheckPort` (`adapters/mount-check-adapter.ts`) writes
+  a sentinel file into a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR` and runs one
+  throwaway container of the agent image: `--rm`, `--pull never`, `--network none`, the agent's
+  user, the entrypoint replaced by `test -s`, and the directory mounted read-only at the control
+  mount by the same builder the agent's run uses (`mountArguments` in `docker-arguments.ts`). It
+  has a 60 s timeout and carries the managed labels with no run id. The directory is removed in a
+  `finally`. Any failure (the sentinel is not visible, the image is missing, docker is not there,
+  the timeout) stops the worker before it claims anything, with the fixed message "The Docker VM
+  cannot see the workspaces directory, or the agent image is missing. See
+  docs/agent_docs/testing.md (Docker mounts)." Only the error code is logged ("mount check failed"),
+  never docker's text. See [Docker mounts](testing.md#docker-mounts).
+
+### Labels and the janitor
+
+Every container the worker starts, agent and sandbox alike, carries four labels
+(`entities/container-labels.ts`): `agent-factory.managed=1`, `agent-factory.instance`,
+`agent-factory.run-id` and `agent-factory.worker-id`. The **instance id** (`instanceIdOf` in
+`worker-runtime.ts`) is the first 12 hex characters of `sha256("<database name>@<hostname>")`. It
+never hashes the database URL, which holds the password. Two factories on one machine have
+different instance ids, so neither cleans up after the other.
+
+`ContainerJanitorPort` (`adapters/docker-janitor-adapter.ts`) has two calls. `listManaged` is
+always `docker ps -a` filtered by this instance's label, and a container whose labels do not parse
+is still listed, with a null run id or worker id. `remove` is `docker rm -f` for names that match
+the docker name pattern. It also refuses, before docker runs, any name that does not start with
+one of the prefixes the worker gives its own containers (`CONTAINER_NAME_PREFIXES`: `agent-factory-`
+plus `agent-`, `check-`, `export-` or `mount-check-`), with the fixed code
+`UNMANAGED_CONTAINER_NAME`: a label is something any container can carry, so a name like
+`agent-factory-postgres-1` is never removed. It logs counts and error codes, never names or error
+text. The mount check's container has no run id, so one left behind is an orphan the next
+cleanup removes.
+
+`runLeaseManager.selectOrphanContainers` decides which listed containers nobody is working for. A
+container is kept only if its run exists, is `running` and is not stale, whoever owns it. Staleness
+is judged by Postgres, in `runManager.findManyLivenessByIds` (`heartbeat_at` older than the lease by
+`clock_timestamp()`; a null heartbeat is not stale), not by the worker's own clock, because a
+Docker VM's clock can drift. At a worker's start a container labelled with that worker's own id is
+an orphan too, since the process that started it is gone. A null or unknown run id is an orphan. It
+is one read and writes nothing.
+
+`worker/headless-maintenance.ts` and `orphan-cleanup.ts` run it: once at start, and after any sweep
+that failed at least one run. The start-up cleanup finishes before the first claim
+(`runHeadlessWorker` awaits `maintenance.ready`), so it cannot meet a container the worker's new
+run just started. The cleanup never throws, so a janitor that cannot reach docker cannot hold up
+the lease sweep.
+
+### Usage on the API and the board
+
+- **Where it is stored.** Nullable columns on `runs`, written only through the three fenced writes
+  above ([database.md](database.md#usage-on-runs)). `run-row.ts` gives a `Run` a `usage` only when
+  `agent_started_at` and `billing` are set; a run whose agent never started has none.
+- **One state, one function.** `usageStateOf` (`entities/model-usage.ts`) gives `live`, `exact` or
+  `at_least` from the run's status, `usage_final_at` and `unknown_calls`. The board mediator uses
+  it for each attempt; the board's SQL aggregate mirrors it (`AT_LEAST_SQL`, `LIVE_SQL`), so a card
+  and an attempt row cannot disagree.
+- **The board costs one more query, not one per ticket.** `sumUsageByTicketIds`
+  (`managers/run-manager-usage.ts`, re-exported by `run-manager.ts`; split out to keep both under
+  the line limit) is one `GROUP BY ticket_id` statement for every ticket on the page, joined in
+  memory like the other board reads. It sums the five token kinds, returns the cost as null when
+  any attempt's cost is unknown, and reports `atLeast`, `live` and `costUnknown` as `bool_or`s over
+  the attempts. A test pins the query count for 1 and for 20 tickets as equal.
+- **The contract.** `packages/contracts/src/usage.ts`: `RunUsage` (one attempt, with its `state`)
+  and `UsageTotal` (a ticket). A card has `usageTotal` and `currentRun.usage`. The timeline has the
+  same plus `runs`, every attempt newest first (`runManager.findManyByTicketId`).
+- **The dashboard.** `shared/UsageLine.tsx` renders a `UsageTotal` as one line, for example
+  `≥ 12K tokens · ≥ $0.42 · running`: the `≥` for `atLeast` (on the tokens, and on the cost when
+  it is known), "cost unknown" for `costUnknown`, "running" for `live`, each read on its own. It sits on the board card, in the table's Usage
+  column and in the timeline header. `features/timeline/AttemptList.tsx` is the Attempts table on
+  the timeline, one row per run (`AttemptRow.tsx`): tokens by kind, calls (with the unknown ones),
+  the models, cost, billing and state, or "No usage yet" for an attempt that never started the
+  agent. Its State column says `running`, `at least` or `exact`.
+
+### Deferred
+
+- **The model pin is advisory.** `FACTORY_AGENT_MODEL` becomes `ANTHROPIC_MODEL`; Claude Code may
+  still send a Haiku request for background work. The Models column of the Attempts table shows
+  what was really called.
+- **No spend limits.** The proxy meters and never refuses a call for cost; a run is bounded only by
+  its turns, its time and the key's own spend limit.
+- **Containers can reach services on the host.** `host.docker.internal` also reaches the Mac's
+  loopback services (Postgres, the API). Only the stand-in guards the proxy. Restricting a
+  container's egress and dropping its capabilities (`--cap-drop`) are deferred hardening.
+- **Subscription (OAuth token) mode is not built.** `runs.billing` allows `subscription` and the
+  contract carries it, so the mode can return without a migration, but nothing writes it: every run
+  records `api_key`, OpenRouter's included.
+- **OpenRouter's own reported cost is not used.** A model with no price-table entry has an unknown
+  cost, even though the provider's reply may state one.
+- **Tracing the agent's work** is a later milestone.
+
 ## Trust boundaries
 
 Issue text is written by anyone the repo's allowlist admits and read by an agent that can run shell
 commands, so the design assumes the agent's output is hostile.
 
-- **The agent holds one secret.** It gets the Anthropic key and the checkout. It never gets the
-  GitHub token: clone, push and the API calls happen on the host. Its container is on the default
-  bridge network with `Bash` allowed, so use a dedicated key with a low spend limit.
+- **The agent holds one credential, and it is worthless outside its run.** It gets a per-run
+  stand-in that only the worker's model proxy accepts, and only while that run's session is open,
+  and the checkout. It never gets the model key or the GitHub token: clone, push and the API calls
+  happen on the host. Its container is on the default bridge network with `Bash` allowed and can
+  still spend through the proxy, so use a dedicated key with a low spend limit.
 - **Nothing the agent wrote reaches the timeline.** Messages are fixed (`RUN_FAILURES`, the PR
   number, a check's configured name). Everything else goes to the redacted run log.
 - **Host check.** `hostGuardPlugin` (`plugins/host-guard.ts`) runs on every request, the webhook
@@ -584,14 +829,19 @@ commands, so the design assumes the agent's output is hostile.
 
 ## Known limits of the headless run
 
-- **A worker killed with SIGKILL leaves its container running.** Only the worker's `docker kill`
-  stops one, so it runs until `claude` exits, bounded by `AGENT_MAX_TURNS`. The sweep fails the run
-  after the lease; it does not touch the container or the workspace.
+- **A worker killed with SIGKILL leaves its container running for about a minute.** The worker
+  can no longer `docker kill` it, but the alive counter stops with the worker, so the container's
+  watchdog ends the agent after `WATCHDOG_STALE_SECONDS` (60) without a change ([Watchdog and alive
+  counter](#watchdog-and-alive-counter)), and a later worker's janitor removes anything left
+  ([Labels and the janitor](#labels-and-the-janitor)). The sweep still fails the run after the
+  lease and does not touch the workspace.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`** in the log, and killing git does not
   kill the processes it started.
 - **`runs.pull_request_number` has no index**; the outcome lookup scans it. Fine at this scale.
 - **The default branch is fetched from GitHub on every run**, because nothing stores
   `repos.default_branch`.
+- **Usage monitoring has its own deferred list**, [Deferred](#deferred): the model pin is advisory,
+  there are no spend limits, and the agent's egress is not restricted.
 
 ## The agent seam
 
@@ -603,6 +853,9 @@ type CodingAgent = {
     ticket;
     workspacePath: string | null;
     signal: AbortSignal;
+    runId: number;
+    env: Record<string, string>; // what its container is given to reach the model
+    controlPath: string | null; // the run's control directory, outside the checkout
     writeLog: (line: string) => void;
     reportStep;
   }) => Promise<AgentOutcome>;
@@ -611,9 +864,10 @@ type CodingAgent = {
 
 `worker-runtime.ts` picks the agent from `AGENT` through `WIRINGS`: `simulated` or
 `claude-headless`. `worker-manager` runs the simulated one: it records each reported step as an
-event, then the outcome, and passes it no workspace, a signal that is never aborted and a no-op
-`writeLog`. The headless agent is run by `pipeline-manager`, which owns the workspace and the
-signal and reports the steps itself. A new agent implements this type and registers in `WIRINGS`;
+event, then the outcome, and passes it no workspace, an empty `env`, no control path, a signal that
+is never aborted and a no-op `writeLog`. The headless agent is run by `pipeline-manager`, which
+owns the workspace, the signal and the model session (`env` is what that session returned), and
+reports the steps itself. A new agent implements this type and registers in `WIRINGS`;
 no manager changes. The simulated agent inspects a file, prepares an edit and runs a check,
 sleeping `SIMULATED_STEP_DELAY_MS` between steps. A ticket labelled `simulate:fail-check` fails
 its check.

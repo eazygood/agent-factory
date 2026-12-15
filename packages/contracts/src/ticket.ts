@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { RepoIdSchema, TicketIdSchema } from './ids.ts';
+import { RunUsageSchema, UsageTotalSchema } from './usage.ts';
 import { EventTypeSchema, RunStatusSchema, TicketStageSchema } from './workflow.ts';
 
 // The value becomes an href, and zod's plain z.url() accepts `javascript:`; GitHub's html_url
@@ -17,6 +18,8 @@ export const RunSummarySchema = z.object({
   workspacePath: z.string().nullable(),
   // The log's path stays on the server; the dashboard only learns that the log route has one.
   hasLog: z.boolean(),
+  // Null for a run whose agent never started: it has no usage to show.
+  usage: RunUsageSchema.nullable(),
 });
 
 export type RunSummary = z.infer<typeof RunSummarySchema>;
@@ -36,6 +39,8 @@ export const TicketCardSchema = z.object({
   stage: TicketStageSchema,
   currentRun: RunSummarySchema.nullable(),
   latestEvent: EventSummarySchema.nullable(),
+  // Null when none of the ticket's runs ever started the agent.
+  usageTotal: UsageTotalSchema.nullable(),
   updatedAt: z.iso.datetime(),
 });
 
@@ -60,6 +65,8 @@ export type TimelineEvent = z.infer<typeof TimelineEventSchema>;
 export const TicketTimelineSchema = z.object({
   ticket: TicketCardSchema.omit({ latestEvent: true }),
   events: z.array(TimelineEventSchema),
+  // Every attempt, newest first; the ticket's currentRun is the first.
+  runs: z.array(RunSummarySchema),
 });
 
 export type TicketTimeline = z.infer<typeof TicketTimelineSchema>;

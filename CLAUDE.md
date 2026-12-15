@@ -5,9 +5,10 @@ shows which agent owns each ticket, what it is doing, and when it needs your inp
 
 Milestone 1 is the local workflow: intake, a queue, a **simulated** worker and the dashboard.
 GitHub intake is in: a signed webhook turns a `factory` label into a queued ticket. With
-`AGENT=claude-headless` a worker takes that ticket, runs Claude Code in a Docker container, runs
-the repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket
-to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill in
+`AGENT=claude-headless` a worker takes that ticket, runs Claude Code in a Docker container (its
+model calls go through the worker's own proxy, which holds the key and meters usage), runs the
+repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket to
+Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill in
 `skills/factory`. Everything the simulated agent does is labelled SIMULATED.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.

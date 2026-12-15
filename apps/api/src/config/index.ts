@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { WORKER_ID_PATTERN } from '../entities/container-labels.ts';
 import { HEADLESS_AGENT_NAME, SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
 import {
   HEADLESS_ENV_SHAPE,
@@ -15,8 +16,6 @@ const DEFAULT_API_PORT = 3000;
 const DEFAULT_WORKER_POLL_INTERVAL_MS = 1000;
 const DEFAULT_SIMULATED_STEP_DELAY_MS = 1500;
 const MAX_PORT = 65535;
-// 64 is the width of the runs.worker_id column.
-const WORKER_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 const MIN_WEBHOOK_SECRET_LENGTH = 16;
 // `openssl rand -hex 32` yields 64 characters; 32 keeps a guessing attack out of reach.
 const MIN_API_TOKEN_LENGTH = 32;

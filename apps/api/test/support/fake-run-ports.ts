@@ -1,4 +1,5 @@
 import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
+import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
 import type { RunLog } from '../../src/entities/run-log.ts';
 import type { RunPorts } from '../../src/entities/run-ports.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
@@ -52,6 +53,7 @@ const workspaceDirs = ({ runId }: { runId: number }) => ({
   repoPath: `/work/run-${runId}/repo`,
   publishPath: `/work/run-${runId}/publish`,
   logPath: `/work/run-${runId}/run.log`,
+  controlPath: `/work/run-${runId}/control`,
 });
 
 // In-memory stand-ins that touch no disk, git, Docker or network. The patch parser is the real
@@ -125,6 +127,32 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         requestReview: () => Promise.resolve(),
         ...overrides.github,
       },
+    }),
+    // Gives the agent nothing to bill: a test that needs usage overrides `open`.
+    modelAccess: wrap({
+      name: 'modelAccess',
+      calls,
+      port: {
+        open: () => ({ env: {}, billing: 'api_key', secrets: [] }),
+        close: () => Promise.resolve(EMPTY_USAGE),
+        ...overrides.modelAccess,
+      },
+    }),
+    // Finds nothing to remove: a test that needs containers overrides `listManaged`.
+    janitor: wrap({
+      name: 'janitor',
+      calls,
+      port: {
+        listManaged: () => Promise.resolve([]),
+        remove: () => Promise.resolve(),
+        ...overrides.janitor,
+      },
+    }),
+    // The Docker VM sees the workspaces directory: a test of the refusal overrides `check`.
+    mountCheck: wrap({
+      name: 'mountCheck',
+      calls,
+      port: { check: () => Promise.resolve(), ...overrides.mountCheck },
     }),
     log: wrap({
       name: 'log',
