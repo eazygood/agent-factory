@@ -12,6 +12,8 @@ import {
   closePullRequest,
   connectOtherRepo,
   pullRequestClosed,
+  seedOtherRepoRun,
+  seedRetryRun,
   seedReviewTicket,
 } from '../support/github-outcome-fixtures.ts';
 import {
@@ -78,6 +80,24 @@ describe('github pull_request.closed', () => {
         payload: { source: 'webhook', deliveryId: CLOSED_DELIVERY_ID },
       }),
     ]);
+  });
+
+  it('a merge of a shared PR is recorded on the latest run', async () => {
+    const latestRunId = await seedRetryRun({ app: app(), ticketId: seeded.ticketId });
+
+    await close({ merged: true });
+
+    expect(await ticketStage()).toEqual(['done']);
+    expect(await outcomeEvents()).toEqual([
+      expect.objectContaining({ run_id: latestRunId, type: 'pull_request_merged' }),
+    ]);
+  });
+
+  it('does not record a merge on a later run of another repository with the same number', async () => {
+    await seedOtherRepoRun({ app: app() });
+    await close({ merged: true });
+
+    expect(await outcomeEvents()).toEqual([expect.objectContaining({ run_id: seeded.runId })]);
   });
 
   it('leaves the run as it was', async () => {
