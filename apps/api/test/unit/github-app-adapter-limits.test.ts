@@ -22,6 +22,9 @@ const REPLIES = {
     body: { number: 3, html_url: 'https://github.com/acme/widgets/pull/3' },
   },
   'POST /repos/acme/widgets/pulls/3/requested_reviewers': { status: HTTP_CREATED, body: {} },
+  'GET /repos/acme/widgets/pulls': { body: [] },
+  'PATCH /repos/acme/widgets/pulls/3': { body: {} },
+  'GET /repos/acme/widgets/issues/3': { body: { title: 'x', body: null, state: 'open' } },
 };
 
 // Every method that takes limits and makes one request, each calling its own route. botIdentity
@@ -49,6 +52,24 @@ const CALLS: Record<string, (input: { app: GithubApp; limits: CallLimits }) => P
       reviewer: 'octocat',
       ...limits,
     }),
+  findPullRequestByBranch: ({ app, limits }) =>
+    app.findPullRequestByBranch({
+      token: INSTALLATION_TOKEN,
+      repo: REPO,
+      branch: 'factory/issue-3',
+      ...limits,
+    }),
+  updatePullRequest: ({ app, limits }) =>
+    app.updatePullRequest({
+      token: INSTALLATION_TOKEN,
+      repo: REPO,
+      number: 3,
+      body: 'body',
+      reopen: false,
+      ...limits,
+    }),
+  fetchIssue: ({ app, limits }) =>
+    app.fetchIssue({ token: INSTALLATION_TOKEN, repo: REPO, number: 3, ...limits }),
 };
 const NAMES = Object.keys(CALLS);
 
@@ -166,9 +187,12 @@ describe('createGithubApp', () => {
     expect(Object.keys(port).sort()).toEqual([
       'botIdentity',
       'fetchDefaultBranch',
+      'fetchIssue',
+      'findPullRequestByBranch',
       'mintInstallationToken',
       'openPullRequest',
       'requestReview',
+      'updatePullRequest',
     ]);
   });
 });

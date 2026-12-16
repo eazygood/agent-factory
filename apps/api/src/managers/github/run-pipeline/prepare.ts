@@ -1,6 +1,6 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import type { PreparedWorkspace } from '../../../entities/run-ports.ts';
+import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { failRun } from './records.ts';
 import * as runManager from '../../run-manager.ts';

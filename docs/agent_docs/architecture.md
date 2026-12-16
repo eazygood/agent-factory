@@ -437,7 +437,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   2. A repo with no checks fails here, "No checks configured for this repo", before anything is
      cloned or spent.
   3. Prepare the workspace and open the run log. Record `workspace_path` and `log_path`.
-  4. Mint an installation token for that one repo (`contents` and `pull_requests` write), take the
+  4. Mint an installation token for that one repo (`contents` and `pull_requests` write, `issues` read), take the
      default branch from `repos.default_branch` or, when it is null, from GitHub, and clone it
      single-branch with the token in an `http.extraheader`, never in the URL or the stored config.
      The header reaches git through the environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0`,

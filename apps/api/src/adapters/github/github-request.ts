@@ -32,6 +32,8 @@ const requestSignal = ({ signal, timeoutMs }: CallLimits): AbortSignal => {
   return signal === undefined ? timeout : AbortSignal.any([timeout, signal]);
 };
 
+export type GithubRequester = ReturnType<typeof createGithubRequester>;
+
 // Every failure is a GithubRequestError built from the status, the method and the path alone.
 export const createGithubRequester = ({ fetch }: { fetch: GithubFetch }) => {
   const send = async ({

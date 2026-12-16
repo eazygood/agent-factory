@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { MILLISECONDS_PER_DAY } from '../entities/run-constants.ts';
-import type { CheckoutKind, WorkspacePort } from '../entities/run-ports.ts';
+import type { CheckoutKind, WorkspacePort } from '../entities/workspace-port.ts';
 
 // The workspace holds checkouts of private repositories and a log that may keep fragments of
 // agent output, so nobody but the worker's user may read it.

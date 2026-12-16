@@ -1,45 +1,10 @@
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
+import type { WorkspacePort } from './workspace-port.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
 // the timeout, so a stuck clone or push cannot hold the lease.
 export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
-
-// One claim's directories, all under `run-<id>/claim-<n>/` except the log, which every claim of
-// the run appends to. `controlPath` sits beside the checkouts, never inside one, so nothing the
-// agent writes to its checkout can reach it.
-export type PreparedWorkspace = {
-  // Host-only clone of the default branch; never mounted into a container.
-  baseClonePath: string;
-  // Mounted into the agent's container; recreated for each session.
-  sessionCheckoutPath: string;
-  // Mounted into the check containers; recreated for each check run.
-  checkCheckoutPath: string;
-  publishPath: string;
-  controlPath: string;
-  logPath: string;
-};
-
-export type CheckoutKind = 'session' | 'check';
-
-export type WorkspacePort = {
-  // Rejects a `claimNumber` that is not a positive integer before it builds any path. The
-  // checkouts, the base clone and the publish clone are left absent for their creator.
-  prepare: (input: { runId: number; claimNumber: number }) => Promise<PreparedWorkspace>;
-  // Empties one checkout of the claim and recreates it, owner-only; the others stay as they are.
-  resetCheckout: (input: {
-    runId: number;
-    claimNumber: number;
-    checkout: CheckoutKind;
-  }) => Promise<void>;
-  // Deletes every claim's directories, clones included; the run log stays.
-  remove: (input: { runId: number }) => Promise<void>;
-  // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
-  // with how many it removed.
-  removeOlderThan: (input: { days: number }) => Promise<number>;
-  // A ticket's earlier runs: their whole directories, log included.
-  removeForTicketRuns: (input: { runIds: number[] }) => Promise<void>;
-};
 
 export type CheckResult = { exitCode: number | null; timedOut: boolean };
 
@@ -117,6 +82,15 @@ export type GitPort = {
   ) => Promise<void>;
 };
 
+export type PullRequestState = {
+  number: number;
+  url: string;
+  state: 'open' | 'closed';
+  merged: boolean;
+};
+
+export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
+
 export type GithubPort = {
   mintInstallationToken: (
     input: { installationId: number; repo: string } & CallLimits,
@@ -137,6 +111,26 @@ export type GithubPort = {
   requestReview: (
     input: { token: string; repo: string; number: number; reviewer: string } & CallLimits,
   ) => Promise<void>;
+  // The newest pull request, of any state, whose head is `branch` in this repository; null when
+  // the branch never had one.
+  findPullRequestByBranch: (
+    input: { token: string; repo: string; branch: string } & CallLimits,
+  ) => Promise<PullRequestState | null>;
+  // Replaces the description; `reopen` also moves a closed pull request back to open.
+  updatePullRequest: (
+    input: {
+      token: string;
+      repo: string;
+      number: number;
+      body: string;
+      reopen: boolean;
+    } & CallLimits,
+  ) => Promise<void>;
+  // Rejects a number that names a pull request, so a run never works from one as if it were an
+  // issue.
+  fetchIssue: (
+    input: { token: string; repo: string; number: number } & CallLimits,
+  ) => Promise<IssueSnapshot>;
 };
 
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call

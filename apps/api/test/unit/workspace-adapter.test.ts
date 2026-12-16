@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createWorkspaceAdapter } from '../../src/adapters/workspace-adapter.ts';
 import { WORKSPACE_RETENTION_DAYS } from '../../src/entities/run-constants.ts';
-import type { WorkspacePort } from '../../src/entities/run-ports.ts';
+import type { WorkspacePort } from '../../src/entities/workspace-port.ts';
 import {
   PRIVATE_MODE,
   RUN_LOG,

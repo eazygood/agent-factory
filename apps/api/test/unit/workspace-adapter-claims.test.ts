@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import type { CheckoutKind } from '../../src/entities/run-ports.ts';
+import type { CheckoutKind } from '../../src/entities/workspace-port.ts';
 import {
   PRIVATE_MODE,
   RUN_LOG,
