@@ -1,4 +1,4 @@
-import { WORKER_STOPPED_MESSAGE } from './run-constants.ts';
+import { MAX_AGENT_SESSIONS, WORKER_STOPPED_MESSAGE } from './run-constants.ts';
 
 // Every reason a run can fail, as fixed text. Nothing an agent, git or GitHub says may reach the
 // timeline, so a failure is always one of these.
@@ -14,6 +14,9 @@ export const RUN_FAILURES = {
   nothingChanged: 'The agent changed nothing',
   githubDirChanged: 'The agent changed files under .github/',
   publishFailed: 'Publishing to GitHub failed',
+  gaveUp: `Gave up after ${MAX_AGENT_SESSIONS} agent sessions`,
+  foreignCommits: "The branch has commits the factory didn't make",
+  issueClosed: 'The issue is closed on GitHub',
   workerStopped: WORKER_STOPPED_MESSAGE,
   stoppedByOperator: 'Stopped by the operator',
 } as const;

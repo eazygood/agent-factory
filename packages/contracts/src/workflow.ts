@@ -25,6 +25,11 @@ export const EventTypeSchema = z.enum([
   'pull_request_opened',
   'pull_request_merged',
   'pull_request_closed',
+  'agent_session_started',
+  'agent_session_ended',
+  'run_requeued',
+  'pull_request_updated',
+  'pull_request_reopened',
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;
