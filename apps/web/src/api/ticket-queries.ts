@@ -6,9 +6,12 @@ import { isApiError } from './api-error.ts';
 import { apiRequest } from './client.ts';
 import { apiPaths } from './paths.ts';
 
+export const ticketTimelineQueryKey = ({ ticketId }: { ticketId: number }) =>
+  ['ticket', ticketId] as const;
+
 export const useTicketTimeline = ({ ticketId }: { ticketId: number }) =>
   useQuery({
-    queryKey: ['ticket', ticketId],
+    queryKey: ticketTimelineQueryKey({ ticketId }),
     queryFn: ({ signal }) =>
       apiRequest({ path: apiPaths.ticket({ ticketId }), schema: TicketTimelineSchema, signal }),
     // A missing ticket will not appear by waiting. `unreachable` keeps polling so the page recovers

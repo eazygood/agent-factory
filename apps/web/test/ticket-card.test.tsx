@@ -73,3 +73,68 @@ describe('the usage line on a ticket card', () => {
     expect(link).not.toHaveTextContent('$');
   });
 });
+
+const failedRetryableCard = (overrides: Partial<ReturnType<typeof buildCard>> = {}) =>
+  buildCard({
+    stage: 'failed',
+    retryable: true,
+    currentRun: buildRun({ status: 'failed', sessionsStarted: 3 }),
+    ...overrides,
+  });
+
+describe('Try again on a ticket card', () => {
+  it('shows the button and the sessions line on a failed, retryable ticket', async () => {
+    renderCard(failedRetryableCard());
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(await cardLink()).toHaveTextContent('3 of 3 sessions');
+  });
+
+  it('sits beside the card link, never inside it', async () => {
+    renderCard(failedRetryableCard());
+
+    const button = await screen.findByRole('button', { name: 'Try again' });
+
+    expect((await cardLink()).contains(button)).toBe(false);
+  });
+
+  it('shows no button on a failed ticket that is not retryable', async () => {
+    renderCard(failedRetryableCard({ retryable: false }));
+
+    await cardLink();
+
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(await cardLink()).toHaveTextContent('3 of 3 sessions');
+  });
+
+  it.each(['queued', 'in_progress', 'review', 'done'] as const)(
+    'shows no button on a %s ticket even when the server calls it retryable',
+    async (stage) => {
+      renderCard(failedRetryableCard({ stage }));
+
+      await cardLink();
+
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    },
+  );
+});
+
+describe('the sessions line on a ticket card', () => {
+  it('counts the sessions the current run has started, out of the most it may start', async () => {
+    renderCard(buildCard({ currentRun: buildRun({ sessionsStarted: 2 }) }));
+
+    expect(await cardLink()).toHaveTextContent('2 of 3 sessions');
+  });
+
+  it('shows nothing before the run has started a session', async () => {
+    renderCard(buildCard({ currentRun: buildRun({ sessionsStarted: 0 }) }));
+
+    expect(await cardLink()).not.toHaveTextContent('sessions');
+  });
+
+  it('shows nothing on a card with no run', async () => {
+    renderCard(buildCard({ currentRun: null, stage: 'queued' }));
+
+    expect(await cardLink()).not.toHaveTextContent('sessions');
+  });
+});

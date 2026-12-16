@@ -5,6 +5,12 @@ import { apiRequest } from './client.ts';
 import { apiPaths } from './paths.ts';
 import { BOARD_POLL_INTERVAL_MS } from './poll-intervals.ts';
 
+// The prefix of every board query, whatever repository it is filtered to.
+export const ALL_BOARDS_QUERY_KEY = ['board'] as const;
+
+export const boardQueryKey = ({ repoId }: { repoId: number | null }) =>
+  [...ALL_BOARDS_QUERY_KEY, repoId] as const;
+
 export const useRepos = () =>
   useQuery({
     queryKey: ['repos'],
@@ -13,7 +19,7 @@ export const useRepos = () =>
 
 export const useBoard = ({ repoId }: { repoId: number | null }) =>
   useQuery({
-    queryKey: ['board', repoId],
+    queryKey: boardQueryKey({ repoId }),
     queryFn: ({ signal }) =>
       apiRequest({ path: apiPaths.tickets({ repoId }), schema: BoardSchema, signal }),
     refetchInterval: BOARD_POLL_INTERVAL_MS,

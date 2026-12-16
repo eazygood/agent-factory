@@ -86,20 +86,31 @@ const createRequestSignal = ({ signal }: { signal: AbortSignal | undefined }) =>
   return { signal: controller.signal, dispose };
 };
 
+const ACCEPT_JSON = { accept: 'application/json' };
+
+// A request with no body is a GET; a body is always JSON and always a POST.
+const toRequestInit = ({ jsonBody }: { jsonBody: unknown }): RequestInit =>
+  jsonBody === undefined
+    ? { headers: ACCEPT_JSON }
+    : {
+        method: 'POST',
+        headers: { ...ACCEPT_JSON, 'content-type': 'application/json' },
+        body: JSON.stringify(jsonBody),
+      };
+
 const sendRequest = async ({
   path,
   signal,
   requestSignal,
+  jsonBody,
 }: {
   path: string;
   signal: AbortSignal | undefined;
   requestSignal: AbortSignal;
+  jsonBody: unknown;
 }) => {
   try {
-    return await fetch(path, {
-      headers: { accept: 'application/json' },
-      signal: requestSignal,
-    });
+    return await fetch(path, { ...toRequestInit({ jsonBody }), signal: requestSignal });
   } catch (cause) {
     throw toTransportError({ cause, signal });
   }
@@ -109,15 +120,17 @@ type RequestOptions<T> = {
   path: string;
   schema: z.ZodType<T>;
   signal?: AbortSignal;
+  jsonBody?: unknown;
 };
 
 const exchange = async <T>({
   path,
   schema,
   signal,
+  jsonBody,
   requestSignal,
 }: RequestOptions<T> & { requestSignal: AbortSignal }): Promise<T> => {
-  const response = await sendRequest({ path, signal, requestSignal });
+  const response = await sendRequest({ path, signal, requestSignal, jsonBody });
 
   if (!response.ok) {
     throw await toApiError({ response, signal });
@@ -147,3 +160,13 @@ export const apiRequest = async <T>(options: RequestOptions<T>): Promise<T> => {
     request.dispose();
   }
 };
+
+export const postJson = <T>({
+  path,
+  body,
+  schema,
+}: {
+  path: string;
+  body: unknown;
+  schema: z.ZodType<T>;
+}) => apiRequest({ path, schema, jsonBody: body });

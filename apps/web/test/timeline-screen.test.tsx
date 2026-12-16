@@ -1,4 +1,4 @@
-import type { TicketTimeline, TimelineEvent } from '@agent-factory/contracts';
+import type { TicketTimeline } from '@agent-factory/contracts';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,21 +7,10 @@ import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
-import { buildRun } from './run-fixtures.ts';
+import { buildEvent, buildRun } from './run-fixtures.ts';
 
 const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
-
-const buildEvent = (overrides: Partial<TimelineEvent>): TimelineEvent => ({
-  id: 1,
-  type: 'ticket_created',
-  actor: 'intake',
-  message: 'Ticket created',
-  simulated: false,
-  payload: null,
-  createdAt: '2026-11-30T07:31:02.000Z',
-  ...overrides,
-});
 
 const TIMELINE: TicketTimeline = {
   ticket: {
