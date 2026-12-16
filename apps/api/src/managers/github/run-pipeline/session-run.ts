@@ -7,10 +7,10 @@ import type {
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import { runAgentPhase } from './agent-phase.ts';
 import { runChecks, type CheckReport } from './checks.ts';
-import { NOTHING_CHANGED, stagePatch } from './commit.ts';
 import { halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { failRun } from './records.ts';
 import { prepareCheckCheckout, prepareSessionCheckout } from './session-checkouts.ts';
+import { NOTHING_CHANGED, stageKeptPatch, stagePatch } from './stage-patch.ts';
 
 // The patch the checks passed on, the tree it makes on the base commit, and the check reports.
 export type TestedChange = { patch: string; testedTree: string; reports: CheckReport[] };
@@ -29,8 +29,31 @@ const KNOWN_AGENT_FAILURES: readonly string[] = [RUN_FAILURES.agentLimit, RUN_FA
 const agentFailure = ({ outcome }: { outcome: AgentOutcome }): string =>
   KNOWN_AGENT_FAILURES.includes(outcome.message) ? outcome.message : RUN_FAILURES.agentError;
 
-const sessionFailed = ({ failure }: { failure: string }): Step<SessionResult> =>
-  proceed({ passed: false, failure, failedCheck: null, patch: null });
+const sessionFailed = ({
+  failure,
+  patch = null,
+}: {
+  failure: string;
+  patch?: string | null;
+}): Step<SessionResult> => proceed({ passed: false, failure, failedCheck: null, patch });
+
+// What a time limit cut short is kept for the retry, and only carried: it is checked and
+// published only if a later session ends cleanly and exports its own patch.
+const timeLimitHit = async ({
+  ctx,
+  prepared,
+}: {
+  ctx: RunContext;
+  prepared: Prepared;
+}): Promise<Step<SessionResult>> => {
+  const kept = await stageKeptPatch({ ctx, prepared });
+
+  if (!kept.ok) {
+    return kept;
+  }
+
+  return sessionFailed({ failure: RUN_FAILURES.agentLimit, patch: kept.value });
+};
 
 // An aborted agent or container reports an ordinary error, which would hide the operator's stop.
 export const stopped = async ({ ctx }: { ctx: RunContext }): Promise<Step<never>> =>
@@ -99,7 +122,11 @@ export const runSession = async ({
   }
 
   if (outcome.status === 'failed') {
-    return sessionFailed({ failure: agentFailure({ outcome }) });
+    const failure = agentFailure({ outcome });
+
+    return failure === RUN_FAILURES.agentLimit
+      ? timeLimitHit({ ctx, prepared })
+      : sessionFailed({ failure });
   }
 
   const staged = await stagePatch({ ctx, prepared });

@@ -68,21 +68,6 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
     expect(fake.inputsOf('sandbox.runCheck')).toHaveLength(1);
   });
 
-  it('retries after an agent error without exporting a patch', async () => {
-    const { agent, briefs } = briefRecordingAgent({
-      outcomes: [{ status: 'failed', message: RUN_FAILURES.agentLimit }],
-    });
-    const { run, fake } = await runScenario({ db, agent });
-
-    expect(briefs[1]).toEqual({
-      kind: 'retry',
-      previousFailure: RUN_FAILURES.agentLimit,
-      failedCheck: null,
-    });
-    expect(run?.status).toBe('succeeded');
-    expect(fake.inputsOf('sandbox.exportPatch')).toHaveLength(1);
-  });
-
   it('the check output reaches the prompt redacted', async () => {
     const { agent, briefs } = briefRecordingAgent();
 

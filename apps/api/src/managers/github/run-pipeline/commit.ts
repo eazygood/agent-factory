@@ -15,69 +15,8 @@ const commitSubject = ({ ctx }: { ctx: RunContext }): string => {
   return Array.from(subject).slice(0, COMMIT_SUBJECT_MAX_LENGTH).join('');
 };
 
-// A blank export is the session's failure, which the next session retries, not the run's.
-export const NOTHING_CHANGED = 'nothing-changed';
-
 export const refuse = async ({ ctx, message }: { ctx: RunContext; message: string }) =>
   halted({ run: await failRun({ ctx, message }) });
-
-// Gate one reads the patch text before anything is cloned or applied. It over-reports, which is
-// the safe direction: a patch that merely quotes a `.github/` header is refused too. The export
-// runs `git add -A` in its own container, so host git never runs in the session checkout. It
-// resolves with the patch, or NOTHING_CHANGED, which no git patch can equal.
-export const stagePatch = async ({
-  ctx,
-  prepared,
-}: {
-  ctx: RunContext;
-  prepared: Prepared;
-}): Promise<Step<string>> => {
-  const { sandbox, git } = ctx.ports;
-  const exported = await attempt({
-    ctx,
-    what: 'patch export',
-    action: () =>
-      sandbox.exportPatch({
-        runId: ctx.claim.run.id,
-        sessionCheckoutPath: prepared.sessionCheckoutPath,
-        baseCommit: prepared.baseCommit,
-        signal: ctx.signal,
-      }),
-  });
-
-  // A stop during the export ends the run here, before the clone, the token and the apply.
-  if (ctx.signal.aborted) {
-    return refuse({ ctx, message: RUN_FAILURES.stoppedByOperator });
-  }
-
-  if (!exported.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
-  }
-
-  const patch = exported.value;
-
-  if (patch.trim() === '') {
-    return proceed(NOTHING_CHANGED);
-  }
-
-  const named = await attempt({
-    ctx,
-    what: 'patch paths',
-    action: () => git.exportPatchPaths({ patch }),
-  });
-
-  if (!named.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
-  }
-
-  if (touchesGithubDir({ paths: named.value })) {
-    ctx.runLog.write('Refused: the patch names a path under .github/');
-
-    return refuse({ ctx, message: RUN_FAILURES.githubDirChanged });
-  }
-
-  return proceed(patch);
-};
 
 // A fresh clone, so nothing the agent left in `.git` or a hook can run on the host. The default
 // branch may have moved since the checkout, so the branch is cut from the commit the checks ran

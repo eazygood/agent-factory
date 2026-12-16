@@ -31,13 +31,13 @@ const untrusted = ({ text, maxLength, note }: { text: string; maxLength: number;
 const untrustedTail = ({ text }: { text: string }) =>
   escapeDelimiters({ text: text.slice(-CHECK_OUTPUT_TAIL_CHARACTERS) });
 
-// What this session needs to know beyond the issue: how it came about. The previous session's
-// changes are still in the working tree, so a retry or a repair builds on them.
+// What this session needs to know beyond the issue: how it came about. A retry may have nothing
+// kept (the agent changed nothing or failed), so the line promises changes only if there are any.
 const sessionBriefSection = ({ brief }: { brief: SessionBrief }): string => {
   if (brief.kind === 'retry' && brief.previousFailure !== null) {
     const failure = escapeDelimiters({ text: brief.previousFailure });
 
-    return `The previous session ended: ${failure}. The working tree already holds that session's changes; continue from them.\n\n`;
+    return `The previous session ended: ${failure}. The working tree holds the latest kept changes, if there are any.\n\n`;
   }
 
   if (brief.kind === 'repair' && brief.failedCheck !== null) {
