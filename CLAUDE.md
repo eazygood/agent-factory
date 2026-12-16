@@ -8,8 +8,10 @@ GitHub intake is in: a signed webhook turns a `factory` label into a queued tick
 `AGENT=claude-headless` a worker takes that ticket, runs Claude Code in a Docker container (its
 model calls go through the worker's own proxy, which holds the key and meters usage), runs the
 repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket to
-Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill in
-`skills/factory`. Everything the simulated agent does is labelled SIMULATED.
+Done or Failed. A failed check or a failed agent session starts another agent session, up to 3 per
+run across claims. An issue keeps one branch and one pull request, and "Try again" on the dashboard
+queues a failed ticket onto them. The other real agent is a Claude Code session driven by the
+`/factory` skill in `skills/factory`. Everything the simulated agent does is labelled SIMULATED.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -56,8 +58,8 @@ works through (`entities/run-ports.ts`). Either replaces the other without touch
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-` and `delivery-manager` each call only their own repository. `intake-`, `worker-`,
-`external-run-`, `board-` and `run-lease-manager` compose them, and so do the six in
-`managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-manager`
+`external-run-`, `board-`, `ticket-retry-` and `run-lease-manager` compose them, and so do the six
+in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-manager`
 and `run-pipeline/pipeline-manager`. `timeline-manager` is the only way to write an event: it also
 bumps the ticket.
 

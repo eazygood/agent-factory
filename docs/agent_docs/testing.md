@@ -2,12 +2,12 @@
 
 ## Levels
 
-| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------- | --------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, and the headless adapters: agent prompt and stream parser, Docker, git, GitHub App, sandbox, workspace, run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the lease and its sweep (`run-lease*`, `headless-worker*`), the pull request outcome (`github-outcome`), the run log route, the usage writes and the board's usage totals, orphan-container cleanup, the worker's model proxy                                                                                                   |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, and the attempts list on the timeline                                                                                                                                                                                                                                                                                                                                                                                |
+| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------- | --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` flag, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the repair loop and its session cap (`github-run-session*`), one branch and pull request per issue and the publish retries (`github-run-publish*`, `github-run-pull-request`), the lease and its sweep, which requeues or fails a run (`run-lease*`, `headless-worker*`), the retry route (`ticket-retry*`), the recorded pushed commits, the pull request outcome (`github-outcome`), the run log route, the usage writes and the board's usage totals, orphan-container cleanup, the worker's model proxy                               |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the attempts list on the timeline, the sessions line, the session dividers and the Try again button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -83,18 +83,41 @@ outside the process.
   lands in `calls.jsonl` for the test to read. The Docker adapter's real `spawn`, line splitting
   and kill path run against it.
 - `fake-run-ports.ts`: `fakeRunPorts` is the seven ports of `entities/run-ports.ts` (workspace,
-  sandbox, git, GitHub, model access, janitor and log) with every call recorded, over `BASE_COMMIT`, `DEFAULT_BRANCH`, `PULL_REQUEST` and `BOT`. The model access port opens an empty
-  session and the janitor finds nothing, so a test that needs usage or containers overrides them. Its `fake-moving-branch.ts`
-  sibling is a default branch that gains a commit after the agent's checkout, to prove the publish
-  clone is cut from the commit the agent worked on.
+  sandbox, git, GitHub, model access, janitor and log) with every call recorded, over `BASE_COMMIT`,
+  `TREE_HASH`, `MERGE_COMMIT`, `DEFAULT_BRANCH`, `ISSUE`, `PULL_REQUEST` and `BOT`. The model access
+  port opens an empty session and the janitor finds nothing, so a test that needs usage or
+  containers overrides them. Its git port has no remote branch and its GitHub port no pull request.
+  `fake-workspace-dirs.ts` gives the workspace port the five directories of one claim without
+  touching a disk. `fake-moving-branch.ts` is a default branch that gains a commit after the run's
+  checkout, to prove the publish branch starts at the commit the checks ran on.
+- `fake-branch-remote.ts` and `fake-pull-requests.ts`: what a test hangs on the git and GitHub
+  ports when it needs a branch or a pull request that already exists. `fakeBranchRemote` is one
+  branch with a commit graph behind it and accepts a push only if it fast-forwards, as a push
+  without force does, so a test cannot pass by overwriting the branch. `fakePullRequests` answers
+  as GitHub does: the newest pull request for a branch in any state, a description replaced in
+  place, a reopen refused with 422 once the branch is gone.
+- `fake-waits.ts`: `instantWait` and `recordingWaits()` stand in for the publish backoff. Neither
+  waits; `recordingWaits` keeps the delays the pipeline asked for. `publish-retry-fixtures.ts` has
+  `BACKOFF_MS` and `failing({ times })`, a push or pull request call that rejects its first calls.
+- `publish-branch-fixtures.ts` and `publish-interruption-fixtures.ts`: `publishContext` builds a
+  claimed run that follows an earlier run of the same ticket, to publish on its own; `CAUSES` are a
+  stop and a lost lease (the sweep takes the run), and `interruptedAfter` lands one while a given
+  call is awaited.
+- `session-loop-fixtures.ts`: `briefRecordingAgent` is an agent that keeps every brief it was given
+  and answers from a list, `checksReturning` and `patchesExported` script the sandbox, and
+  `checkFailing` is a check that exited 1 with a given output tail.
 - `github-run-fixtures.ts`, `headless-worker-harness.ts` and `headless-worker-fixtures.ts`: a
   headless run through the real managers and the fake ports (`runHeadless`, `runScenario`,
   `claimConfiguredRun`), and the worker loop with `TEST_INTERVALS` far shorter than production's
   (`useHeadlessWorkers`, `queueRun`, `blockingAgent`). `WAIT_TIMEOUT_MS` is 5 s and `TEST_TIMEOUT_MS`
-  20 s. `run-lease-fixtures.ts` has `startHeadlessRun`, `setHeartbeatAge` and `LEASE_MS`.
+  20 s. `run-lease-fixtures.ts` has `startHeadlessRun`, `setHeartbeatAge`, `LEASE_MS`, and `startExpiredRun`
+  (a claimed run whose heartbeat is 3 minutes old, optionally with every session used).
 - `git-fixtures.ts`, `stub-git.ts` and `hostile-patches.ts`: real git. `useGitSandbox()` makes a
   bare remote with a seed commit and clones of it, so the git adapter runs real `git`.
   `useStubGit()` puts a `git` that sleeps `STUB_SLEEP_SECONDS` on the `PATH`, to prove the timeout.
+  `git-commit-fixtures.ts` builds commits from trees alone in the sandbox's base clone, and
+  `env-logging-git.ts` is a `git` that logs each call's arguments and `GIT_CONFIG_*` variables
+  before it runs the real one.
   `hostile-patches.ts` lists each hostile patch with the paths real git stages for it, and
   `describeAgainstRealGit` applies it in a real repository and requires every path git stages to
   be one the patch parser reported. Git judges the parser, not an opinion.
@@ -116,14 +139,23 @@ outside the process.
   started and stopped, and a janitor whose removal takes the container out of what is listed next,
   so a second cleanup sees what a real one would.
 - `run-usage-fixtures.ts` and `board-usage-fixtures.ts`: `fakeModelAccess` and the `STAND_IN`, live
-  and final usages for a run through the agent phase; `seedTicket` runs a ticket's attempts through
+  and final usages for a run through the agent phase; `seedTicket` puts a ticket's runs through
   the real usage writes, and `readBoard` and `readTimeline` read the API.
 - `watchdog-harness.ts`: `useWatchdogHarness()` runs `docker/agent-watchdog.sh` against a counter
   file the test controls and reports the exit code, the time and stderr; it kills whatever a test
   leaves running.
 - `github-outcome-fixtures.ts`: `pullRequestClosed` and `closePullRequest` build and deliver a signed
   `pull_request` `closed` payload for a `factory/issue-` branch; `seedReviewTicket` leaves a ticket
-  in Review with the run that opened the pull request.
+  in Review with the run that opened the pull request, `seedRetryRun` adds the later run of the
+  same ticket that holds the same pull request number, and `seedOtherRepoRun` one in another repo.
+- `ticket-retry-fixtures.ts`, `ticket-retry-request.ts` and `ticket-retry-race.ts`:
+  `seedRetryableTicket` leaves a failed ticket whose run used every session, with one option per
+  condition a test can break; `postRetry` sends the request with `DASHBOARD_HEADERS` (the dashboard's
+  own origin, no credential) or `TOKEN_HEADERS`; `retryTwiceAfterBothReadTheTicket` holds two retries
+  at the run insert, so the unique index, not timing, decides.
+- `agent-prompt-fixtures.ts`, `sandbox-check-fixtures.ts`: `sessionBrief`, `promptFor` and
+  `blockBetween` build a prompt for a brief and read a delimited block out of it; `checkInput` is a
+  check request for the sandbox adapter.
 
 The unit tests that run real git have no timeout of their own, so Vitest's default 5 s applies. On a
 loaded machine one can exceed it: rerun the file alone before reading it as a failure.
@@ -172,8 +204,8 @@ Integration tests, all through the real app with signed requests (`WEBHOOK_ENV`)
   nothing; a label while a run is active records a `duplicate_ignored` event and no new run; two
   concurrent deliveries leave one ticket and one run.
 - `github-trigger-retry.test.ts`: a `failed` ticket labelled again is retried with a fresh
-  snapshot; a relabel from `review` is ignored and keeps the snapshot; a failed ticket another
-  delivery already requeued is left alone.
+  snapshot, and a relabel retry gets a fresh session budget; a relabel from `review` is ignored and
+  keeps the snapshot; a failed ticket another delivery already requeued is left alone.
 - `github-trigger-limits.test.ts`: the 20-runs-per-day cap stops the next label and counts only the
   last 24 hours; a null body stays null and an oversized one is cut; the simulated worker never
   claims a `claude-headless` run.
@@ -199,14 +231,21 @@ the manager tests hand the run `fakeRunPorts`.
 
 Unit tests, no database:
 
-- `agent-prompt.test.ts`: the issue sits in one pair of delimiters, the instructions outside it,
-  and a delimiter inside the title or body is escaped, so the issue cannot close its own block.
+- `agent-prompt*.test.ts`: the issue sits in one pair of delimiters, the instructions outside it,
+  and a delimiter inside the title or body is escaped, so the issue cannot close its own block. A
+  first or restart session gets exactly the prompt written before sessions had a brief; a retry
+  says how the previous session ended, before the untrusted issue; a repair names the failed check
+  and wraps its output in a pair of delimiters of its own. The delimiters are escaped to their
+  entity form in the output, the check name and the issue alike, and the output is cut to its last
+  `CHECK_OUTPUT_TAIL_CHARACTERS`, so a delimiter cut in half cannot close the block.
 - `claude-stream-parser*.test.ts`, `headless-agent-*.test.ts`: a `stream-json` line becomes a
   `file_inspected` (`Read`, `Glob`, `Grep`) or `edit_prepared` (`Edit`, `Write`) step; `Bash`,
   unknown tools and anything malformed are not steps. The container gets only the environment its
   model session built (the proxy address and the stand-in, never the real key), the command runs
   under `agent-watchdog` and is an argv array, a clean exit succeeds, a timeout or `error_max_turns` is the limit
-  message, any other failure is the error message, and no stream text reaches the outcome.
+  message, any other failure is the error message, and no stream text reaches the outcome. The
+  adapter builds the prompt it gives `claude` from the session brief (`headless-agent-adapter.test.ts`);
+  the simulated agent ignores the brief.
 - `docker-adapter*.test.ts`, `line-splitter.test.ts`: one throwaway container with the fixed flags,
   environment values passed through the child's environment and never argv, a timeout or an abort
   runs `docker kill` and a container that ignores it is sent SIGKILL, and lines split across
@@ -216,18 +255,51 @@ Unit tests, no database:
   `.git/config`, a URL or an error, the developer's `GIT_*` variables and global config are
   scrubbed, a timeout or an abort kills git, and the patch parser reports every path git would
   stage, quoted, renamed and framed ones included, so the `.github/` guard cannot be walked around.
-- `github-app-*.test.ts`: the App JWT, a one-repository installation token, the default branch, the
-  bot identity, opening the pull request and requesting the review; every request has a timeout and
-  takes the run's signal, and no error carries the JWT, the key, the token or a response body.
+- `git-adapter-checkouts`, `-apply-patch`, `-fetch-branch`, `-merge-commit`, `-changed-paths-head`,
+  `-push`: `cloneLocal` clones the host-only base clone with `--no-hardlinks`, so the checkout
+  shares no object file with it, leaves a clean detached HEAD at the commit and rejects a commit the
+  source lacks and a value that is not a full object id; `applyPatch` returns the tree it made, leaves
+  the change staged with HEAD unmoved and fails a patch that does not apply with a generic error;
+  `fetchRemoteBranch` returns null for a branch the remote lacks and the tip for one it has (a slash
+  in the name is fine, a longer name ending the same way is not mistaken for it) and rejects when
+  the remote cannot be reached; `createCommitFromTree` makes a commit with the given tree, the exact
+  parents in order, the given author and message, and moves no branch, HEAD or index;
+  `treeOfCommit` returns a commit's tree; `changedPaths` compares the base with a given head;
+  `pushCommit` pushes `<sha>:refs/heads/<branch>` and nothing that forces, and rejects a commit that
+  does not contain the branch's tip.
+- `github-app-*.test.ts`: the App JWT, a one-repository installation token (contents, pull requests
+  and issues), the default branch, the bot identity, reading an issue (`fetchIssue`: title, body and
+  state), looking a pull request up by branch (`findPullRequestByBranch`: every state, the newest by
+  number, merged when GitHub gives a merge time, null when there is none), opening one, updating one
+  (`updatePullRequest`: the body only, and the state too when it reopens) and requesting the review;
+  every request has a timeout and takes the run's signal, and no error carries the JWT, the key, the
+  token or a response body.
 - `sandbox-adapter*.test.ts`, `patch-collector.test.ts`: a check and the patch export each run in
   their own container with no environment, and the export is refused one byte past
-  `EXPORT_PATCH_MAX_BYTES`.
+  `EXPORT_PATCH_MAX_BYTES`. A check returns the last characters of its output, stdout and stderr in
+  arrival order, cut through a line when it must be and empty when it printed nothing; the log gets
+  all of it (`sandbox-adapter-check-output.test.ts`).
 - `workspace-adapter*.test.ts`, `run-log-adapter*.test.ts`, `run-log-reader-adapter.test.ts`,
-  `redaction.test.ts`: directories and the log are owner-only, `remove` deletes the checkout and the
-  publish clone and keeps the log, retention removes run directories past the age and follows no
-  symlink, the log redacts every registered secret and token shape before it writes (a secret
-  registered later applies to later lines only), and the reader serves only an absolute path inside
-  the workspaces directory.
+  `redaction.test.ts`: directories and the log are owner-only, each claim has a directory of its own
+  and the claims of a run share one log, a claim number is validated and a path-traversal one never
+  reaches a path, `resetCheckout` empties one checkout and leaves the other claims, the log,
+  `control/` and `publish/` alone, `remove` deletes every claim directory and keeps the run
+  directory and its log, retention removes run directories past the age and follows no symlink, the
+  log redacts every registered secret and token shape before it writes (a secret registered later
+  applies to later lines only) and `redact` does the same to a text without touching the disk, and
+  the reader serves only an absolute path inside the workspaces directory.
+- `session-policy.test.ts`, `publish-retry.test.ts`, `model-usage-total.test.ts`: the fixed
+  messages that open and end a session, the failure texts, and which agent failures another session
+  may retry (a check failure is never recognised from its text); the publish backoff, one wait
+  between each pair of tries, and `abortableSleep` ending at once or early when its signal aborts;
+  `addModelUsage` adds two usages, lists each model once, sorted, and changes neither input.
+- `same-origin-or-token.test.ts`, `retry-refused-error.test.ts`: the retry route's gate, on its own
+  without the global guards, lets through the API token (a foreign `Origin` beside it included) and
+  an `Origin` of the API's own host (a wrong token or same-origin Fetch Metadata beside it
+  included); it answers 401 with the fixed message for no headers, a wrong token, an `Origin` of
+  another host or port, `null`, an empty or non-URL `Origin`, and an own-host `Origin` that Fetch
+  Metadata marks cross-site. With no token configured, `Bearer null` and an empty token get 401 and
+  its own `Origin` passes. The refusal error carries its code, status and message.
 - `heartbeat*.test.ts`: renewal every interval, a lost lease stops the timer and calls `onLost`
   once, a thrown renewal is retried and is not a lost lease, and `stop` waits for a renewal in
   flight.
@@ -248,37 +320,100 @@ Unit tests, no database:
 
 Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 
-- `github-run.test.ts`, `-agent`, `-checks`, `-github-dir`, `-publish`, `-publish-failures`,
-  `-base-commit`: a repo with no checks fails before any spend; each failure ends the run with its
-  fixed message and puts the cause in the log only; the agent's steps and each check are events of
-  the worker, never simulated; the first failing check stops the rest; gate one refuses a patch
-  that renames a file out of `.github/` or edits `.GitHub/` before the publish clone, and gate two
-  refuses a commit whose changed paths hold `.github/` in any spelling before the push; the publish
-  clone is cut from the commit the checks ran on even if the default branch moved; the pull request
-  is opened from `factory/issue-<n>-run-<runId>`, the owner is asked to review, and the workspace
-  is removed after success and kept after every failure.
+- `github-run.test.ts`, `-agent`, `-checks`, `-github-dir`, `-base-commit`, `-export-order`,
+  `-publish`, `-publish-failures`: a repo with no checks fails before any spend; each failure ends
+  the run with its fixed message and puts the cause in the log only; the agent's steps and each
+  check are events of the worker, never simulated; the first failing check ends the session and a
+  check that could not run ends the run, as another session could not fix that; the patch is
+  exported before the first check; a blank patch is retried and the run gives up at the cap; gate
+  one refuses a patch that renames a file out of `.github/` or edits `.GitHub/` before the publish
+  clone, and gate two refuses a commit whose changed paths hold `.github/` in any spelling before
+  the push; a commit that differs from the base in no path fails as changed nothing; the publish
+  clone is cut from the commit the checks ran on even if the default branch moved; the session
+  checkout is recorded as the workspace and removed after success, and kept after every failure.
+- `github-run-prepare.test.ts`: the workspace is prepared for the claim number the run is on; the
+  issue is fetched once, after the token is minted and before anything is cloned, and its current
+  title and body are stored and handed to the agent; a closed issue fails before any agent call or
+  model session, and one that cannot be fetched fails with the clone message, the cause in the log
+  only; the default branch is cloned into the host-only base clone, both checkouts are cut from the
+  commit taken there, and the branch is named after the issue alone and recorded.
+- `github-run-sessions.test.ts`, `-session-cap`, `-session-checkouts`, `-session-kept-work`: a failed
+  check is repaired by a second session and an agent that changed nothing is retried; the check
+  output reaches the prompt redacted and never the timeline; a change under `.github/` ends the run
+  at once; the checks run in a fresh checkout of base plus the patch, and a repair starts from base
+  plus the previous patch only; three sessions per run is the cap, shared by every kind of failure,
+  and the run then fails with `Gave up after 3 agent sessions`; a restarted claim labels its first
+  session `restart`, and a session writes nothing after the sweep requeued its run, not even a check
+  event; the work a time limit left behind starts the retry, survives a later session that exports
+  nothing, and is never checked or published when every session hit the limit; the retry still
+  happens when that export fails, a plain agent error keeps nothing, `.github/` in the kept work
+  ends the run at once, and a stop during the export ends it as stopped by the operator.
+- `github-run-publish-branch.test.ts`, `-publish-final`, `-publish-retry`, `-publish-retry-state`,
+  with `fake-branch-remote.ts`: the first publish creates `factory/issue-<n>` from the base, a later
+  run merges onto the branch it finds, and the pushed tree is exactly the one the checks ran on; a
+  branch with commits the factory did not make is refused and not retried; a crash between recording
+  a commit and pushing it does not block the next run, and a push that landed but timed out is
+  recognised; a failing push, pull request or review request is tried again, at most three tries;
+  a change under `.github/`, a commit that changes no path and a tree other than the tested one fail
+  on the first try, while a publish clone that cannot be made is retried; every try starts from an
+  empty publish directory, does not commit twice when an earlier push landed, does not go on once
+  the sweep has taken the run, and a stop during the wait ends the run as stopped by the operator.
+- `github-run-pull-request.test.ts`, `-publish-clearance`, with `fake-pull-requests.ts`: the first
+  publish opens a pull request, a later run updates the open one and reopens a closed one (opening a
+  new one when GitHub refuses the reopen), a merged one fails the run without a reopen, a pull
+  request opened before a crash is found by its branch, and a ticket whose earlier pull request
+  used a run-id branch gets a new one; every pull request write is cleared against a stop and a
+  lost lease right before it, so neither lands while the lookup or a refused reopen is awaited, and
+  no review is requested when a stop lands while the pull request is opened.
 - `github-run-stop.test.ts`, `github-run-lease.test.ts`: a stop (operator) or a lost lease at each
-  phase (first clone, agent, check, export, publish clone, push, pull request) ends the run
+  phase (first clone, agent, check, export, publish clone, commit, push, pull request) ends the run
   without the next side effect: nothing is pushed or opened after it.
-- `github-run-lock-order.test.ts`: with `query-capture.ts`, no step or check event sits inside a
-  transaction that writes the run, and the run row is written before the event in the success and
-  the failure transaction.
-- `run-lease.test.ts`, `run-lease-sweep.test.ts`, `run-lease-migration.test.ts`,
-  `run-renew-timeout.test.ts`: renewal and finish are fenced on `worker_id` and `running`; the sweep
-  fails a run whose heartbeat is 3 minutes old with one `run_finished`, leaves a recent beat, a null
-  beat and a `claude-code` run alone, gives each expired run to exactly one of two concurrent sweeps,
-  skips a row another transaction holds, rolls back whole when the event write fails, and cuts the
-  old owner off; a renewal on a locked row rejects within `RUN_RENEW_QUERY_TIMEOUT_MS` instead of
-  hanging.
+- `github-run-lock-order.test.ts`: with `query-capture.ts`, no agent step sits inside a transaction
+  that writes the run, and the run row is written before the event in every session, check and
+  success transaction and when the run gives up.
+- `run-lease.test.ts`, `run-lease-sweep.test.ts`, `-requeue`, `-sweep-rollback`,
+  `run-lease-migration.test.ts`, `run-renew-timeout.test.ts`: renewal and finish are fenced on
+  `worker_id` and `running`; the sweep requeues a run whose heartbeat is 3 minutes old while it has
+  sessions left, ending its session and recording `run_requeued`, and a worker claims it again and
+  restarts it; it fails the run at the cap with the session ended, one `run_finished` and the
+  ticket failed, and a fourth session is never claimed; usage stays complete for a run that died
+  before the agent started or after its final usage, and turns incomplete once a session lost its
+  usage; it leaves a recent beat, a null beat and a `claude-code` run alone, gives each expired run
+  to exactly one of two concurrent sweeps, skips a row another transaction holds, leaves a run that
+  is no longer running alone, rolls back whole when recording `run_finished` or `run_requeued`
+  fails, and cuts the old owner off; a renewal on a locked row rejects within
+  `RUN_RENEW_QUERY_TIMEOUT_MS` instead of hanging.
 - `headless-worker*.test.ts`: the worker sweeps when it starts and on its interval, claims only
-  runs reserved for `claude-headless`, stops its agent when the heartbeat finds the lease lost,
-  keeps working through renewals that throw, fails the run in flight as stopped by the operator
-  when told to stop and resolves only after the renewal in flight settles, and removes the ticket's
-  earlier workspaces before a run and the ones past the retention once, when it starts.
+  runs reserved for `claude-headless`, requeues an expired run that appears after it started, fails
+  an expired run of another worker that has no session left as soon as it starts, stops its agent
+  when the heartbeat finds the lease lost, keeps working through renewals that throw, fails the run
+  in flight as stopped by the operator when told to stop and resolves only after the renewal in
+  flight settles, and removes the ticket's earlier workspaces before a run and the ones past the
+  retention once, when it starts.
 - `github-outcome.test.ts`: a merged pull request on a `factory/issue-` branch moves the ticket to
-  Done and a closed one to Failed, each with one event and the run left as it was; a redelivery
-  records one event; another branch, an unknown number, another repo's number and an unreadable
-  payload change nothing; a relabel after a closed PR queues a new run.
+  Done and a closed one to Failed, each with one event and the run left as it was; the event goes on
+  the ticket's latest run when a retry shared the pull request, and never on a later run of another
+  repo with the same number; a redelivery records one event; another branch, an unknown number,
+  another repo's number and an unreadable payload change nothing; a relabel after a closed PR
+  queues a new run.
+- `run-pushed-commits.test.ts`: `appendPushedCommit` records commits in order and a commit once,
+  and returns null and records nothing for another worker or a run no longer running;
+  `findPushedCommitsForTicket` lists the commits of every run of the ticket and of no other.
+- `run-sessions-migration.test.ts`, `event-types-migration.test.ts`: the session columns arrive with
+  their defaults and go on the way down; the `events.type` check accepts every event type the
+  contracts know and refuses one nobody declared, and `down` steps past rows of the new types and
+  brings the old check back.
+- `ticket-retry*.test.ts`: a retry queues a headless run with a fresh session budget, moves the
+  ticket to `queued` and records `dashboard` as who queued it; an unknown ticket is refused as not
+  found and writes nothing; two retries at once queue one run; the refusals come in a fixed order
+  (not `failed`, not the headless agent, repo disconnected, the daily limit, a run already active),
+  each reported once the one before is fixed. Through the route: 202 with the new run id to a
+  request from the dashboard's `Origin` or with the API token, 202 for the dashboard even with a
+  wrong token, and 401 with neither (a wrong token and no `Origin` included), before the ticket is
+  looked up; 403 for a foreign or `null` `Origin` or a cross-site Fetch Metadata header, the API
+  token beside it or not; 409, 429, 400 and 404 for their causes; with no `FACTORY_API_TOKEN` the
+  dashboard's own `Origin` still gets 202, and no authorization header, `Bearer null`, an empty
+  token or the bare scheme gets 401.
 - `run-log-route.test.ts`: the log is plain text, never sniffed or cached, markup served as bytes; a
   deleted file, no stored path and an unknown run are 404 without naming the path; a bad id is 400;
   a path outside the directory, a symlink, a sibling directory that shares the prefix and a pipe
@@ -287,9 +422,11 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 - `repo-config-auth.test.ts`: `PATCH /api/repos/:repoId/config` is 401 without the right token,
   before it validates the body, and is closed when no `FACTORY_API_TOKEN` is set; reads need no
   token.
-- `run-summary-fields.test.ts`: a run on the board carries its pull request, its workspace path and
-  whether it has a log, never the log path itself; a simulated run carries none. `run-find-by-ticket.test.ts`
-  returns a ticket's runs newest first.
+- `run-summary-fields.test.ts`, `board-routes.test.ts`: a run on the board carries its pull request,
+  its workspace path, whether it has a log and the sessions it started (zero before the first),
+  never the log path itself; a simulated run carries none of the first three. A failed headless
+  ticket is `retryable` on the board and on its timeline, and a failed simulated one, one in review
+  and one with no run are not. `run-find-by-ticket.test.ts` returns a ticket's runs newest first.
 
 ## Usage monitoring tests
 
@@ -359,24 +496,27 @@ Integration tests, over Postgres:
   changes nothing once the run is failed or owned by another worker, the `billing` check rejects
   other values, and the migration adds nullable columns of the listed types and drops them on the
   way down.
+- `run-usage-sessions.test.ts`: a second session adds to the first, a second start keeps a cost
+  that is unknown instead of zeroing it, and the time the first session started is kept.
 - `github-run-usage*.test.ts`: the agent phase stores `agent_started_at` before the agent runs and
   the final usage after; a lost lease before the start closes the session and runs nothing; a
   session that cannot open fails the run without a close; one that cannot close keeps the outcome and
   writes no final; a failed save is logged and changes nothing; the stand-in is redacted from the
   log; the final save waits for a live save in flight.
 - `board-usage.test.ts`, `board-usage-state.test.ts`, with `board-usage-fixtures.ts`: a card totals
-  its attempts, flags `atLeast` and `costUnknown`, and has no total when no attempt reached the
-  agent; the timeline lists the attempts newest first; the SQL state of every combination of final
-  write, unknown calls and status agrees with `usageStateOf`; and, with `query-capture.ts`, the board
+  its runs, flags `atLeast` and `costUnknown`, and has no total when no run reached the agent; the
+  timeline lists the runs newest first; the SQL state of every combination of final write, unknown
+  calls and status agrees with `usageStateOf`, and a run marked incomplete stays `atLeast` for good; and, with `query-capture.ts`, the board
   costs the same number of queries for 1 ticket and for 20, with exactly one aggregate query.
 - `headless-worker-proxy.test.ts`: the worker starts the proxy before it claims, stops it after the
   run in flight and not before, and when the proxy cannot start it fails at once, claiming and
   sweeping nothing.
 - `orphan-containers*.test.ts`, `orphan-selection.test.ts`: the containers of failed, finished,
   missing and stale runs are removed and one of a running run with a fresh heartbeat is kept; at
-  start the worker also removes the containers labelled with its own id; it claims nothing until that
-  cleanup is done, and a cleanup that fails is only logged; the selection reads every run in one
-  query and never writes.
+  start the worker also removes the containers labelled with its own id; it cleans again after a
+  sweep that requeued a run; it claims nothing until that cleanup is done, and a cleanup that fails
+  is only logged; a container labelled with a worker that no longer owns its run is an orphan; the
+  selection reads every run in one query and never writes.
 
 ## Concurrency tests
 
@@ -386,7 +526,8 @@ or `SKIP LOCKED`:
 - the same issue submitted concurrently gives one ticket, one run and N-1 `duplicate_ignored`
   events; the same number in two repos gives two tickets (`intake.test.ts`);
 - 8 concurrent claimers on one queued run: exactly one wins; 20 runs and 5 claimers: every run
-  claimed exactly once; a run locked by another transaction is skipped, not waited on
+  claimed exactly once; a run locked by another transaction is skipped, not waited on; a claim
+  counts one claim and one session, and a run at the session cap is never claimed
   (`claiming.test.ts`);
 - the simulated worker skips a run reserved for another agent and takes the next unreserved one
   (`agent-reservation.test.ts`);
@@ -401,8 +542,12 @@ or `SKIP LOCKED`:
   writes nothing, so a run cannot get a second, agent-reported `run_finished`
   (`external-simulated-run.test.ts`);
 - two sweeps at once give each expired run to exactly one of them, a run another transaction holds
-  is skipped and swept once released, and after the sweep the old owner's `renewLease` and
-  `recordPullRequest` return null (`run-lease-sweep.test.ts`);
+  is skipped and swept once released, and after the sweep, whether it requeued the run or failed it,
+  the old owner's `renewLease` and `recordPullRequest` return null (`run-lease-sweep.test.ts`);
+- a run whose worker died is requeued once, and when it is no longer running by the time the
+  requeue reaches it, the requeue leaves it alone (`run-lease-requeue.test.ts`);
+- two retries of one failed ticket at once, whether the same request twice or fired together, queue
+  one run, and the second gets a refusal (`ticket-retry.test.ts`);
 - a renewal on a run row someone else has locked rejects within about a second and cancels its
   query instead of hanging (`run-renew-timeout.test.ts`);
 - a merged pull request delivered twice records one outcome event (`github-outcome.test.ts`).
@@ -434,6 +579,21 @@ the test. `test/render.tsx` renders under a fresh `QueryClient` (`renderWithQuer
 components with a `<Link>`); route tests build the real router over a memory history. Cover every
 reachable empty, loading and error state of every screen, the SIMULATED badge, the agent chip and
 the "reported by agent" label (`agent-labels.test.tsx`).
+
+The repair loop and retry add four files and extend two. `try-again-button.test.tsx`: one empty
+JSON `POST` to the ticket's retry path; the button is disabled while the request is pending, and
+two clicks before it can render disabled send one request; it is usable again once a refusal has
+been answered; a queued retry marks every board and only that ticket's timeline stale; the text of
+an unexpected server error stays off the screen, an unreachable API is named, and an answer that
+breaks the contract counts as a failure and invalidates nothing. `sessions-line.test.tsx`: the
+`<n> of 3 sessions` line, and nothing before the first session or for a simulated run.
+`timeline-sessions.test.tsx`: "Try again" sits right after the Attempts table when the ticket is
+retryable and is absent otherwise, queueing reloads the ticket and drops it, the sessions show in
+the header, and each session start is a divider that shows only its message and keeps SIMULATED
+when the server marked it. `ticket-card.test.tsx` adds the button beside the card link and never
+inside it, on a failed retryable ticket only, and the sessions count on a card whose run started
+one. In `packages/contracts`, `workflow.test.ts` covers the event types and `ticket.test.ts` the
+`sessionsStarted` and `retryable` fields.
 
 ## The `/factory` skill: a manual walkthrough
 
@@ -504,7 +664,10 @@ so run it against a private test repo before trusting the headless agent.
 **What has been run.** Four real runs (`claude-sonnet-5-5`, an Anthropic key, Colima with a host
 mount, a throwaway GitHub repo) covered checks 1, 2, 6, 7, 8 and 9, and the dead-worker half of
 check 3. Each run made 3 model calls, none unknown, all on Sonnet, and the factory's cost matched
-Claude Code's own `total_cost_usd`. Not yet done:
+Claude Code's own `total_cost_usd`. Those runs predate the repair loop: one agent session per run,
+a branch named for the run and the old checkout layout. The checks below describe what the code now
+does, and the repair loop and retry have not been run for real (see
+[Repair loop and retry](#repair-loop-and-retry-not-yet-run)). Not yet done:
 
 - **Check 4 and check 5.** Two workers with long checks, and Ctrl-C, have not been run.
 - **Check 3 end to end.** The watchdog ended an isolated container of the real image 61 s after its
@@ -536,17 +699,22 @@ Treat everything not listed as done as unverified, and expect to fix something.
 4. `docker compose up -d --wait postgres && pnpm db:migrate && pnpm dev`, then `pnpm smee` in a
    second terminal and `pnpm worker` in a third. `pnpm db:migrate` matters after pulling: the
    `runs.heartbeat_at` column comes from `20261211000001_run_lease.ts`, a worker on the older
-   schema fails at its first claim, and the usage columns come from `20261214000001_run_usage.ts`,
-   without which the usage writes fail. For two workers, give each its own id:
+   schema fails at its first claim, the usage columns come from `20261214000001_run_usage.ts`,
+   without which the usage writes fail, and the session columns come from
+   `20261216000001_run_sessions.ts` (a claim writes `claim_count` and `sessions_started`, so a
+   worker on the older schema fails there too), with the new event types in
+   `20261216000002_event_types.ts`. For two workers, give each its own id:
    `WORKER_ID=headless-a pnpm worker` and `WORKER_ID=headless-b pnpm worker`. Each worker starts its
    own model proxy before it claims anything.
 
 ### Docker mounts
 
-The agent's container sees its control directory through a bind mount of a directory under
-`FACTORY_WORKSPACES_DIR`. A Docker VM that does not share that path with the host (under Colima, a
-path outside the VM's `mounts`, or `mounts: null`) gives the container an empty directory instead
-of an error, and every agent would then be ended by its watchdog after a minute.
+The agent's container sees its session checkout (read-write, at `/workspace`) and its control
+directory (read-only) through bind mounts of directories under `FACTORY_WORKSPACES_DIR`, both
+inside the claim's own `claim-<n>/` directory. A Docker VM that does not share that path with the
+host (under Colima, a path outside the VM's `mounts`, or `mounts: null`) gives the container an
+empty directory instead of an error, and every agent would then be ended by its watchdog after a
+minute.
 
 So the headless worker checks before it claims anything, right after its model proxy starts: it
 writes a sentinel file to a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR`, runs one
@@ -580,22 +748,25 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    as the owner. The card goes Queued, In progress, then Review. The timeline shows the claim, the
    files the agent read and edited, one `check_ran` per stored check, `Pull request #<n> opened`
    and `The pull request is ready for review`, none of it SIMULATED. On GitHub there is a branch
-   `factory/issue-<n>-run-<runId>` and a pull request (not a draft) with the issue's title, a body
-   with each check's exit code and `Closes #<n>`, the owner as a requested reviewer, and a commit
-   authored by the App's bot. The card has a "PR" chip and the ticket page a "Pull request" link. The run's `repo/` and `publish/`
-   directories are gone, and `control/` and `run.log` are there; `grep -c sk-ant run.log` prints 0. The card has a
-   usage line, for example `210K tokens · $0.52`: while the agent works it grows and ends with
+   `factory/issue-<n>` and a pull request (not a draft) with the issue's title, a body with each
+   check's exit code and `Closes #<n>`, the owner as a requested reviewer, and a commit authored by
+   the App's bot. The card has a "PR" chip and the ticket page a "Pull request" link, and the card
+   shows `1 of 3 sessions`. The run's `claim-<n>/` directory is gone and `run.log` is there;
+   `grep -c sk-ant run.log` prints 0. The card has a usage line, for example `210K tokens · $0.52`: while the agent works it grows and ends with
    `running`, and once the card is in Review the `running` is gone and, normally, there is no `≥`. The ticket
    page lists the run under "Attempts" with its state `exact` and the model ids it used. The
    ids are `claude-sonnet-5-5`, with at most a Haiku beside it; an Opus or Fable entry means the pin
    did not hold. Compare the cost with the figure on the provider's usage page for the key: the
    factory's number comes from its own price table, and this is the first time it meets a real
    bill.
-2. **A failing check fails the run.** Store a check that fails, for example `exit 1`, and label
-   another issue. The card lands in Failed with `Check "<name>" failed (exit 1)`, and the ticket page offers
-   "View log", which opens the log as plain text, and the workspace path with "Copy path". The `repo/`
-   directory is still on disk. Nothing was pushed (`git ls-remote origin 'factory/*'`).
-3. **A killed worker's run is failed after the lease, and its container stops itself.** Start a
+2. **A check that never passes ends the run after three sessions.** Store a check that fails, for
+   example `exit 1`, and label another issue. A failing check starts a repair session, so each of
+   the three sessions ends with a `Check "<name>" failed (exit 1)` event, and the card lands in
+   Failed with `Gave up after 3 agent sessions` and `3 of 3 sessions`. The ticket page offers "View
+   log", which opens the log as plain text, the workspace path with "Copy path", and "Try again",
+   which the board card offers too. The `claim-<n>/session/` directory is still on disk. Nothing was
+   pushed (`git ls-remote origin 'factory/*'`). The four real runs predate this behaviour.
+3. **A killed worker's run is requeued after the lease, and its container stops itself.** Start a
    run whose agent works for a few minutes. Give it real work, such as a feature with several
    files: an issue that asks for `sleep 60` does not do it, because the agent treats the issue text
    as untrusted and skips the command. While it is In progress, `kill -9` the worker's node
@@ -604,16 +775,17 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    after `WATCHDOG_STALE_SECONDS` (60 s, then 5 s of grace before it is killed), and the container is
    removed. The card stays In progress. Start a worker again, or leave a second one running. About
    `RUN_LEASE_MS` (2 minutes) after the last heartbeat, the next sweep (at the new worker's start,
-   then every minute) fails it: Failed, with `The worker stopped before the run finished`. Its usage
-   line starts with `≥` and its row under "Attempts" reads `at least`, because no final usage was
-   written. A container the
-   watchdog did not stop shows in `docker ps -a --filter label=agent-factory.managed=1`. The
-   cleanup runs when a worker starts and right after a sweep that failed a run, so one that is
-   still listed after the sweep failed this run is a bug. A worker killed later, between the push
-   and the pull request, leaves the sweep with the same `The worker stopped before the run
-finished` and the usage already final (no `≥`), but the branch `factory/issue-<n>-run-<runId>`
-   stays on GitHub with no pull request, and a later run pushes to a branch named for its own run
-   id. That orphan is known and unhandled until a retry reuses the branch and PR.
+   then every minute) requeues it with `The worker stopped; the run was queued again`: the card
+   goes back to Queued, and a worker claims the run again and starts a `restart` session, counted as
+   `2 of 3 sessions`. Its usage line starts with `≥` and its row under "Attempts" reads `at least`,
+   because the first session's final usage was never written. A container the watchdog did not stop
+   shows in `docker ps -a --filter label=agent-factory.managed=1`. The cleanup runs when a worker
+   starts and right after a sweep that requeued or failed a run, so one that is still listed after
+   the sweep took this run is a bug. A run whose worker dies in all three sessions is failed by the
+   third sweep with `Gave up after 3 agent sessions`. A worker killed later, between the push and the
+   pull request, leaves the branch `factory/issue-<n>` on GitHub with no pull request and the usage
+   already final (no `≥`); the requeued run publishes onto that branch (a merge commit, unless the
+   earlier push already holds the tested tree) and opens the pull request.
 4. **Two workers do not fail each other's live runs.** Run `headless-a` and `headless-b`, label two
    issues and give both a `sleep 200` check, so each run outlives the lease. Both reach Review. Each
    worker's heartbeat, every `RUN_HEARTBEAT_INTERVAL_MS` (30 s), is the only thing keeping its run
@@ -642,6 +814,34 @@ merging`.
    401 (with an OpenRouter key send `Authorization: Bearer <stand-in>` instead). A `GET` to any
    other path answers 403. Neither reaches the provider, so neither spends anything.
 
+### Repair loop and retry (not yet run)
+
+None of this has run against the real image, GitHub or a model. The tests stand in for all three.
+
+**Before the first run.** The Colima host mount has been removed and has to be put back, or the
+worker stops at start with `SENTINEL_NOT_VISIBLE` ([Docker mounts](#docker-mounts)). The first real
+run must also confirm that the agent container, at uid 1000, can write into the `claim-<n>/session/`
+directory the worker recreates for each session; no test covers that.
+
+Run them against the private test repo, with `claude-sonnet-5-5`:
+
+1. **NOT YET RUN: a clear issue is one session.** Label a small, clear issue. One session, the
+   checks pass, and the pull request is ready for review on `factory/issue-<n>`.
+2. **NOT YET RUN: a failed check is repaired.** Use an issue whose first session fails a check. A
+   repair session follows with the check's output in its prompt, and the same run publishes.
+3. **NOT YET RUN: an impossible issue gives up.** Label an issue no change can satisfy. Three
+   sessions run, the run fails with `Gave up after 3 agent sessions`, and nothing is pushed.
+4. **NOT YET RUN: a killed worker's run is requeued.** `kill -9` the worker mid-agent, as in
+   check 3 of [The checks](#the-checks). The sweep requeues the run, a worker restarts it, and the
+   new session is counted.
+5. **NOT YET RUN: Try again reuses the branch and the pull request.** Close the pull request: the
+   ticket is Failed. Press "Try again" on the board. The same branch gets a merge commit, the pull
+   request is reopened, the history is kept and nothing is force-pushed.
+6. **NOT YET RUN: foreign commits are refused.** Push a commit to the branch by hand, then retry.
+   The run fails with `The branch has commits the factory didn't make`.
+7. **NOT YET RUN: a relabel is a retry.** Label a Failed ticket again. It behaves as "Try again"
+   does in check 5.
+
 ### What only the real thing can show
 
 Look for these during the checks above. None is covered by a test. Each says what the first real
@@ -650,16 +850,19 @@ runs showed.
 - **The real `claude -p` run.** Worked: the agent started, steps appeared on the timeline, and the
   `stream-json` parsing gave the same cost as Claude Code's own result. Not seen yet: a run that
   edits nothing (`The agent changed nothing`) and a stalled or turn-limited run (`The agent hit its
-time or turn limit`).
+time or turn limit`); each now ends its session and starts a retry.
 - **The patch export.** Worked: the script in the real image produced patches that opened two
   pull requests. A failure here reads `Publishing to GitHub failed` and the cause is in `run.log`.
   The first pull request also carried a `pnpm-lock.yaml` nobody asked for; the second changed only
   the two files the agent edited. The cause of the stray file has not been found, so look at the
   file list of each pull request.
-- **Who owns the mount.** Worked on Colima with a host mount: the agent at uid and gid 1000:1000
-  wrote to `<run>/repo`. A native Linux host, where the worker's uid is not 1000, is untried.
-- **The control mount and the watchdog.** The worker writes a counter to `<run>/control/alive`
-  every 5 s and the container sees it read-only at `/run/factory`. The live runs lasted 12 s to
+- **Who owns the mount.** Worked on Colima with a host mount, before the checkout moved: the agent
+  at uid and gid 1000:1000 wrote to `<run>/repo`. The checkout is now `<run>/claim-<n>/session`,
+  which the worker recreates (mode 0700) for every session. That uid 1000 can write into the
+  recreated directory has not been seen. A native Linux host, where the worker's uid is not 1000,
+  is untried.
+- **The control mount and the watchdog.** The worker writes a counter to
+  `<run>/claim-<n>/control/alive` every 5 s and the container sees it read-only at `/run/factory`. The live runs lasted 12 s to
   about 80 s from queue to last event, and the watchdog never fired in them. Longer runs have not
   been watched, so the counter's lag and the rare empty read (a file just renamed over can show as
   missing for a moment) are still unmeasured. With the counter fed for 15 s and then stopped, an
@@ -683,7 +886,8 @@ an error`. Only the agent container has a watchdog. A check or export container 
   session was refused.
 - **The usage line in a browser.** Nobody has looked at the dashboard with these changes. Eyeball a
   card that is `live`, `at least` and `cost unknown` at once, and the attempts table at a narrow
-  width.
+  width. The sessions line, the session dividers on the timeline and the "Try again" button have
+  not been looked at either.
 - **Pinned versions.** The Dockerfile pins Claude Code, corepack and pnpm, but the base image is
   `node:26-slim` by major version with no digest, so a rebuilt image can differ.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`**, and killing git does not kill what it

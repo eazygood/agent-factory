@@ -64,6 +64,10 @@ erDiagram
         timestamptz agent_started_at "nullable"
         timestamptz usage_updated_at "nullable"
         timestamptz usage_final_at "nullable"
+        int sessions_started "default 0, agent sessions begun over every claim"
+        int claim_count "default 0, how many times a worker claimed the run"
+        text_array pushed_commits "default empty, append-only"
+        boolean usage_incomplete "default false"
     }
     events {
         bigserial id PK
@@ -95,10 +99,11 @@ once, and anything already allowed stays). `allowed_senders` and `checks` are ed
 and `checks` is replaced whole. `default_branch` and `mcp_servers` have no writer yet; the
 headless run reads `default_branch` when it is set and asks GitHub when it is not. The `runs`
 columns `branch`, `pull_request_*`, `workspace_path` and `log_path` are written by the headless
-worker, each as a [fenced write](#fenced-writes-and-the-lease). The usage columns are
-[their own section](#usage-on-runs).
+worker, each as a [fenced write](#fenced-writes-and-the-lease). The four session columns
+(`sessions_started`, `claim_count`, `pushed_commits`, `usage_incomplete`) are in
+[Sessions on runs](#sessions-on-runs), the usage columns in [their own section](#usage-on-runs).
 
-Four migrations build the schema:
+Six migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -108,29 +113,37 @@ Four migrations build the schema:
   `runs_running_heartbeat` index. It adds no event type and no other column.
 - `apps/api/migrations/20261214000001_run_usage.ts` adds the thirteen nullable usage columns to
   `runs`, [below](#usage-on-runs). It adds no index, no event type and no table.
+- `apps/api/migrations/20261216000001_run_sessions.ts` adds the four session columns to `runs`
+  ([below](#sessions-on-runs)). All are `NOT NULL` with defaults, so every existing run reads as one
+  that never started a session. It adds no index, no event type and no table.
+- `apps/api/migrations/20261216000002_event_types.ts` widens the `events.type` check with the five
+  types the repair loop writes (below). It adds no column.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
 `repos.status` (adds `disconnected`), `tickets.stage` (adds `review`) and `events.type` (adds
 `pull_request_opened`, `pull_request_merged`, `pull_request_closed`). It drops and re-adds each
-check under its Postgres default name, `<table>_<column>_check`. The order of the values in
+check under its Postgres default name, `<table>_<column>_check`. The event types migration widens
+`events.type` once more, with `agent_session_started`, `agent_session_ended`, `run_requeued`,
+`pull_request_updated` and `pull_request_reopened`, the same way. The order of the values in
 `packages/contracts/src/workflow.ts` matches the checks as the latest migration leaves them.
 
 ## Why each constraint exists
 
-| Constraint                                                                        | Why                                                                                                                                                                                      |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repos.github_id` unique                                                          | GitHub renames repos but never reuses the id; the upsert keeps `owner` and `name` current.                                                                                               |
-| `tickets (repo_id, issue_number)` unique                                          | The dedupe. The insert uses `ON CONFLICT DO NOTHING`; no code reads first, so concurrent intake is safe.                                                                                 |
-| `runs_queued_index` partial on `status = 'queued'`                                | The worker claims the oldest queued run in `(created_at, id)` order; the index holds only those rows.                                                                                    |
-| `FOR UPDATE SKIP LOCKED` in the claim                                             | Concurrent workers each take a different queued run; none blocks, none double-claims. The same subquery skips runs of a repo that is not `connected`.                                    |
-| `runs_running_heartbeat` partial on `status = 'running'`, `(agent, heartbeat_at)` | The lease sweep reads only running runs, by agent and by how stale the heartbeat is.                                                                                                     |
-| `runs_one_active_per_ticket` unique partial                                       | A ticket has at most one `queued` or `running` run, so a redelivered webhook or a racing worker cannot queue a second. Finished runs do not count, so a ticket can run again. See below. |
-| `deliveries.delivery_id` unique                                                   | GitHub redelivers with the same id; the insert's unique violation, not a read, tells a duplicate from a new delivery.                                                                    |
-| `events.created_at` default `clock_timestamp()`                                   | `now()` is fixed for a whole transaction and would tie every event in it, leaving order to `id` alone.                                                                                   |
-| `events (ticket_id, created_at, id)` index                                        | Timeline order is `created_at, id`; the index serves it.                                                                                                                                 |
-| `ON DELETE CASCADE` on every foreign key                                          | A ticket's runs and events go with it.                                                                                                                                                   |
-| `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                         |
+| Constraint                                                                        | Why                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repos.github_id` unique                                                          | GitHub renames repos but never reuses the id; the upsert keeps `owner` and `name` current.                                                                                                                            |
+| `tickets (repo_id, issue_number)` unique                                          | The dedupe. The insert uses `ON CONFLICT DO NOTHING`; no code reads first, so concurrent intake is safe.                                                                                                              |
+| `runs_queued_index` partial on `status = 'queued'`                                | The worker claims the oldest queued run in `(created_at, id)` order; the index holds only those rows.                                                                                                                 |
+| `FOR UPDATE SKIP LOCKED` in the claim                                             | Concurrent workers each take a different queued run; none blocks, none double-claims. The same subquery skips runs of a repo that is not `connected` and runs that used all their sessions (`sessions_started` at 3). |
+| `runs_running_heartbeat` partial on `status = 'running'`, `(agent, heartbeat_at)` | The lease sweep reads only running runs, by agent and by how stale the heartbeat is.                                                                                                                                  |
+| `runs_one_active_per_ticket` unique partial                                       | A ticket has at most one `queued` or `running` run, so a redelivered webhook or a racing worker cannot queue a second. Finished runs do not count, so a ticket can run again. See below.                              |
+| `deliveries.delivery_id` unique                                                   | GitHub redelivers with the same id; the insert's unique violation, not a read, tells a duplicate from a new delivery.                                                                                                 |
+| `events.created_at` default `clock_timestamp()`                                   | `now()` is fixed for a whole transaction and would tie every event in it, leaving order to `id` alone.                                                                                                                |
+| `events (ticket_id, created_at, id)` index                                        | Timeline order is `created_at, id`; the index serves it.                                                                                                                                                              |
+| `ON DELETE CASCADE` on every foreign key                                          | A ticket's runs and events go with it.                                                                                                                                                                                |
+| `runs.pushed_commits` append-only                                                 | The foreign-commit check treats a commit on the branch as the factory's only if some run of the ticket recorded it. See below.                                                                                        |
+| `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                                                      |
 
 Every time column is `timestamptz`. `pg` parses it into a correct JS `Date`.
 
@@ -155,37 +168,67 @@ writer can never reopen it. The sweep selects
 `status = 'running' AND agent = ? AND heartbeat_at < clock_timestamp() - lease` with
 `FOR UPDATE SKIP LOCKED`, so two sweepers never take the same run. Only `claude-headless` runs are
 selected, so a simulated or external run, which never renews, is never swept; a NULL `heartbeat_at`
-(a run claimed before the migration) never expires. It fails the run first and records the event second:
-run row, then ticket row, the order every run-ending write uses. Details in
+(a run claimed before the migration) never expires. What the sweep does to a run it selected
+depends on the sessions left. Below 3, `requeueExpired` sets `status = 'queued'` and clears
+`worker_id`, `heartbeat_at` and `claimed_at`, so any worker can claim the run again. At 3 the run is
+failed. Either way the run row changes first and the events, which also write the ticket row,
+second: the order every run-ending write uses. Details in
 [`architecture.md`](architecture.md#lease-and-sweep).
 
 The outcome webhook finds a run by the repo's `github_id` and `runs.pull_request_number`, joining
-through the ticket, newest run first. Nothing indexes `pull_request_number`: a known limit, harmless
-while a repo has few runs.
+through the ticket, newest run first. A retry reuses the ticket's pull request, so several of its
+runs can carry the same number; the newest one wins. Nothing indexes `pull_request_number`: a
+known limit, harmless while a repo has few runs.
 
-The usage writes are fenced the same way: `recordAgentStart`, `recordUsage` and
+The session writes are fenced the same way: `incrementSessionsFenced`, `appendPushedCommit` and
+`confirmLease` (a heartbeat without the timeout, which a session event is written behind, so a run
+the sweep has taken records none). So are the usage writes: `recordAgentStart`, `recordUsage` and
 `recordFinalUsage` (see [Usage on runs](#usage-on-runs)). A worker whose lease was lost gets null
 back and stops saving; the totals already written stay, and the run shows them as `at_least`.
+
+## Sessions on runs
+
+A run is one or more agent sessions (the repair loop, at most `MAX_AGENT_SESSIONS` = 3 in
+`packages/contracts/src/workflow.ts`), spread over one or more claims. Four columns keep what must
+outlive a worker. All are `NOT NULL` with defaults.
+
+| Column             | Why it exists                                                                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sessions_started` | Sessions begun over every claim of the run. A claim counts the first session it starts; `incrementSessionsFenced` counts each later one and refuses at 3 in the same statement. It is a column, not worker memory, so a worker that dies does not hand the run a fresh budget. |
+| `claim_count`      | How many times a worker claimed the run. The claim adds one, and the number names the claim's directory under the run's workspace (`claim-<n>`).                                                                                                                               |
+| `pushed_commits`   | Every commit sha this run pushed to the branch, as a Postgres `text[]`. See below.                                                                                                                                                                                             |
+| `usage_incomplete` | Set by the sweep when it requeues a run whose session started and never wrote its final usage, so that session's spend is partly lost. It never clears. The usage state reads it first, as `at_least`.                                                                         |
+
+### Why `pushed_commits` is append-only
+
+Before it pushes, the headless run reads the branch's tip. A tip that no run of the ticket recorded
+in `pushed_commits` is a commit someone else put there, and the run stops with the foreign-commits
+message instead of building on it or overwriting it. `appendPushedCommit` therefore records a commit
+before the push (a push whose answer never came back is still known) and adds it only if it is not
+already listed. Nothing removes an entry, and `findPushedCommitsForTicket` reads every run of the
+ticket, so a commit stays the factory's after a later run takes over. If entries could leave the
+list, the factory would refuse its own history.
 
 ## Usage on runs
 
 A headless run records what the model cost on its own `runs` row. Every column is nullable, so a
 run that never reached the agent (queued, failed in prepare, simulated, external) has none of them.
 The [model proxy](architecture.md#the-model-proxy) meters each call; the pipeline writes the totals.
+The columns hold the run's totals over all its sessions, not the last session's.
 
-| Column                                           | Why it exists                                                                                                                                 |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent_started_at`                               | Set when the agent phase begins. A run has a usage only if this and `billing` are both set, so it is the test for "the agent started".        |
-| `billing`                                        | `api_key` or `subscription` (a `CHECK`). The headless worker always writes `api_key`, OpenRouter included; nothing writes `subscription` yet. |
-| `input_tokens`, `output_tokens`                  | Summed over the run's calls.                                                                                                                  |
-| `cache_write_5m_tokens`, `cache_write_1h_tokens` | Cache writes by lifetime, because the two are priced differently. A write the reply does not split counts as 1h.                              |
-| `cache_read_tokens`                              | Cache reads, priced lowest.                                                                                                                   |
-| `model_calls`                                    | Calls whose usage the meter read.                                                                                                             |
-| `unknown_calls`                                  | Calls that went upstream and answered 2xx, but whose usage could not be read. They add no tokens.                                             |
-| `models`                                         | The distinct model ids seen, normalized (for example `claude-sonnet-5-5`). It shows whether the run stayed on the pinned model.               |
-| `cost_usd`                                       | Dollars, from the price table in `entities/model-prices.ts`. `decimal(12,6)`. Null means a call used a model with no price.                   |
-| `usage_updated_at`                               | The last usage write, live or final. Null until the first one.                                                                                |
-| `usage_final_at`                                 | Set by the final write only. Null means the totals may still change, or the run ended without a final write.                                  |
+| Column                                           | Why it exists                                                                                                                                           |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_started_at`                               | Set when the first agent session begins and kept. A run has a usage only if this and `billing` are both set, so it is the test for "the agent started". |
+| `billing`                                        | `api_key` or `subscription` (a `CHECK`). The headless worker always writes `api_key`, OpenRouter included; nothing writes `subscription` yet.           |
+| `input_tokens`, `output_tokens`                  | Summed over the run's calls, in every session.                                                                                                          |
+| `cache_write_5m_tokens`, `cache_write_1h_tokens` | Cache writes by lifetime, because the two are priced differently. A write the reply does not split counts as 1h.                                        |
+| `cache_read_tokens`                              | Cache reads, priced lowest.                                                                                                                             |
+| `model_calls`                                    | Calls whose usage the meter read.                                                                                                                       |
+| `unknown_calls`                                  | Calls that went upstream and answered 2xx, but whose usage could not be read. They add no tokens.                                                       |
+| `models`                                         | The distinct model ids seen, normalized (for example `claude-sonnet-5-5`). It shows whether the run stayed on the pinned model.                         |
+| `cost_usd`                                       | Dollars, from the price table in `entities/model-prices.ts`. `decimal(12,6)`. Null means a call used a model with no price.                             |
+| `usage_updated_at`                               | The last usage write, live or final. Null until the first one.                                                                                          |
+| `usage_final_at`                                 | Set by the final write only; each new session clears it. Null means the totals may still change, or the run ended without a final write.                |
 
 The migration is `apps/api/migrations/20261214000001_run_usage.ts`. It uses literals (the billing
 modes, the decimal precision and the column names), as every migration does, and its `down` drops
@@ -198,20 +241,25 @@ Three statements write usage, all through `updateOwned` in
 `WHERE id = ? AND status = 'running' AND worker_id = ?` like every other write after a claim. No row
 back means the lease is lost. The times come from `clock_timestamp()`, the same clock the lease uses.
 
-- `recordAgentStart` writes zero counters, an empty `models`, `cost_usd = 0`, `billing` and
-  `agent_started_at`. Writing the zeros with the start means a null `cost_usd` can only mean a model
-  with no price. `usage_updated_at` stays null: nothing has been saved yet.
+- `recordAgentStart` runs at the start of every session. In the first one (`agent_started_at` still
+  null) it writes zero counters, an empty `models` and `cost_usd = 0`; writing the zeros with the
+  start means a null `cost_usd` can only mean a model with no price. In a later session it keeps
+  the totals the earlier ones wrote. Every time it writes `billing`, keeps the first
+  `agent_started_at` and clears `usage_final_at`, so a session that dies before its final write
+  leaves the run not final. `usage_updated_at` is left as it is: this session has saved nothing yet.
 - `recordUsage` writes the running totals while the agent works.
 - `recordFinalUsage` writes the closing totals and sets `usage_final_at`.
 
 Both usage writes set the totals to absolute values and never add to them, so a write that is
-retried cannot count a call twice. The pipeline keeps one save in flight and collapses the offers
+retried cannot count a call twice. The pipeline adds the session's usage to what the earlier
+sessions summed to before it offers a write. It keeps one save in flight and collapses the offers
 made meanwhile into the newest (`usage-saver.ts`), so totals reach the row in order.
 
 ### The three states
 
 The API reports each run's usage with a `state`, derived from stored facts, never stored.
-`usageStateOf` in `entities/model-usage.ts` decides:
+`usageStateOf` in `entities/model-usage.ts` decides. A run with `usage_incomplete` set is `at_least`
+whatever else is true; the table covers the rest:
 
 | `usage_final_at` | `unknown_calls` | Run status | State      | Meaning                                                    |
 | ---------------- | --------------- | ---------- | ---------- | ---------------------------------------------------------- |
@@ -226,7 +274,7 @@ fact, not a state: it reads "cost unknown" next to whichever state applies.
 A ticket's total sums its runs in one statement (`sumUsageByTicketIds` in
 `repositories/run-usage-repository.ts`: a single `GROUP BY ticket_id`, whatever the number of
 tickets). It counts only runs whose `agent_started_at` and `billing` are set. The total is
-`atLeast` when any attempt is, `live` when any attempt is, and its cost is null when any attempt's
+`atLeast` when any run is, `live` when any run is, and its cost is null when any run's
 cost is null, because a sum with a hole in it is not a lower bound. The SQL repeats `usageStateOf`
 (`AT_LEAST_SQL`, `LIVE_SQL`); a test holds the two together.
 
@@ -261,11 +309,13 @@ pnpm db:migrate       # apply, via apps/api/src/migrate.ts
   schema at one point in time.
 - An applied migration is never edited. Add a new one.
 - A `down` that narrows a `CHECK` first moves the rows that hold a value the old check lacks
-  (`review` back to `in_progress`, `disconnected` to `connected`) and deletes the
-  `pull_request_*` events, or the narrower check would fail. Every integration suite starts by
-  rolling back, so this runs often.
+  (`review` back to `in_progress`, `disconnected` to `connected`) and deletes the events of the
+  types the old check lacks (`pull_request_*`; `agent_session_*`, `run_requeued`,
+  `pull_request_updated` and `pull_request_reopened`), or the narrower check would fail. Every
+  integration suite starts by rolling back, so this runs often.
 - After pulling a branch with a new migration, run `pnpm db:migrate` against the dev database. A
-  worker on the old schema fails at its first claim: `heartbeat_at` does not exist.
+  worker on the old schema fails at its first claim: the claim writes `claim_count` and
+  `sessions_started`, which it does not have.
 - The dev database is `agent_factory`; `docker/postgres/01-create-test-database.sql` creates
   `agent_factory_test` on first boot of the volume. Connection strings come from `DATABASE_URL`
   (default `postgres://agent_factory:agent_factory@127.0.0.1:5432/agent_factory`).
