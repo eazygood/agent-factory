@@ -160,16 +160,21 @@ describe('addCall', () => {
 });
 
 describe('usageStateOf', () => {
-  it.each<[RunStatus, Date | null, number, UsageState]>([
-    ['running', null, 0, 'live'],
-    ['running', null, 3, 'live'],
-    ['running', new Date(), 0, 'exact'],
-    ['failed', new Date(), 0, 'exact'],
-    ['failed', null, 0, 'at_least'],
-    ['succeeded', new Date(), 2, 'at_least'],
-    ['succeeded', new Date(), 0, 'exact'],
-    ['running', new Date(), 1, 'at_least'],
-  ])('state of %s/%s/%s is %s', (status, usageFinalAt, unknownCalls, expected) => {
-    expect(usageStateOf({ status, usageFinalAt, unknownCalls })).toBe(expected);
-  });
+  it.each<[RunStatus, Date | null, number, boolean, UsageState]>([
+    ['running', null, 0, false, 'live'],
+    ['running', null, 3, false, 'live'],
+    ['running', new Date(), 0, false, 'exact'],
+    ['failed', new Date(), 0, false, 'exact'],
+    ['failed', null, 0, false, 'at_least'],
+    ['succeeded', new Date(), 2, false, 'at_least'],
+    ['succeeded', new Date(), 0, false, 'exact'],
+    ['running', new Date(), 1, false, 'at_least'],
+    ['succeeded', new Date(), 0, true, 'at_least'],
+    ['failed', new Date(), 0, true, 'at_least'],
+  ])(
+    'state of %s/%s/%s unknown calls/incomplete %s is %s',
+    (status, usageFinalAt, unknownCalls, usageIncomplete, expected) => {
+      expect(usageStateOf({ status, usageFinalAt, unknownCalls, usageIncomplete })).toBe(expected);
+    },
+  );
 });

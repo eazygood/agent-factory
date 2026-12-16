@@ -47,13 +47,13 @@ export type RunRow = {
 
 const countOf = ({ value }: { value: number | string | null }): number => Number(value ?? 0);
 
-// recordAgentStart writes a cost of 0, so a null cost is only a model with no price.
+// The first recordAgentStart writes a cost of 0, so a null cost is only a model with no price.
 const costOf = ({ row }: { row: RunRow }): number | null =>
   row.cost_usd === null ? null : Number(row.cost_usd);
 
 // recordAgentStart sets both in one statement, so one without the other is not a started run.
-// It also writes the zero counters, so for a started run the null fallbacks below are only for a
-// row edited by hand: the columns stay nullable.
+// It also keeps the counters at zero or above, so for a started run the null fallbacks below are
+// only for a row edited by hand: the columns stay nullable.
 const usageOf = ({ row }: { row: RunRow }): RunUsageFacts | null => {
   if (row.agent_started_at === null || row.billing === null) {
     return null;

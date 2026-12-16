@@ -40,6 +40,7 @@ const toRunUsage = ({ run }: { run: Run }): RunUsage | null => {
       status: run.status,
       usageFinalAt: usage.usageFinalAt,
       unknownCalls: usage.unknownCalls,
+      usageIncomplete: run.usageIncomplete,
     }),
   };
 };

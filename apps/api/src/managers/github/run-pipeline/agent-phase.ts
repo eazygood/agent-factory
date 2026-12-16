@@ -1,7 +1,9 @@
 import type { AgentOutcome, CodingAgent } from '../../../entities/coding-agent.ts';
+import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { ModelAccessPort } from '../../../entities/run-ports.ts';
+import type { Run } from '../../../entities/run.ts';
 import { reportError, type Prepared, type RunContext } from './context.ts';
 import { recordStep } from './records.ts';
 import { createUsageSaver } from './usage-saver.ts';
@@ -64,30 +66,29 @@ const closeAccess = async ({ ctx }: { ctx: RunContext }): Promise<ModelUsage | n
 };
 
 // The start is the first write after the session opens, so a lease that is already lost never
-// pays for an agent. A session that will not be used is closed.
+// pays for an agent. A session that will not be used is closed. The run comes back with the
+// totals of the sessions before this one.
 const markStarted = async ({
   ctx,
   access,
 }: {
   ctx: RunContext;
   access: Access;
-}): Promise<boolean> => {
-  let started = false;
+}): Promise<Run | null> => {
+  let startedRun: Run | null = null;
 
   try {
-    const run = await runManager.recordAgentStart({
+    startedRun = await runManager.recordAgentStart({
       ...leaseOf({ ctx }),
       billing: access.billing,
     });
-
-    started = run !== null;
   } finally {
-    if (!started) {
+    if (startedRun === null) {
       await closeAccess({ ctx });
     }
   }
 
-  return started;
+  return startedRun;
 };
 
 const callAgent = async ({
@@ -127,9 +128,11 @@ const callAgent = async ({
 const saveFinalUsage = async ({
   ctx,
   drain,
+  sessionBase,
 }: {
   ctx: RunContext;
   drain: () => Promise<void>;
+  sessionBase: ModelUsage;
 }): Promise<void> => {
   const final = await closeAccess({ ctx });
 
@@ -140,7 +143,10 @@ const saveFinalUsage = async ({
   }
 
   try {
-    await runManager.recordFinalUsage({ ...leaseOf({ ctx }), usage: final });
+    await runManager.recordFinalUsage({
+      ...leaseOf({ ctx }),
+      usage: addModelUsage({ base: sessionBase, session: final }),
+    });
   } catch (error: unknown) {
     reportError({ ctx, what: 'final usage save', error });
   }
@@ -156,7 +162,13 @@ export const runAgentPhase = async ({
   agent: CodingAgent;
   prepared: Prepared;
 }): Promise<AgentOutcome | null> => {
-  const saver = createUsageSaver({ save: (usage) => saveLiveUsage({ ctx, usage }) });
+  // What the run's earlier sessions summed to; known once this session's start has been written,
+  // which is before the agent can make a call.
+  let sessionBase: ModelUsage = EMPTY_USAGE;
+  const saver = createUsageSaver({
+    save: (usage) =>
+      saveLiveUsage({ ctx, usage: addModelUsage({ base: sessionBase, session: usage }) }),
+  });
   const access = openAccess({ ctx, onUsage: saver.offer });
 
   if (access === null) {
@@ -167,13 +179,17 @@ export const runAgentPhase = async ({
     ctx.runLog.addSecret(secret);
   }
 
-  if (!(await markStarted({ ctx, access }))) {
+  const startedRun = await markStarted({ ctx, access });
+
+  if (startedRun === null) {
     return null;
   }
+
+  sessionBase = startedRun.usage ?? EMPTY_USAGE;
 
   try {
     return await callAgent({ ctx, agent, prepared, access });
   } finally {
-    await saveFinalUsage({ ctx, drain: saver.drain });
+    await saveFinalUsage({ ctx, drain: saver.drain, sessionBase });
   }
 };

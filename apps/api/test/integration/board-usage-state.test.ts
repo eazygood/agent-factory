@@ -36,6 +36,7 @@ describe('the state of an attempt on the board', () => {
         status,
         usageFinalAt: finalWritten ? new Date() : null,
         unknownCalls,
+        usageIncomplete: false,
       });
 
       const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
@@ -49,6 +50,22 @@ describe('the state of an attempt on the board', () => {
       });
     },
   );
+
+  it('an incomplete run is at least for good', async () => {
+    const { ticketId, runIds } = await seedTicket({
+      db: db(),
+      attempts: [{ usage: usageOf(), write: 'final', end: 'succeeded' }],
+    });
+
+    await db()(DbTables.Runs).where({ id: runIds[0] }).update({ usage_incomplete: true });
+
+    const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
+    const timeline = await readTimeline({ app: app(), ticketId });
+
+    expect(card?.usageTotal).toMatchObject({ atLeast: true, live: false });
+    expect(card?.currentRun?.usage?.state).toBe('at_least');
+    expect(timeline.runs[0]?.usage?.state).toBe('at_least');
+  });
 
   it('treats a run with agent_started_at but no billing as one that never started', async () => {
     const { ticketId, runIds } = await seedTicket({
