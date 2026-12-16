@@ -105,7 +105,7 @@ const callAgent = async ({
   try {
     return await agent.workTicket({
       ticket: ctx.claim.ticket,
-      workspacePath: prepared.repoPath,
+      workspacePath: prepared.sessionCheckoutPath,
       signal: ctx.signal,
       runId: ctx.claim.run.id,
       env: access.env,

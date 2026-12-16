@@ -84,7 +84,7 @@ describe('workClaimedHeadlessRun: agent', () => {
     expect(seen.secrets).toContain(ANTHROPIC_KEY);
     expect(seen.secrets).toContain('ghs_minted_token_1');
     expect(seen.input?.writeLog).toBe(fake.log.write);
-    expect(seen.input?.workspacePath).toBe(`/work/run-${claim.run.id}/repo`);
+    expect(seen.input?.workspacePath).toBe(`/work/run-${claim.run.id}/claim-1/session`);
     expect(seen.input?.ticket.id).toBe(claim.ticket.id);
   });
 

@@ -25,7 +25,7 @@ describe('workClaimedHeadlessRun: publish', () => {
       worker_id: 'headless-a1f3',
     });
     expect(fake.inputsOf('git.pushBranch')).toMatchObject([
-      { dir: `/work/run-${runId}/publish`, branch, token: PUBLISH_TOKEN },
+      { dir: `/work/run-${runId}/claim-1/publish`, branch, token: PUBLISH_TOKEN },
     ]);
     expect(fake.inputsOf('git.pushBranch')[0]).toHaveProperty('signal');
     expect(opened).toMatchObject({
@@ -81,17 +81,17 @@ describe('workClaimedHeadlessRun: publish', () => {
     expect(fake.inputsOf('sandbox.exportPatch')).toEqual([
       {
         runId,
-        repoPath: `/work/run-${runId}/repo`,
+        sessionCheckoutPath: `/work/run-${runId}/claim-1/session`,
         baseCommit: BASE_COMMIT,
         signal: expect.any(AbortSignal) as AbortSignal,
       },
     ]);
     expect(fake.inputsOf('git.createBranch')[1]).toMatchObject({ startPoint: BASE_COMMIT });
     expect(fake.inputsOf('git.cloneBranch')[1]).toMatchObject({
-      dir: `/work/run-${runId}/publish`,
+      dir: `/work/run-${runId}/claim-1/publish`,
     });
     expect(fake.inputsOf('git.applyAndCommit')[0]).toMatchObject({
-      dir: `/work/run-${runId}/publish`,
+      dir: `/work/run-${runId}/claim-1/publish`,
       patch: EDIT_PATCH,
       author: BOT,
     });

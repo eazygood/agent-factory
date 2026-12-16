@@ -21,7 +21,7 @@ describe('workClaimedHeadlessRun: the publish branch starts at the commit the ch
     expect(run).toMatchObject({ status: 'succeeded', branch, pullRequestNumber: 42 });
     expect(finishedMessages({ events })).toHaveLength(1);
     expect(fake.inputsOf('git.createBranch')[1]).toMatchObject({
-      dir: `/work/run-${claim.run.id}/publish`,
+      dir: `/work/run-${claim.run.id}/claim-1/publish`,
       branch,
       startPoint: BASE_COMMIT,
     });

@@ -87,11 +87,11 @@ export const createSandbox = ({
   instanceId: string;
   workerId: string;
 }): SandboxPort => ({
-  runCheck: async ({ runId, repoPath, command, timeoutMs, signal, writeLog }) => {
+  runCheck: async ({ runId, sessionCheckoutPath, command, timeoutMs, signal, writeLog }) => {
     const { exitCode, timedOut } = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
-      workspacePath: repoPath,
+      workspacePath: sessionCheckoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', command],
@@ -105,7 +105,7 @@ export const createSandbox = ({
     return { exitCode, timedOut };
   },
 
-  exportPatch: async ({ runId, repoPath, baseCommit, signal }) => {
+  exportPatch: async ({ runId, sessionCheckoutPath, baseCommit, signal }) => {
     if (!OBJECT_NAME.test(baseCommit)) {
       throw new Error(EXPORT_ERRORS.badBase);
     }
@@ -115,7 +115,7 @@ export const createSandbox = ({
     const result = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.export}${randomUUID()}`,
       image: AGENT_IMAGE,
-      workspacePath: repoPath,
+      workspacePath: sessionCheckoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', EXPORT_SCRIPT, 'sh', baseCommit],

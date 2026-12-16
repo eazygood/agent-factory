@@ -119,13 +119,18 @@ describe('createHeadlessAgent watchdog', () => {
 
     await sandbox.runCheck({
       runId: 1,
-      repoPath: WORKSPACE,
+      sessionCheckoutPath: WORKSPACE,
       command: 'pnpm test',
       timeoutMs: 1_000,
       signal,
       writeLog: () => undefined,
     });
-    await sandbox.exportPatch({ runId: 1, repoPath: WORKSPACE, baseCommit: BASE_COMMIT, signal });
+    await sandbox.exportPatch({
+      runId: 1,
+      sessionCheckoutPath: WORKSPACE,
+      baseCommit: BASE_COMMIT,
+      signal,
+    });
 
     expect(inputs).toHaveLength(2);
 

@@ -89,9 +89,9 @@ export const succeedingAgent = ({
 
 // What `prepareRun` hands the agent phase, for a test that calls the phase directly.
 export const prepared = ({ runId }: { runId: number }): Prepared => ({
-  repoPath: `/work/run-${runId}/repo`,
-  publishPath: `/work/run-${runId}/publish`,
-  controlPath: `/work/run-${runId}/control`,
+  sessionCheckoutPath: `/work/run-${runId}/claim-1/session`,
+  publishPath: `/work/run-${runId}/claim-1/publish`,
+  controlPath: `/work/run-${runId}/claim-1/control`,
   baseCommit: BASE_COMMIT,
   branch: `factory/issue-12-run-${runId}`,
   defaultBranch: DEFAULT_BRANCH,

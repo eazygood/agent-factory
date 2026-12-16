@@ -415,16 +415,16 @@ sequenceDiagram
 - **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port                   | Does                                                                                   | Adapter                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `repo/`, `publish/`, `control/`, `run.log` | `workspace-adapter.ts`                                                                |
-| `SandboxPort`          | `runCheck` and `exportPatch`, one container each                                       | `sandbox-adapter.ts`                                                                  |
-| `GitPort`              | clone, branch, head, path gates, apply and commit, push                                | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
-| `GithubPort`           | installation token, default branch, bot identity, open PR, request review              | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
-| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage       | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                   |
-| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                            | `adapters/docker/`: `docker-janitor-adapter.ts`                                       |
-| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount  | `adapters/docker/`: `mount-check-adapter.ts`                                          |
-| `RunLogPort`           | open the redacting run log                                                             | `run-log-adapter.ts`                                                                  |
+| Port                   | Does                                                                                                                     | Adapter                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/` | `workspace-adapter.ts`                                                                |
+| `SandboxPort`          | `runCheck` and `exportPatch`, one container each                                                                         | `sandbox-adapter.ts`                                                                  |
+| `GitPort`              | clone, branch, head, path gates, apply and commit, push                                                                  | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
+| `GithubPort`           | installation token, default branch, bot identity, open PR, request review                                                | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                         | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                   |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                              | `adapters/docker/`: `docker-janitor-adapter.ts`                                       |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                    | `adapters/docker/`: `mount-check-adapter.ts`                                          |
+| `RunLogPort`           | open the redacting run log                                                                                               | `run-log-adapter.ts`                                                                  |
 
 Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `adapters/docker/docker-adapter.ts`), and every container they
@@ -456,7 +456,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      `FACTORY_GITHUB_OWNER`. A failed review request fails the run "Publishing to GitHub failed",
      but the run keeps the pull request, so closing it still moves the ticket.
   10. Finish the run `succeeded`, write `pull_request_opened` (stage `review`) then `run_finished`,
-      and remove `repo/` and `publish/`. The log stays. A run that fails keeps its checkout for a
+      and remove every `claim-<n>/` directory. The log stays. A run that fails keeps its checkout for a
       post-mortem (the ticket page shows the path) until the ticket's next run removes it, or the
       retention does.
 - **The agent container.** `docker run --rm --user 1000:1000 --network bridge` with the checkout
@@ -681,7 +681,7 @@ a POSIX `sh` script copied into the image, called as
 - **The counter.** `adapters/alive-writer.ts` writes an increasing integer to `alive` in the run's
   control directory every `ALIVE_INTERVAL_MS` (5 s). The first value is written before the
   container starts; each later one is a temporary file renamed over `alive`, mode 0644. The
-  directory (`<run>/control`, mode 0755, beside `repo/`, never inside the checkout) is mounted
+  directory (`<run>/claim-<n>/control`, mode 0755, beside `session/`, never inside the checkout) is mounted
   read-only at `/run/factory`, so the agent can neither stop nor forge it. The headless agent
   adapter starts the writer before `runContainer` and stops it in a `finally`. A failed tick is
   skipped; the first failure is written to the run log once, with an error code and no path.

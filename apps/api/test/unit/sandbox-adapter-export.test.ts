@@ -4,7 +4,12 @@ import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { AGENT_IMAGE, EXPORT_PATCH_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
 import { base64Lines, fakeRunContainer, printing, stdout } from '../support/fake-run-container.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
-import { BASE_COMMIT, REPO_PATH, exportInput, printingPatch } from '../support/sandbox-fixtures.ts';
+import {
+  BASE_COMMIT,
+  SESSION_CHECKOUT_PATH,
+  exportInput,
+  printingPatch,
+} from '../support/sandbox-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
 const SHA256_COMMIT = '0123456789abcdef'.repeat(4);
@@ -21,7 +26,7 @@ describe('createSandbox.exportPatch container input', { timeout: REAL_GIT_TEST_T
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
       image: AGENT_IMAGE,
-      workspacePath: REPO_PATH,
+      workspacePath: SESSION_CHECKOUT_PATH,
       timeoutMs: EXPORT_PATCH_TIMEOUT_MS,
     });
     expect(inputs[0]?.env).toStrictEqual({});

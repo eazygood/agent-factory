@@ -68,7 +68,7 @@ describe('the agent phase saves usage', () => {
       expect.objectContaining({
         runId,
         env: { ANTHROPIC_API_KEY: STAND_IN },
-        controlPath: `/work/run-${runId}/control`,
+        controlPath: `/work/run-${runId}/claim-1/control`,
       }),
     );
   });

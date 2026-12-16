@@ -49,12 +49,18 @@ const wrap = <Port extends object>({
     ]),
   ) as Port;
 
-const workspaceDirs = ({ runId }: { runId: number }) => ({
-  repoPath: `/work/run-${runId}/repo`,
-  publishPath: `/work/run-${runId}/publish`,
-  logPath: `/work/run-${runId}/run.log`,
-  controlPath: `/work/run-${runId}/control`,
-});
+const workspaceDirs = ({ runId, claimNumber }: { runId: number; claimNumber: number }) => {
+  const claimDir = `/work/run-${runId}/claim-${claimNumber}`;
+
+  return {
+    baseClonePath: `${claimDir}/base`,
+    sessionCheckoutPath: `${claimDir}/session`,
+    checkCheckoutPath: `${claimDir}/checks`,
+    publishPath: `${claimDir}/publish`,
+    controlPath: `${claimDir}/control`,
+    logPath: `/work/run-${runId}/run.log`,
+  };
+};
 
 // In-memory stand-ins that touch no disk, git, Docker or network. The patch parser is the real
 // one, a pure function, so the first `.github/` gate reads real patch text.
@@ -86,7 +92,8 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       name: 'workspace',
       calls,
       port: {
-        prepare: ({ runId }) => Promise.resolve(workspaceDirs({ runId })),
+        prepare: ({ runId, claimNumber }) => Promise.resolve(workspaceDirs({ runId, claimNumber })),
+        resetCheckout: () => Promise.resolve(),
         remove: () => Promise.resolve(),
         removeOlderThan: () => Promise.resolve(0),
         removeForTicketRuns: () => Promise.resolve(),

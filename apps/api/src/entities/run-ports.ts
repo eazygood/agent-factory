@@ -5,18 +5,34 @@ import type { RunLog } from './run-log.ts';
 // the timeout, so a stuck clone or push cannot hold the lease.
 export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
 
-// `controlPath` sits beside `repoPath`, never inside it, so nothing the agent writes to the
-// checkout can reach it.
+// One claim's directories, all under `run-<id>/claim-<n>/` except the log, which every claim of
+// the run appends to. `controlPath` sits beside the checkouts, never inside one, so nothing the
+// agent writes to its checkout can reach it.
 export type PreparedWorkspace = {
-  repoPath: string;
+  // Host-only clone of the default branch; never mounted into a container.
+  baseClonePath: string;
+  // Mounted into the agent's container; recreated for each session.
+  sessionCheckoutPath: string;
+  // Mounted into the check containers; recreated for each check run.
+  checkCheckoutPath: string;
   publishPath: string;
-  logPath: string;
   controlPath: string;
+  logPath: string;
 };
 
+export type CheckoutKind = 'session' | 'check';
+
 export type WorkspacePort = {
-  prepare: (input: { runId: number }) => Promise<PreparedWorkspace>;
-  // Deletes the checkout and the publish clone; the run log stays.
+  // Rejects a `claimNumber` that is not a positive integer before it builds any path. The
+  // checkouts, the base clone and the publish clone are left absent for their creator.
+  prepare: (input: { runId: number; claimNumber: number }) => Promise<PreparedWorkspace>;
+  // Empties one checkout of the claim and recreates it, owner-only; the others stay as they are.
+  resetCheckout: (input: {
+    runId: number;
+    claimNumber: number;
+    checkout: CheckoutKind;
+  }) => Promise<void>;
+  // Deletes every claim's directories, clones included; the run log stays.
   remove: (input: { runId: number }) => Promise<void>;
   // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
   // with how many it removed.
@@ -32,7 +48,7 @@ export type CheckResult = { exitCode: number | null; timedOut: boolean };
 export type SandboxPort = {
   runCheck: (input: {
     runId: number;
-    repoPath: string;
+    sessionCheckoutPath: string;
     command: string;
     timeoutMs: number;
     signal: AbortSignal;
@@ -41,7 +57,7 @@ export type SandboxPort = {
   // The export is a container of its own, so it gets the run's signal like a check does.
   exportPatch: (input: {
     runId: number;
-    repoPath: string;
+    sessionCheckoutPath: string;
     baseCommit: string;
     signal: AbortSignal;
   }) => Promise<string>;

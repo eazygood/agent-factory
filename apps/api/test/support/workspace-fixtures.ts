@@ -12,6 +12,7 @@ export const PRIVATE_MODE = 0o700;
 export const NOW_MS = Date.parse('2026-12-11T12:00:00Z');
 export const SECOND_MS = 1000;
 export const RUN_LOG = 'run.log';
+export const CLAIM_SUBDIRECTORIES = ['base', 'session', 'checks', 'publish', 'control'];
 
 export const exists = async ({ path }: { path: string }) =>
   stat(path).then(
@@ -46,12 +47,25 @@ export const useWorkspaceFixture = () => {
     },
     adapter: ({ removeTree }: { removeTree?: (input: { path: string }) => Promise<void> } = {}) =>
       createWorkspaceAdapter({ rootDir, now: () => NOW_MS, removeTree }),
-    // A run directory holding a checkout, a publish clone and a log, aged by `ageMs`.
-    seedRun: async ({ name, ageMs = 0 }: { name: string; ageMs?: number }) => {
+    // A run directory holding a log and `claims` claim directories, each with its checkouts,
+    // aged by `ageMs`.
+    seedRun: async ({
+      name,
+      ageMs = 0,
+      claims = 1,
+    }: {
+      name: string;
+      ageMs?: number;
+      claims?: number;
+    }) => {
       const dir = join(rootDir, name);
 
-      await mkdir(join(dir, 'repo'), { recursive: true });
-      await mkdir(join(dir, 'publish'));
+      for (let claimNumber = 1; claimNumber <= claims; claimNumber += 1) {
+        for (const directory of CLAIM_SUBDIRECTORIES) {
+          await mkdir(join(dir, `claim-${claimNumber}`, directory), { recursive: true });
+        }
+      }
+
       await writeFile(join(dir, RUN_LOG), 'log\n');
       const aged = new Date(NOW_MS - ageMs);
 

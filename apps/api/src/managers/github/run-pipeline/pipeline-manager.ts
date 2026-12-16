@@ -143,7 +143,8 @@ export const workClaimedHeadlessRun = async ({
   const workspace = await attempt({
     ctx: bare,
     what: 'workspace',
-    action: () => ports.workspace.prepare({ runId: claim.run.id }),
+    action: () =>
+      ports.workspace.prepare({ runId: claim.run.id, claimNumber: claim.run.claimCount }),
   });
 
   if (!workspace.ok) {

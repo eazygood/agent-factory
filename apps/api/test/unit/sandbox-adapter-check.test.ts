@@ -7,7 +7,7 @@ import { fakeRunContainer, printing } from '../support/fake-run-container.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
-const REPO_PATH = '/work/run-4/repo';
+const SESSION_CHECKOUT_PATH = '/work/run-4/claim-1/session';
 const RUN_ID = 4;
 const CHECK_TIMEOUT_MS = 90_000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -19,7 +19,7 @@ const checkInput = (overrides: Partial<Parameters<SandboxPort['runCheck']>[0]> =
     written,
     input: {
       runId: RUN_ID,
-      repoPath: REPO_PATH,
+      sessionCheckoutPath: SESSION_CHECKOUT_PATH,
       command: 'pnpm test && echo "done; ok"',
       timeoutMs: CHECK_TIMEOUT_MS,
       signal: new AbortController().signal,
@@ -41,7 +41,7 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
       image: AGENT_IMAGE,
-      workspacePath: REPO_PATH,
+      workspacePath: SESSION_CHECKOUT_PATH,
       timeoutMs: CHECK_TIMEOUT_MS,
     });
     expect(inputs[0]?.env).toStrictEqual({});

@@ -16,7 +16,7 @@ import type { Ticket } from '../../src/entities/ticket.ts';
 import { CONTAINER_OWNER } from './container-fixtures.ts';
 
 export const API_KEY = 'sk-ant-api03-headless-test-key';
-export const WORKSPACE = '/tmp/agent-factory/run-1/repo';
+export const WORKSPACE = '/tmp/agent-factory/run-1/claim-1/session';
 export const ADD_HOSTS = ['host.docker.internal:host-gateway'];
 export const RUN_ID = 1;
 

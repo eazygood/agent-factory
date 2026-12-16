@@ -23,7 +23,7 @@ export type RunContext = {
 };
 
 export type Prepared = {
-  repoPath: string;
+  sessionCheckoutPath: string;
   publishPath: string;
   controlPath: string;
   baseCommit: string;

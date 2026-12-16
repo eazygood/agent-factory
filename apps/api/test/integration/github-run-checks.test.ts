@@ -80,7 +80,7 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
 
     expect(fake.inputsOf('sandbox.runCheck')[0]).toMatchObject({
       runId: claim.run.id,
-      repoPath: `/work/run-${claim.run.id}/repo`,
+      sessionCheckoutPath: `/work/run-${claim.run.id}/claim-1/session`,
       command: 'pnpm test',
       timeoutMs: 600_000,
       signal: controller.signal,

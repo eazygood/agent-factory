@@ -41,11 +41,11 @@ export const mintToken = async ({ ctx }: { ctx: RunContext }): Promise<string> =
 // be cloned.
 const cloneRepo = async ({
   ctx,
-  repoPath,
+  sessionCheckoutPath,
 }: {
   ctx: RunContext;
-  repoPath: string;
-}): Promise<Omit<Prepared, 'publishPath' | 'repoPath' | 'controlPath'>> => {
+  sessionCheckoutPath: string;
+}): Promise<Omit<Prepared, 'publishPath' | 'sessionCheckoutPath' | 'controlPath'>> => {
   const { git, github } = ctx.ports;
   const token = await mintToken({ ctx });
   const defaultBranch =
@@ -56,13 +56,13 @@ const cloneRepo = async ({
   await git.cloneBranch({
     url: cloneUrl({ ctx }),
     branch: defaultBranch,
-    dir: repoPath,
+    dir: sessionCheckoutPath,
     token,
     ...ctx.limits,
   });
-  await git.createBranch({ dir: repoPath, branch, ...ctx.limits });
+  await git.createBranch({ dir: sessionCheckoutPath, branch, ...ctx.limits });
 
-  const baseCommit = await git.headCommit({ dir: repoPath, ...ctx.limits });
+  const baseCommit = await git.headCommit({ dir: sessionCheckoutPath, ...ctx.limits });
 
   return { baseCommit, branch, defaultBranch };
 };
@@ -76,12 +76,12 @@ export const prepareRun = async ({
   ctx: RunContext;
   workspace: PreparedWorkspace;
 }): Promise<Step<Prepared>> => {
-  const { repoPath, publishPath, logPath, controlPath } = workspace;
+  const { sessionCheckoutPath, publishPath, logPath, controlPath } = workspace;
   const recorded = await runManager.recordWorkspace({
     db: ctx.db,
     runId: ctx.claim.run.id,
     workerId: ctx.workerId,
-    workspacePath: repoPath,
+    workspacePath: sessionCheckoutPath,
     logPath,
   });
 
@@ -89,7 +89,11 @@ export const prepareRun = async ({
     return lost();
   }
 
-  const cloned = await attempt({ ctx, what: 'clone', action: () => cloneRepo({ ctx, repoPath }) });
+  const cloned = await attempt({
+    ctx,
+    what: 'clone',
+    action: () => cloneRepo({ ctx, sessionCheckoutPath }),
+  });
 
   if (!cloned.ok) {
     return halted({ run: await failRun({ ctx, message: RUN_FAILURES.cloneFailed }) });
@@ -102,5 +106,7 @@ export const prepareRun = async ({
     branch: cloned.value.branch,
   });
 
-  return branched ? proceed({ repoPath, publishPath, controlPath, ...cloned.value }) : lost();
+  return branched
+    ? proceed({ sessionCheckoutPath, publishPath, controlPath, ...cloned.value })
+    : lost();
 };
