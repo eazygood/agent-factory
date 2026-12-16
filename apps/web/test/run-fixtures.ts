@@ -13,6 +13,7 @@ export const buildRun = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 0,
   usage: null,
   ...overrides,
 });
@@ -26,6 +27,7 @@ export const buildCard = (overrides: Partial<TicketCard> = {}): TicketCard => ({
   currentRun: buildRun(),
   latestEvent: null,
   usageTotal: null,
+  retryable: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
   ...overrides,
 });

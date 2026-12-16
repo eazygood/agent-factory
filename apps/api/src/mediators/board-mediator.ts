@@ -68,6 +68,7 @@ const toRunSummary = ({ run }: { run: Run }): RunSummary => ({
   workspacePath: run.workspacePath,
   // The path itself stays on the server; the log route looks it up by run id.
   hasLog: run.logPath !== null,
+  sessionsStarted: run.sessionsStarted,
   usage: toRunUsage({ run }),
 });
 
@@ -90,6 +91,7 @@ const toTimelineTicket = ({
   stage: entry.ticket.stage,
   currentRun: entry.currentRun && toRunSummary({ run: entry.currentRun }),
   usageTotal: entry.usageTotal && toUsageTotal({ total: entry.usageTotal }),
+  retryable: entry.retryable,
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });
 

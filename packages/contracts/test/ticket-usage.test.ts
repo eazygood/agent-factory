@@ -44,6 +44,7 @@ const RUN = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 1,
   usage: USAGE,
 };
 
@@ -56,6 +57,7 @@ const CARD = {
   currentRun: RUN,
   latestEvent: null,
   usageTotal: TOTAL,
+  retryable: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
 };
 

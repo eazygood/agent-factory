@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoardScreen } from '../src/features/board/BoardScreen.tsx';
 import { respondOk, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
+import { buildRun } from './run-fixtures.ts';
 
 const REPOS: RepoList = {
   repos: [
@@ -23,6 +24,7 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   currentRun: null,
   latestEvent: null,
   usageTotal: null,
+  retryable: false,
   updatedAt: new Date().toISOString(),
   ...overrides,
 });
@@ -44,17 +46,7 @@ const SIMULATED_RUNNING = buildCard({
   issueNumber: 12,
   title: 'Preserve input order in mapLimit',
   stage: 'in_progress',
-  currentRun: {
-    id: 3,
-    status: 'running',
-    workerId: 'worker-a1f3',
-    agent: 'simulated',
-    simulated: true,
-    pullRequestUrl: null,
-    workspacePath: null,
-    hasLog: false,
-    usage: null,
-  },
+  currentRun: buildRun({ workerId: 'worker-a1f3', agent: 'simulated', simulated: true }),
   latestEvent: {
     type: 'file_inspected',
     message: 'Inspected src/map-limit.ts',

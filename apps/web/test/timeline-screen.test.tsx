@@ -7,6 +7,7 @@ import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
+import { buildRun } from './run-fixtures.ts';
 
 const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
@@ -29,18 +30,9 @@ const TIMELINE: TicketTimeline = {
     issueNumber: 12,
     title: 'Preserve input order in mapLimit',
     stage: 'in_progress',
-    currentRun: {
-      id: 3,
-      status: 'running',
-      workerId: 'worker-a1f3',
-      agent: 'simulated',
-      simulated: true,
-      pullRequestUrl: null,
-      workspacePath: null,
-      hasLog: false,
-      usage: null,
-    },
+    currentRun: buildRun({ workerId: 'worker-a1f3', agent: 'simulated', simulated: true }),
     usageTotal: null,
+    retryable: false,
     updatedAt: '2026-11-30T07:31:06.000Z',
   },
   events: [
@@ -125,17 +117,7 @@ describe('TimelineScreen', () => {
       ticket: {
         ...TIMELINE.ticket,
         stage: 'queued',
-        currentRun: {
-          id: 3,
-          status: 'queued',
-          workerId: null,
-          agent: null,
-          simulated: false,
-          pullRequestUrl: null,
-          workspacePath: null,
-          hasLog: false,
-          usage: null,
-        },
+        currentRun: buildRun({ status: 'queued', workerId: null, agent: null }),
       },
     };
 

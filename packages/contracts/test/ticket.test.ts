@@ -13,6 +13,7 @@ const RUN = {
   pullRequestUrl: PULL_REQUEST_URL,
   workspacePath: '/var/factory/workspaces/run-3/repo',
   hasLog: true,
+  sessionsStarted: 2,
   usage: null,
 };
 
@@ -37,12 +38,23 @@ describe('RunSummarySchema', () => {
     expect(RunSummarySchema.safeParse({ ...RUN, pullRequestUrl }).success).toBe(false);
   });
 
-  it.each(['pullRequestUrl', 'workspacePath', 'hasLog'])('rejects a run without %s', (field) => {
-    const rest: Record<string, unknown> = { ...RUN };
+  it.each(['pullRequestUrl', 'workspacePath', 'hasLog', 'sessionsStarted'])(
+    'rejects a run without %s',
+    (field) => {
+      const rest: Record<string, unknown> = { ...RUN };
 
-    delete rest[field];
+      delete rest[field];
 
-    expect(RunSummarySchema.safeParse(rest).success).toBe(false);
+      expect(RunSummarySchema.safeParse(rest).success).toBe(false);
+    },
+  );
+
+  it('accepts a run that has not started a session', () => {
+    expect(RunSummarySchema.parse({ ...RUN, sessionsStarted: 0 }).sessionsStarted).toBe(0);
+  });
+
+  it.each([-1, 1.5, '2'])('rejects a sessionsStarted of %s', (sessionsStarted) => {
+    expect(RunSummarySchema.safeParse({ ...RUN, sessionsStarted }).success).toBe(false);
   });
 
   it('rejects a hasLog that is not a boolean', () => {
@@ -50,20 +62,36 @@ describe('RunSummarySchema', () => {
   });
 });
 
+const CARD = {
+  id: 7,
+  repo: { id: 1, owner: 'demo', name: 'async-utils' },
+  issueNumber: 12,
+  title: 'Preserve input order in mapLimit',
+  stage: 'review',
+  currentRun: RUN,
+  latestEvent: null,
+  usageTotal: null,
+  retryable: false,
+  updatedAt: '2026-11-30T07:31:06.000Z',
+};
+
 describe('TicketCardSchema', () => {
   it('carries the three fields on the current run', () => {
-    const card = TicketCardSchema.parse({
-      id: 7,
-      repo: { id: 1, owner: 'demo', name: 'async-utils' },
-      issueNumber: 12,
-      title: 'Preserve input order in mapLimit',
-      stage: 'review',
-      currentRun: RUN,
-      latestEvent: null,
-      usageTotal: null,
-      updatedAt: '2026-11-30T07:31:06.000Z',
-    });
+    const card = TicketCardSchema.parse(CARD);
 
     expect(card.currentRun).toMatchObject({ pullRequestUrl: PULL_REQUEST_URL, hasLog: true });
+  });
+
+  it('carries whether the ticket can be tried again', () => {
+    expect(TicketCardSchema.parse({ ...CARD, retryable: true }).retryable).toBe(true);
+  });
+
+  it('rejects a card without retryable, or with one that is not a boolean', () => {
+    const withoutRetryable: Record<string, unknown> = { ...CARD };
+
+    delete withoutRetryable.retryable;
+
+    expect(TicketCardSchema.safeParse(withoutRetryable).success).toBe(false);
+    expect(TicketCardSchema.safeParse({ ...CARD, retryable: 'yes' }).success).toBe(false);
   });
 });

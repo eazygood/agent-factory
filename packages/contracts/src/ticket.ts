@@ -18,6 +18,8 @@ export const RunSummarySchema = z.object({
   workspacePath: z.string().nullable(),
   // The log's path stays on the server; the dashboard only learns that the log route has one.
   hasLog: z.boolean(),
+  // Out of MAX_AGENT_SESSIONS: the repair loop's budget, which a retry starts over.
+  sessionsStarted: z.number().int().nonnegative(),
   // Null for a run whose agent never started: it has no usage to show.
   usage: RunUsageSchema.nullable(),
 });
@@ -41,6 +43,8 @@ export const TicketCardSchema = z.object({
   latestEvent: EventSummarySchema.nullable(),
   // Null when none of the ticket's runs ever started the agent.
   usageTotal: UsageTotalSchema.nullable(),
+  // Decided by the server, so the dashboard never re-derives the rule behind "Try again".
+  retryable: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 

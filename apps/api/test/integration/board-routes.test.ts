@@ -1,14 +1,21 @@
-import { ApiErrorBodySchema, BoardSchema, RepoListSchema } from '@agent-factory/contracts';
+import {
+  ApiErrorBodySchema,
+  BoardSchema,
+  MAX_AGENT_SESSIONS,
+  RepoListSchema,
+} from '@agent-factory/contracts';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSimulatedAgent } from '../../src/adapters/simulated-agent-adapter.ts';
 import { buildApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config/index.ts';
+import { SIMULATED_AGENT_NAME } from '../../src/entities/coding-agent.ts';
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
 import { claimNextRun, workNextRun } from '../../src/managers/worker-manager.ts';
 import { sampleIntake } from '../support/intake-fixtures.ts';
 import { emptyTables, migrateFresh } from '../support/integration-db.ts';
+import { seedRetryableTicket } from '../support/ticket-retry-fixtures.ts';
 
 const UNKNOWN_ID = 999;
 
@@ -99,6 +106,52 @@ describe('board routes', () => {
       currentRun: { simulated: true },
       latestEvent: { type: 'duplicate_ignored', simulated: false },
     });
+  });
+
+  it('marks a failed headless ticket retryable and shows the sessions its run started', async () => {
+    await seedRetryableTicket({ db: app.db });
+
+    const [card] = await readBoard();
+
+    expect(card).toMatchObject({
+      stage: 'failed',
+      retryable: true,
+      currentRun: { agent: 'claude-headless', sessionsStarted: MAX_AGENT_SESSIONS },
+    });
+  });
+
+  it('does not mark a failed simulated ticket retryable', async () => {
+    await seedRetryableTicket({ db: app.db, agent: SIMULATED_AGENT_NAME });
+
+    const [card] = await readBoard();
+
+    expect(card).toMatchObject({ stage: 'failed', retryable: false });
+  });
+
+  it('does not mark a ticket in review retryable', async () => {
+    await seedRetryableTicket({ db: app.db, stage: 'review', runStatus: 'succeeded' });
+
+    const [card] = await readBoard();
+
+    expect(card).toMatchObject({ stage: 'review', retryable: false });
+  });
+
+  it('does not mark a failed ticket without a run retryable', async () => {
+    const { ticketId } = await seedRetryableTicket({ db: app.db });
+
+    await app.db('runs').where({ ticket_id: ticketId }).delete();
+
+    const [card] = await readBoard();
+
+    expect(card).toMatchObject({ stage: 'failed', currentRun: null, retryable: false });
+  });
+
+  it('shows a run that has not started a session as zero', async () => {
+    await intakeIssue({ db: app.db, intake: sampleIntake() });
+
+    const [card] = await readBoard();
+
+    expect(card?.currentRun?.sessionsStarted).toBe(0);
   });
 
   it.each([
