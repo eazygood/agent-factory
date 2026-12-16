@@ -13,7 +13,8 @@ export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;
 type RequestInput = {
   method: string;
   path: string;
-  token: string;
+  // Absent for the public endpoints, which answer an App JWT with 401.
+  token?: string;
   body?: object;
 } & CallLimits;
 
@@ -49,7 +50,7 @@ export const createGithubRequester = ({ fetch }: { fetch: GithubFetch }) => {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': GITHUB_API_VERSION,
         'User-Agent': USER_AGENT,
-        Authorization: `Bearer ${token}`,
+        ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
