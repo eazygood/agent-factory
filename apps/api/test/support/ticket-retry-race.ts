@@ -1,0 +1,59 @@
+import type { Knex } from 'knex';
+
+import type { RetryResult } from '../../src/entities/ticket-retry.ts';
+import { retryFailedTicket } from '../../src/managers/ticket-retry-manager.ts';
+
+const POLL_INTERVAL_MS = 10;
+const BLOCKED_GUARD_MS = 5_000;
+const CALLS = 2;
+
+const countBlockedRunInserts = async ({ db }: { db: Knex }): Promise<number> => {
+  const result = await db.raw<{ rows: { blocked: number }[] }>(
+    `SELECT count(*)::int AS blocked FROM pg_stat_activity
+     WHERE datname = current_database() AND wait_event_type = 'Lock'
+       AND query LIKE '%INSERT INTO runs%'`,
+  );
+
+  return result.rows[0]?.blocked ?? 0;
+};
+
+const waitUntilBothBlocked = async ({ db }: { db: Knex }): Promise<void> => {
+  const deadline = Date.now() + BLOCKED_GUARD_MS;
+
+  while ((await countBlockedRunInserts({ db })) < CALLS) {
+    if (Date.now() > deadline) {
+      throw new Error('The retries never both reached the run insert');
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+};
+
+// Two retries that have both read the ticket as failed before either inserts a run: the table
+// lock holds their inserts back until both wait on it, so the unique index alone decides the loser.
+export const retryTwiceAfterBothReadTheTicket = async ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<RetryResult[]> => {
+  const lock = await db.transaction();
+
+  try {
+    await lock.raw('LOCK TABLE runs IN SHARE ROW EXCLUSIVE MODE');
+    const calls = Promise.all([
+      retryFailedTicket({ db, ticketId }),
+      retryFailedTicket({ db, ticketId }),
+    ]);
+
+    await waitUntilBothBlocked({ db });
+    await lock.commit();
+
+    return await calls;
+  } finally {
+    if (!lock.isCompleted()) {
+      await lock.rollback();
+    }
+  }
+};

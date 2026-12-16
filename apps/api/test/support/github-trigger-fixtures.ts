@@ -70,13 +70,15 @@ export const seedFinishedRuns = async ({
   db,
   count,
   createdAt = new Date(),
+  repoGithubId = TRIGGER_REPO.id,
 }: {
   db: Knex;
   count: number;
   createdAt?: Date;
+  repoGithubId?: number;
 }): Promise<void> => {
   const repo = await db(DbTables.Repos)
-    .where({ github_id: TRIGGER_REPO.id })
+    .where({ github_id: repoGithubId })
     .first<{ id: number }>('id');
   const tickets = await db(DbTables.Tickets)
     .insert(

@@ -2,19 +2,10 @@ import type { FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 
 import { CrossSiteRequestError } from '../errors/cross-site-request-error.ts';
+import { CROSS_SITE, hostOfOrigin } from './request-origin.ts';
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const CROSS_SITE = 'cross-site';
 const REFUSAL_MESSAGE = 'Cross-site requests are not allowed';
-
-// An Origin that is not a URL (the literal "null" of a sandboxed frame) has no host to match.
-const hostOfOrigin = ({ origin }: { origin: string }) => {
-  try {
-    return new URL(origin).host;
-  } catch {
-    return undefined;
-  }
-};
 
 // Browsers always send Sec-Fetch-Site or Origin on a cross-site write; curl, the CLI and
 // tests send neither, so they pass.

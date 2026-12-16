@@ -70,3 +70,7 @@ export const TicketTimelineSchema = z.object({
 });
 
 export type TicketTimeline = z.infer<typeof TicketTimelineSchema>;
+
+export const RetryTicketResponseSchema = z.object({ runId: z.number().int().positive() });
+
+export type RetryTicketResponse = z.infer<typeof RetryTicketResponseSchema>;
