@@ -7,8 +7,8 @@ import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
 
 export const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
-const MERGE_COMMIT = 'd1ce5eed0123456789abcdef0123456789abcdef';
+export const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
+export const MERGE_COMMIT = 'd1ce5eed0123456789abcdef0123456789abcdef';
 export const DEFAULT_BRANCH = 'main';
 export const PULL_REQUEST = { number: 42, url: 'https://github.com/factory-owner/gamma/pull/42' };
 export const ISSUE: IssueSnapshot = {
@@ -116,8 +116,6 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         headCommit: () => Promise.resolve(BASE_COMMIT),
         exportPatchPaths,
         changedPaths: () => Promise.resolve(['src/map-limit.ts']),
-        applyAndCommit: () => Promise.resolve('committed'),
-        pushBranch: () => Promise.resolve(),
         cloneLocal: () => Promise.resolve(),
         applyPatch: () => Promise.resolve(TREE_HASH),
         fetchRemoteBranch: () => Promise.resolve(null),

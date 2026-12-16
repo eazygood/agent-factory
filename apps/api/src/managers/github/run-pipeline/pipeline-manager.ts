@@ -40,9 +40,7 @@ const workPreparedClaim = async ({
     return tested.run;
   }
 
-  const { patch, reports } = tested.value;
-
-  return publishRun({ ctx, prepared, patch, reports });
+  return publishRun({ ctx, prepared, change: tested.value });
 };
 
 const runPipeline = async ({

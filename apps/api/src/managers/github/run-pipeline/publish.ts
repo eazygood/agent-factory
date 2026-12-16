@@ -2,10 +2,12 @@ import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { CheckReport } from './checks.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { commitPatch, refuse } from './commit.ts';
+import { refuse } from './commit.ts';
 import { mintToken } from './prepare.ts';
+import { buildPublishCommit } from './publish-commit.ts';
 import { recordOpenedPullRequest, succeedRun } from './records.ts';
 import { repoSlug } from './repo-address.ts';
+import type { TestedChange } from './session-run.ts';
 import * as runManager from '../../run-manager.ts';
 
 const pullRequestBody = ({ ctx, reports }: { ctx: RunContext; reports: CheckReport[] }): string =>
@@ -101,17 +103,15 @@ const removeWorkspace = async ({ ctx }: { ctx: RunContext }): Promise<void> => {
 };
 
 // Null means the lease was lost at one of the two ownership checks, or in a fenced write. The
-// branch name goes to the run log, never the timeline. The patch was staged before the checks.
+// branch name goes to the run log, never the timeline. The change is what the checks passed on.
 export const publishRun = async ({
   ctx,
   prepared,
-  patch,
-  reports,
+  change,
 }: {
   ctx: RunContext;
   prepared: Prepared;
-  patch: string;
-  reports: CheckReport[];
+  change: TestedChange;
 }): Promise<Run | null> => {
   const minted = await attempt({ ctx, what: 'token', action: () => mintToken({ ctx }) });
 
@@ -120,10 +120,10 @@ export const publishRun = async ({
   }
 
   const token = minted.value;
-  const committed = await commitPatch({ ctx, prepared, patch, token });
+  const commit = await buildPublishCommit({ ctx, prepared, change, token });
 
-  if (!committed.ok) {
-    return committed.run;
+  if (!commit.ok) {
+    return commit.run;
   }
 
   const beforePush = await clearToPublish({ ctx });
@@ -136,8 +136,9 @@ export const publishRun = async ({
     ctx,
     what: 'push',
     action: () =>
-      ctx.ports.git.pushBranch({
+      ctx.ports.git.pushCommit({
         dir: prepared.publishPath,
+        commit: commit.value,
         branch: prepared.branch,
         token,
         ...ctx.limits,
@@ -156,7 +157,7 @@ export const publishRun = async ({
     return beforePullRequest.run;
   }
 
-  const opened = await openPullRequest({ ctx, prepared, reports, token });
+  const opened = await openPullRequest({ ctx, prepared, reports: change.reports, token });
 
   if (!opened.ok) {
     return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;

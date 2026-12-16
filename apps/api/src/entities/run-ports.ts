@@ -49,10 +49,6 @@ export type GitPort = {
   changedPaths: (
     input: { dir: string; base: string; head: string } & CallLimits,
   ) => Promise<string[]>;
-  applyAndCommit: (
-    input: { dir: string; patch: string; message: string; author: CommitAuthor } & CallLimits,
-  ) => Promise<'committed' | 'empty'>;
-  pushBranch: (input: { dir: string; branch: string; token: string } & CallLimits) => Promise<void>;
   // Clones a local repository without hardlinks, so nothing written to the clone reaches the
   // source, and detaches HEAD at `commit`, which must be a full object id.
   cloneLocal: (

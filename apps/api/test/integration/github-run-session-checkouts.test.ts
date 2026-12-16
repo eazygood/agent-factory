@@ -16,6 +16,7 @@ import { briefRecordingAgent, checkFailing } from '../support/session-loop-fixtu
 const TIME_LIMIT = { status: 'failed' as const, message: RUN_FAILURES.agentLimit };
 const AGENT_FILE = 'src/feature.txt';
 const BUILD_OUTPUT = 'dist/out.js';
+const PUBLISH_DIRECTORY = 'publish';
 const FIRST_SESSION = 0;
 const SECOND_SESSION = 1;
 const CHECK_PASSED: CheckResult = { exitCode: 0, timedOut: false, outputTail: '' };
@@ -52,11 +53,13 @@ const diskPorts = ({
       cloneBranch: (input) => realGit.cloneBranch({ ...input, url: sandbox.remote() }),
       headCommit: realGit.headCommit,
       cloneLocal: realGit.cloneLocal,
-      applyPatch: realGit.applyPatch,
-      applyAndCommit: ({ patch }) => {
-        published.push(patch);
+      // The publish clone is the only place a patch is applied for publishing.
+      applyPatch: (input) => {
+        if (input.dir.endsWith(PUBLISH_DIRECTORY)) {
+          published.push(input.patch);
+        }
 
-        return Promise.resolve('committed');
+        return realGit.applyPatch(input);
       },
     },
     sandbox: {

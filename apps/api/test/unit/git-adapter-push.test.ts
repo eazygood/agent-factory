@@ -1,11 +1,10 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import {
-  AUTHOR,
   BASE_BRANCH,
   REAL_GIT_TEST_TIMEOUT_MS,
   git,
@@ -22,50 +21,20 @@ const NO_AUTH_ENV = '||';
 const sandbox = useGitSandbox();
 const adapter = createGitAdapter();
 
-describe('createGitAdapter.pushBranch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
-  it('pushes the branch to the remote and leaves the base branch alone', async () => {
-    await adapter.cloneBranch({
-      url: sandbox.remote(),
-      branch: BASE_BRANCH,
-      dir: sandbox.workDir(),
-      token: TOKEN,
-    });
-    const dir = sandbox.workDir();
-    const patch = await sandbox.makePatch({
-      edit: ({ dir: scratch }) => writeFile(join(scratch, 'README.md'), 'HELLO\nworld\n'),
-    });
-
-    await adapter.createBranch({ dir, branch: FACTORY_BRANCH });
-    await adapter.applyAndCommit({ dir, patch, message: 'AF-9: shout hello', author: AUTHOR });
-    await adapter.pushBranch({ dir, branch: FACTORY_BRANCH, token: TOKEN });
-
-    const head = await adapter.headCommit({ dir });
-
-    expect(
-      git({ cwd: sandbox.remote(), args: ['rev-parse', `refs/heads/${FACTORY_BRANCH}`] }).trim(),
-    ).toBe(head);
-    expect(
-      git({ cwd: sandbox.remote(), args: ['rev-parse', `refs/heads/${BASE_BRANCH}`] }).trim(),
-    ).not.toBe(head);
-  });
-
+describe('createGitAdapter.cloneBranch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   // argv is readable by every local user through ps; a process's environment is not.
-  it('hands the token to clone and push through the environment, never argv', async () => {
+  it('hands the token to clone through the environment, never argv', async () => {
     const logging = await envLoggingGit({ root: sandbox.root() });
     const logged = createGitAdapter({ gitBinary: logging.binary });
     const dir = sandbox.workDir();
 
     await logged.cloneBranch({ url: sandbox.remote(), branch: BASE_BRANCH, dir, token: TOKEN });
     await logged.createBranch({ dir, branch: FACTORY_BRANCH });
-    await logged.pushBranch({ dir, branch: FACTORY_BRANCH, token: TOKEN });
 
     const calls = await logging.calls();
     const authorised = calls.filter(({ env }) => env === AUTH_ENV);
 
-    expect(authorised.map(({ argv }) => / (clone|push) /.exec(argv)?.[1])).toEqual([
-      'clone',
-      'push',
-    ]);
+    expect(authorised.map(({ argv }) => / (clone|push) /.exec(argv)?.[1])).toEqual(['clone']);
     expect(calls.filter(({ env }) => env !== AUTH_ENV).map(({ env }) => env)).toEqual([
       NO_AUTH_ENV,
     ]);

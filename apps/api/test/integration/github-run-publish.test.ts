@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import { BASE_COMMIT, BOT, ISSUE, PULL_REQUEST } from '../support/fake-run-ports.ts';
+import {
+  BASE_COMMIT,
+  BOT,
+  ISSUE,
+  MERGE_COMMIT,
+  PULL_REQUEST,
+  TREE_HASH,
+} from '../support/fake-run-ports.ts';
 import { finishedMessages, readStage, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import { EDIT_PATCH } from '../support/run-patch-fixtures.ts';
@@ -24,10 +31,16 @@ describe('workClaimedHeadlessRun: publish', () => {
       pull_request_url: PULL_REQUEST.url,
       worker_id: 'headless-a1f3',
     });
-    expect(fake.inputsOf('git.pushBranch')).toMatchObject([
-      { dir: `/work/run-${runId}/claim-1/publish`, branch, token: PUBLISH_TOKEN },
+    expect(fake.inputsOf('git.pushCommit')).toMatchObject([
+      {
+        dir: `/work/run-${runId}/claim-1/publish`,
+        commit: MERGE_COMMIT,
+        branch,
+        token: PUBLISH_TOKEN,
+      },
     ]);
-    expect(fake.inputsOf('git.pushBranch')[0]).toHaveProperty('signal');
+    expect(fake.inputsOf('git.pushCommit')[0]).toHaveProperty('signal');
+    expect((await readRunRow({ db, runId }))['pushed_commits']).toEqual([MERGE_COMMIT]);
     expect(opened).toMatchObject({
       token: PUBLISH_TOKEN,
       repo: 'factory-owner/gamma',
@@ -77,9 +90,11 @@ describe('workClaimedHeadlessRun: publish', () => {
       'git.cloneBranch',
       'git.createBranch',
       'git.headCommit',
-      'git.applyAndCommit',
+      'git.applyPatch',
+      'git.fetchRemoteBranch',
+      'git.createCommitFromTree',
       'git.changedPaths',
-      'git.pushBranch',
+      'git.pushCommit',
     ]);
     expect(fake.inputsOf('sandbox.exportPatch')).toEqual([
       {
@@ -93,9 +108,14 @@ describe('workClaimedHeadlessRun: publish', () => {
     expect(fake.inputsOf('git.cloneBranch')[1]).toMatchObject({
       dir: `/work/run-${runId}/claim-1/publish`,
     });
-    expect(fake.inputsOf('git.applyAndCommit')[0]).toMatchObject({
+    expect(fake.inputsOf('git.applyPatch')[1]).toMatchObject({
       dir: `/work/run-${runId}/claim-1/publish`,
       patch: EDIT_PATCH,
+    });
+    expect(fake.inputsOf('git.createCommitFromTree')[0]).toMatchObject({
+      dir: `/work/run-${runId}/claim-1/publish`,
+      tree: TREE_HASH,
+      parents: [BASE_COMMIT],
       author: BOT,
     });
   });
@@ -103,7 +123,7 @@ describe('workClaimedHeadlessRun: publish', () => {
   it('commits as the bot with the issue number and a one-line title cut to the limit', async () => {
     const title = `Preserve\n  input   order ${'in a very long title '.repeat(6)}`;
     const { fake } = await runScenario({ db, title });
-    const { message } = fake.inputsOf('git.applyAndCommit')[0] as { message: string };
+    const { message } = fake.inputsOf('git.createCommitFromTree')[0] as { message: string };
 
     expect(message).toHaveLength(SUBJECT_LIMIT);
     expect(message.startsWith('12: Preserve input order in a very long title')).toBe(true);
@@ -124,7 +144,7 @@ describe('workClaimedHeadlessRun: publish', () => {
     ]);
     expect(secretAt).toBeGreaterThan(names.indexOf('github.mintInstallationToken:'));
     expect(secretAt).toBeLessThan(names.lastIndexOf('git.cloneBranch:'));
-    expect(secretAt).toBeLessThan(names.indexOf('git.pushBranch:'));
+    expect(secretAt).toBeLessThan(names.indexOf('git.pushCommit:'));
   });
 
   it('gives up without publishing when every exported patch is blank', async () => {
@@ -136,17 +156,18 @@ describe('workClaimedHeadlessRun: publish', () => {
     expect(run?.status).toBe('failed');
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.inputsOf('github.mintInstallationToken')).toHaveLength(1);
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
     expect(fake.namesOf()).not.toContain('workspace.remove');
   });
 
-  it('fails as changed nothing when git finds nothing to commit', async () => {
-    const { fake, events } = await runScenario({
+  it('fails as changed nothing when the commit differs from the base in no path', async () => {
+    const { claim, fake, events } = await runScenario({
       db,
-      ports: { git: { applyAndCommit: () => Promise.resolve('empty') } },
+      ports: { git: { changedPaths: () => Promise.resolve([]) } },
     });
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.nothingChanged]);
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
+    expect((await readRunRow({ db, runId: claim.run.id }))['pushed_commits']).toEqual([]);
   });
 });

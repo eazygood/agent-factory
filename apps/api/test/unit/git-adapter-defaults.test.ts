@@ -16,7 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, execFile: vi.fn(actual.execFile) };
 });
 
-const NETWORK_CALLS = new Set(['cloneBranch', 'pushBranch', 'fetchRemoteBranch', 'pushCommit']);
+const NETWORK_CALLS = new Set(['cloneBranch', 'fetchRemoteBranch', 'pushCommit']);
 const CALLER_TIMEOUT_MS = 12_345;
 const stubs = useStubGit();
 
@@ -29,7 +29,8 @@ type Options = { timeout?: number; signal?: AbortSignal; killSignal?: string };
 const optionsOfEveryGitRun = () =>
   vi.mocked(execFile).mock.calls.map((call) => call[2] as unknown as Options);
 
-// A git that succeeds for every call, printing a name so apply-and-commit sees something staged.
+// A git that succeeds for every call and prints something, so a call that reads the output has
+// output to read.
 const succeedingGit = async () => {
   const { binary } = await stubs.stub({ body: () => 'echo abc' });
 

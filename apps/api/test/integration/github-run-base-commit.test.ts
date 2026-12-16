@@ -25,9 +25,9 @@ describe('workClaimedHeadlessRun: the publish branch starts at the commit the ch
       branch,
       startPoint: BASE_COMMIT,
     });
-    expect(moving.parentsCommittedOn).toEqual([BASE_COMMIT]);
+    expect(fake.inputsOf('git.createCommitFromTree')).toMatchObject([{ parents: [BASE_COMMIT] }]);
     expect(fake.inputsOf('git.changedPaths')[0]).toMatchObject({ base: BASE_COMMIT });
-    expect(fake.inputsOf('git.pushBranch')).toMatchObject([{ branch }]);
+    expect(fake.inputsOf('git.pushCommit')).toMatchObject([{ branch }]);
   });
 
   it('opens the pull request from that branch against the default branch', async () => {
@@ -56,8 +56,8 @@ describe('workClaimedHeadlessRun: the publish branch starts at the commit the ch
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
     expect(JSON.stringify(events)).not.toContain(CAUSE_TEXT);
     expect(fake.lines.join('\n')).toContain(CAUSE_TEXT);
-    expect(fake.namesOf()).not.toContain('git.applyAndCommit');
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.createCommitFromTree');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
     expect(fake.namesOf()).not.toContain('workspace.remove');
   });
 
@@ -70,7 +70,7 @@ describe('workClaimedHeadlessRun: the publish branch starts at the commit the ch
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
     expect(fake.lines.join('\n')).toContain('not on the commit the checks ran against');
-    expect(fake.namesOf()).not.toContain('git.applyAndCommit');
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.createCommitFromTree');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
   });
 });

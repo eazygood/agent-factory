@@ -5,8 +5,9 @@ import * as runClaimRepository from '../repositories/run-claim-repository.ts';
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
-// The usage reads and writes live in run-manager-usage.ts to keep each file short; they are
-// re-exported here, so callers still reach every one as runManager.<name>.
+// The usage and pushed-commit reads and writes live in their own files to keep each one short;
+// they are re-exported here, so callers still reach every one as runManager.<name>.
+export * from './run-manager-commits.ts';
 export * from './run-manager-usage.ts';
 
 // The one way other managers reach runs, so the table has a single owner even

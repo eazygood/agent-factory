@@ -54,7 +54,7 @@ describe('workClaimedHeadlessRun: three agent sessions per run', () => {
       'Agent session 3 ended: Check "tests" failed (exit 1)',
     );
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
     expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('failed');
   });
 

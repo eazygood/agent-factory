@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -40,6 +40,7 @@ const EDITS: Record<string, Edit> = {
     await writeFile(join(dir, 'src', 'deep', 'new.ts'), 'export {};\n');
   },
   'a deletion': ({ dir }) => rm(join(dir, 'docs', 'guide.md')),
+  'a rename': ({ dir }) => rename(join(dir, 'old', 'name.txt'), join(dir, 'old', 'renamed.txt')),
 };
 
 // The tree real git builds when a control clone takes the same patch with `git apply --index`.
@@ -86,20 +87,37 @@ describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
     expect(await adapter.headCommit({ dir })).toBe(head);
   });
 
-  it('rejects a patch that does not apply', async () => {
+  it('returns the tree of HEAD when the patch applies but leaves the tree as it was', async () => {
+    const section = (from: string, to: string) =>
+      `diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,2 +1,2 @@\n-${from}\n+${to}\n world\n`;
+    const dir = await cloneMain();
+
+    const tree = await adapter.applyPatch({
+      dir,
+      patch: section('hello', 'HELLO') + section('HELLO', 'hello'),
+    });
+
+    expect(tree).toBe(git({ cwd: dir, args: ['rev-parse', 'HEAD^{tree}'] }).trim());
+  });
+
+  it('rejects a patch that does not apply with a generic error, never quoting git or the patch', async () => {
     const dir = await cloneMain();
     const patch = [
       'diff --git a/nope.txt b/nope.txt',
       '--- a/nope.txt',
       '+++ b/nope.txt',
       '@@ -1 +1 @@',
-      '-before',
+      '-before PATCH-TEXT',
       '+after',
       '',
     ].join('\n');
 
-    await expect(adapter.applyPatch({ dir, patch })).rejects.toThrow(
-      /^git apply failed: exit status \d+$/,
-    );
+    const thrown: unknown = await adapter
+      .applyPatch({ dir, patch })
+      .catch((error: unknown) => error);
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe('git apply failed: exit status 1');
+    expect((thrown as Error).cause).toBeUndefined();
   });
 });

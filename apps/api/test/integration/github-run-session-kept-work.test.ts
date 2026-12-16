@@ -42,6 +42,7 @@ describe('workClaimedHeadlessRun: work a time limit left behind', () => {
     expect(fake.inputsOf('git.applyPatch')).toMatchObject([
       { dir: `${claimDir}/session`, patch: EDIT_PATCH },
       { dir: `${claimDir}/checks`, patch: EDIT_PATCH },
+      { dir: `${claimDir}/publish`, patch: EDIT_PATCH },
     ]);
     expect(run?.status).toBe('succeeded');
   });
@@ -56,6 +57,7 @@ describe('workClaimedHeadlessRun: work a time limit left behind', () => {
       { dir: sessionDir, patch: EDIT_PATCH },
       { dir: sessionDir, patch: EDIT_PATCH },
       { dir: expect.stringContaining('/checks') as string },
+      { dir: expect.stringContaining('/publish') as string },
     ]);
   });
 
@@ -65,8 +67,8 @@ describe('workClaimedHeadlessRun: work a time limit left behind', () => {
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.namesOf()).not.toContain('sandbox.runCheck');
-    expect(fake.namesOf()).not.toContain('git.applyAndCommit');
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.createCommitFromTree');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
   });
 
   it('still retries when the export after the limit fails, naming the cause only in the log', async () => {
@@ -90,6 +92,7 @@ describe('workClaimedHeadlessRun: work a time limit left behind', () => {
     expect(briefs[1]).toEqual(retryAfter({ failure: RUN_FAILURES.agentLimit }));
     expect(fake.inputsOf('git.applyPatch')).toMatchObject([
       { dir: `/work/run-${claim.run.id}/claim-1/checks` },
+      { dir: `/work/run-${claim.run.id}/claim-1/publish` },
     ]);
     expect(JSON.stringify(events)).not.toContain(EXPORT_ERROR);
     expect(JSON.stringify(events)).not.toContain(RUN_FAILURES.publishFailed);
@@ -104,6 +107,7 @@ describe('workClaimedHeadlessRun: work a time limit left behind', () => {
     expect(fake.inputsOf('sandbox.exportPatch')).toHaveLength(1);
     expect(fake.inputsOf('git.applyPatch')).toMatchObject([
       { dir: `/work/run-${claim.run.id}/claim-1/checks` },
+      { dir: `/work/run-${claim.run.id}/claim-1/publish` },
     ]);
     expect(run?.status).toBe('succeeded');
   });

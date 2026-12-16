@@ -122,7 +122,10 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
       { sourceDir: `${claimDir}/base`, dir: `${claimDir}/session` },
       { sourceDir: `${claimDir}/base`, dir: `${claimDir}/checks` },
     ]);
-    expect(fake.inputsOf('git.applyPatch')).toMatchObject([{ dir: `${claimDir}/checks` }]);
+    expect(fake.inputsOf('git.applyPatch')).toMatchObject([
+      { dir: `${claimDir}/checks` },
+      { dir: `${claimDir}/publish` },
+    ]);
     expect(fake.inputsOf('sandbox.runCheck')).toMatchObject([
       { checkoutPath: `${claimDir}/checks` },
     ]);

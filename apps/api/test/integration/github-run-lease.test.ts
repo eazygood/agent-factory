@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
-import { PULL_REQUEST, fakeRunPorts } from '../support/fake-run-ports.ts';
+import { MERGE_COMMIT, PULL_REQUEST, fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   claimConfiguredRun,
   finishedMessages,
@@ -71,13 +71,24 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     });
 
     expectSweptOnce(lost);
-    expect(lost.fake.namesOf()).not.toContain('git.pushBranch');
+    expect(lost.fake.namesOf()).not.toContain('git.pushCommit');
+    expect(lost.fake.namesOf()).not.toContain('github.openPullRequest');
+  });
+
+  it('records and pushes nothing when the sweep lands while the commit is made', async () => {
+    const lost = await lostLease({
+      ports: { git: { createCommitFromTree: sweepingOnCall({ result: MERGE_COMMIT }) } },
+    });
+
+    expectSweptOnce(lost);
+    expect(lost.row.pushed_commits).toEqual([]);
+    expect(lost.fake.namesOf()).not.toContain('git.pushCommit');
     expect(lost.fake.namesOf()).not.toContain('github.openPullRequest');
   });
 
   it('opens no pull request when the sweep lands during the push, and names the branch', async () => {
     const lost = await lostLease({
-      ports: { git: { pushBranch: sweepingOnCall({ result: undefined }) } },
+      ports: { git: { pushCommit: sweepingOnCall({ result: undefined }) } },
     });
 
     expectSweptOnce(lost);
@@ -143,7 +154,7 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
     expect(run).toBeNull();
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
     expectRequeuedOnce({ events });
   });
 });

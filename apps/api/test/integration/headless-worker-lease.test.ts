@@ -25,7 +25,7 @@ const SWEEPER = 'sweeper-1';
 const NO_LEASE_MS = 0;
 const FAILED_RENEWALS = 2;
 const RENEWALS_AFTER_FAILURES = 2;
-const PUBLISH_CALLS = ['git.pushBranch', 'github.openPullRequest', 'github.requestReview'];
+const PUBLISH_CALLS = ['git.pushCommit', 'github.openPullRequest', 'github.requestReview'];
 // Several polls, so a worker that was going to resolve after the run has done so by then.
 const QUIET_PERIOD_MS = TEST_INTERVALS.pollMs * 8;
 

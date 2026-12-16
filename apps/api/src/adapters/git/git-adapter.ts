@@ -1,11 +1,8 @@
 import type { GitPort } from '../../entities/run-ports.ts';
 import {
-  APPLY_TO_INDEX_ARGS,
-  REMOTE,
   assertBranch,
   assertRevision,
   authEnv,
-  commitIdentity,
   localLimits,
   networkLimits,
 } from './git-call-inputs.ts';
@@ -75,53 +72,6 @@ export const createGitAdapter = ({
       names.pop();
 
       return names;
-    },
-    applyAndCommit: async ({ dir, patch, message, author, ...limits }) => {
-      if (patch.trim() === '') {
-        return 'empty';
-      }
-
-      const local = localLimits(limits);
-
-      await git({
-        subcommand: 'apply',
-        args: APPLY_TO_INDEX_ARGS,
-        cwd: dir,
-        input: patch,
-        ...local,
-      });
-
-      const staged = await git({
-        subcommand: 'diff',
-        args: ['--cached', '--name-only'],
-        cwd: dir,
-        ...local,
-      });
-
-      if (staged.trim() === '') {
-        return 'empty';
-      }
-
-      await git({
-        subcommand: 'commit',
-        ...commitIdentity({ author }),
-        args: ['--no-verify', '--message', message],
-        cwd: dir,
-        ...local,
-      });
-
-      return 'committed';
-    },
-    pushBranch: async ({ dir, branch, token, ...limits }) => {
-      assertBranch({ branch });
-
-      await git({
-        subcommand: 'push',
-        env: authEnv({ token }),
-        args: [REMOTE, `refs/heads/${branch}:refs/heads/${branch}`],
-        cwd: dir,
-        ...networkLimits(limits),
-      });
     },
     headCommit: async ({ dir, ...limits }) => {
       const sha = await git({

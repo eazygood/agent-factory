@@ -26,10 +26,6 @@ export const gitCalls = ({ dir }: { dir: string }) => ({
     adapter.headCommit({ dir, ...limits }),
   changedPaths: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
     adapter.changedPaths({ dir, base: BASE, head: 'HEAD', ...limits }),
-  applyAndCommit: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
-    adapter.applyAndCommit({ dir, patch: PATCH, message: 'AF-9: x', author: AUTHOR, ...limits }),
-  pushBranch: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
-    adapter.pushBranch({ dir, branch: 'factory/af-9', token: TOKEN, ...limits }),
   // A stub git clones nothing, so the checkout that follows has to run in a directory that exists.
   cloneLocal: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
     adapter.cloneLocal({ sourceDir: `${dir}/base`, dir, commit: BASE, ...limits }),
@@ -58,8 +54,6 @@ export const GIT_CALL_NAMES = [
   'createBranchFromHead',
   'headCommit',
   'changedPaths',
-  'applyAndCommit',
-  'pushBranch',
   'cloneLocal',
   'applyPatch',
   'fetchRemoteBranch',
