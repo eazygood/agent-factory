@@ -22,6 +22,7 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   stage: 'queued',
   currentRun: null,
   latestEvent: null,
+  usageTotal: null,
   updatedAt: new Date().toISOString(),
   ...overrides,
 });
@@ -52,6 +53,7 @@ const SIMULATED_RUNNING = buildCard({
     pullRequestUrl: null,
     workspacePath: null,
     hasLog: false,
+    usage: null,
   },
   latestEvent: {
     type: 'file_inspected',

@@ -1,6 +1,10 @@
 import { RunStatusSchema } from '@agent-factory/contracts';
+import { z } from 'zod';
 
-import type { Run } from '../entities/run.ts';
+import { RUN_BILLING_MODES } from '../entities/run.ts';
+import type { Run, RunUsageFacts } from '../entities/run.ts';
+
+const BillingSchema = z.enum(RUN_BILLING_MODES);
 
 // Shared by every run-*-repository: one table, so one mapper. Not itself a repository, so the
 // sibling-repository import rule does not apply to it.
@@ -19,7 +23,52 @@ export type RunRow = {
   pull_request_url: string | null;
   workspace_path: string | null;
   log_path: string | null;
+  // int8 and numeric reach us as strings; model_calls and unknown_calls are integer.
+  input_tokens: number | string | null;
+  output_tokens: number | string | null;
+  cache_write_5m_tokens: number | string | null;
+  cache_write_1h_tokens: number | string | null;
+  cache_read_tokens: number | string | null;
+  model_calls: number | null;
+  unknown_calls: number | null;
+  models: string[] | null;
+  cost_usd: number | string | null;
+  billing: string | null;
+  agent_started_at: Date | null;
+  usage_updated_at: Date | null;
+  usage_final_at: Date | null;
   created_at: Date;
+};
+
+const countOf = ({ value }: { value: number | string | null }): number => Number(value ?? 0);
+
+// recordAgentStart writes a cost of 0, so a null cost is only a model with no price.
+const costOf = ({ row }: { row: RunRow }): number | null =>
+  row.cost_usd === null ? null : Number(row.cost_usd);
+
+// recordAgentStart sets both in one statement, so one without the other is not a started run.
+// It also writes the zero counters, so for a started run the null fallbacks below are only for a
+// row edited by hand: the columns stay nullable.
+const usageOf = ({ row }: { row: RunRow }): RunUsageFacts | null => {
+  if (row.agent_started_at === null || row.billing === null) {
+    return null;
+  }
+
+  return {
+    inputTokens: countOf({ value: row.input_tokens }),
+    outputTokens: countOf({ value: row.output_tokens }),
+    cacheWrite5mTokens: countOf({ value: row.cache_write_5m_tokens }),
+    cacheWrite1hTokens: countOf({ value: row.cache_write_1h_tokens }),
+    cacheReadTokens: countOf({ value: row.cache_read_tokens }),
+    modelCalls: countOf({ value: row.model_calls }),
+    unknownCalls: countOf({ value: row.unknown_calls }),
+    models: row.models ?? [],
+    costUsd: costOf({ row }),
+    billing: BillingSchema.parse(row.billing),
+    agentStartedAt: row.agent_started_at,
+    usageUpdatedAt: row.usage_updated_at,
+    usageFinalAt: row.usage_final_at,
+  };
 };
 
 export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
@@ -36,5 +85,6 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   pullRequestUrl: row.pull_request_url,
   workspacePath: row.workspace_path,
   logPath: row.log_path,
+  usage: usageOf({ row }),
   createdAt: row.created_at,
 });

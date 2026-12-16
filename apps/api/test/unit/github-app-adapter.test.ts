@@ -76,7 +76,8 @@ describe('createGithubApp.botIdentity', () => {
     'GET /users/agent-factory[bot]': { body: { id: 555 } },
   };
 
-  it('reads the slug from /app and the id from /users/<slug>[bot], both with the app JWT', async () => {
+  // GitHub answers an App JWT on /users/... with 401: a JWT is only valid on /app endpoints.
+  it('reads the slug from /app with the app JWT and the id from /users/<slug>[bot] with no credential', async () => {
     const { app, calls } = setup({ replies });
 
     expect(await app.botIdentity()).toEqual({
@@ -88,15 +89,17 @@ describe('createGithubApp.botIdentity', () => {
       'GET /users/agent-factory[bot]',
     ]);
 
+    const [appCall, userCall] = calls;
+
     for (const call of calls) {
       expect(call.headers).toMatchObject(COMMON_HEADERS);
       expect(call.body).toBeUndefined();
-      expect(
-        decodeJwt({ jwt: bearer({ authorization: call.headers.Authorization }) }),
-      ).toMatchObject({
-        signatureValid: true,
-      });
     }
+
+    expect(
+      decodeJwt({ jwt: bearer({ authorization: appCall?.headers.Authorization }) }),
+    ).toMatchObject({ signatureValid: true });
+    expect(userCall?.headers).not.toHaveProperty('Authorization');
   });
 
   it('is fetched once, including by two callers at the same time', async () => {

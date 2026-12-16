@@ -1,9 +1,13 @@
 import type { Knex } from 'knex';
 
-import type { Run } from '../entities/run.ts';
+import type { Run, RunLiveness } from '../entities/run.ts';
 import * as runClaimRepository from '../repositories/run-claim-repository.ts';
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
+
+// The usage reads and writes live in run-manager-usage.ts to keep each file short; they are
+// re-exported here, so callers still reach every one as runManager.<name>.
+export * from './run-manager-usage.ts';
 
 // The one way other managers reach runs, so the table has a single owner even
 // while every call only passes through.
@@ -42,6 +46,16 @@ export const claimQueuedForAgent = ({
 
 export const findOne = ({ db, runId }: { db: Knex; runId: number }): Promise<Run | null> =>
   runRepository.findOne({ db, runId });
+
+export const findManyLivenessByIds = ({
+  db,
+  runIds,
+  leaseMs,
+}: {
+  db: Knex;
+  runIds: number[];
+  leaseMs: number;
+}): Promise<RunLiveness[]> => runRepository.findManyLivenessByIds({ db, runIds, leaseMs });
 
 export const findOneForUpdate = ({ db, runId }: { db: Knex; runId: number }): Promise<Run | null> =>
   runRepository.findOneForUpdate({ db, runId });

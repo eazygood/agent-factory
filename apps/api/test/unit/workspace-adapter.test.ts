@@ -1,5 +1,5 @@
 import { mkdir, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -14,18 +14,43 @@ import {
   useWorkspaceFixture,
 } from '../support/workspace-fixtures.ts';
 
+const CONTROL_DIRECTORY = 'control';
+const CONTROL_MODE = 0o755;
+const RESTRICTIVE_UMASK = 0o077;
+
 const workspace = useWorkspaceFixture();
 
 describe('createWorkspaceAdapter.prepare', () => {
-  it('returns the repo, publish and log paths of the run and creates only its directory', async () => {
+  it('returns the repo, publish, log and control paths of the run and creates only its directory and control/', async () => {
     const result = await workspace.adapter().prepare({ runId: 12 });
 
     expect(result).toEqual({
       repoPath: join(workspace.rootDir, 'run-12', 'repo'),
       publishPath: join(workspace.rootDir, 'run-12', 'publish'),
       logPath: join(workspace.rootDir, 'run-12', RUN_LOG),
+      controlPath: join(workspace.rootDir, 'run-12', CONTROL_DIRECTORY),
     });
-    expect(await readdir(join(workspace.rootDir, 'run-12'))).toEqual([]);
+    expect(await readdir(join(workspace.rootDir, 'run-12'))).toEqual([CONTROL_DIRECTORY]);
+  });
+
+  it('creates control/ next to repo/, not inside it, readable by the agent container', async () => {
+    const { controlPath, repoPath } = await workspace.adapter().prepare({ runId: 12 });
+
+    expect(dirname(controlPath)).toBe(dirname(repoPath));
+    expect(controlPath.startsWith(`${repoPath}/`)).toBe(false);
+    expect(await modeOf({ path: controlPath })).toBe(CONTROL_MODE);
+  });
+
+  it('keeps control/ at mode 0755 whatever the umask', async () => {
+    const previous = process.umask(RESTRICTIVE_UMASK);
+
+    try {
+      const { controlPath } = await workspace.adapter().prepare({ runId: 12 });
+
+      expect(await modeOf({ path: controlPath })).toBe(CONTROL_MODE);
+    } finally {
+      process.umask(previous);
+    }
   });
 
   it('creates the root and the run directory owner-only', async () => {

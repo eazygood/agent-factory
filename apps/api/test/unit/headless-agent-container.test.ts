@@ -1,17 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   AGENT_IMAGE,
   AGENT_MAX_TURNS,
   AGENT_TIMEOUT_MS,
 } from '../../src/entities/run-constants.ts';
+import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
+import { fakeRunContainer } from '../support/fake-run-container.ts';
+import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import {
+  ADD_HOSTS,
   API_KEY,
   WORKSPACE,
+  makeControlDir,
   runAgent,
+  scriptedContainer,
   startAgent,
   ticket,
 } from '../support/headless-agent-fixtures.ts';
+
+const WATCHDOG_PREFIX = ['agent-watchdog', '60', '1920', '/run/factory/alive', '--'];
+const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+const RUN_CONSTANTS_MODULE = '../../src/entities/run-constants.ts';
+const HALF_SECOND_TIMEOUT_MS = 1_800_500;
+const WATCHDOG_SECONDS_INDEX = 2;
 
 describe('createHeadlessAgent container call', () => {
   it('starts one container with the image, workspace, timeout and the caller signal', async () => {
@@ -31,10 +43,16 @@ describe('createHeadlessAgent container call', () => {
     expect(AGENT_TIMEOUT_MS).toBe(1_800_000);
   });
 
-  it('gives the container only the API key', async () => {
-    const { runContainer } = await runAgent({ container: {} });
+  it('passes env to the container and no ANTHROPIC_API_KEY of its own', async () => {
+    const env = {
+      ANTHROPIC_BASE_URL: 'http://host.docker.internal:7000',
+      ANTHROPIC_AUTH_TOKEN: 'stand-in-token',
+    };
+    const { runContainer } = await runAgent({ container: {}, env });
+    const passed = runContainer.mock.calls[0]?.[0].env;
 
-    expect(runContainer.mock.calls[0]?.[0].env).toEqual({ ANTHROPIC_API_KEY: API_KEY });
+    expect(passed).toEqual(env);
+    expect(passed).not.toHaveProperty('ANTHROPIC_API_KEY');
   });
 
   it('names each container agent-factory-agent-<uuid>, differently every time', async () => {
@@ -51,11 +69,12 @@ describe('createHeadlessAgent container call', () => {
   it('runs claude headless as an argv array with the prompt as one item and the fixed flags', async () => {
     const { runContainer } = await runAgent({ container: {} });
     const command = runContainer.mock.calls[0]?.[0].command ?? [];
+    const claude = command.slice(WATCHDOG_PREFIX.length);
 
-    expect(command.slice(0, 2)).toEqual(['claude', '-p']);
-    expect(command[2]).toContain(ticket.title);
-    expect(command[2]).toContain(ticket.body);
-    expect(command.slice(3)).toEqual([
+    expect(claude.slice(0, 2)).toEqual(['claude', '-p']);
+    expect(claude[2]).toContain(ticket.title);
+    expect(claude[2]).toContain(ticket.body);
+    expect(claude.slice(3)).toEqual([
       '--output-format',
       'stream-json',
       '--verbose',
@@ -77,6 +96,76 @@ describe('createHeadlessAgent container call', () => {
     const { runContainer } = await runAgent({ container: {} });
 
     expect(JSON.stringify(runContainer.mock.calls[0]?.[0].command)).not.toContain(API_KEY);
+  });
+});
+
+describe('createHeadlessAgent watchdog', () => {
+  it('the agent command starts with the watchdog and the control mount is read-only', async () => {
+    const { runContainer, controlPath } = await runAgent({ container: {} });
+    const input = runContainer.mock.calls[0]?.[0];
+
+    expect(input?.command.slice(0, WATCHDOG_PREFIX.length)).toEqual(WATCHDOG_PREFIX);
+    expect(input?.command[WATCHDOG_PREFIX.length]).toBe('claude');
+    expect(input?.mounts).toEqual([
+      { hostPath: controlPath, containerPath: '/run/factory', readOnly: true },
+    ]);
+    expect(input?.addHosts).toEqual(ADD_HOSTS);
+  });
+
+  it('checks and export get no watchdog', async () => {
+    const { runContainer, inputs } = fakeRunContainer();
+    const sandbox = createSandbox({ runContainer, ...CONTAINER_OWNER });
+    const signal = new AbortController().signal;
+
+    await sandbox.runCheck({
+      runId: 1,
+      repoPath: WORKSPACE,
+      command: 'pnpm test',
+      timeoutMs: 1_000,
+      signal,
+      writeLog: () => undefined,
+    });
+    await sandbox.exportPatch({ runId: 1, repoPath: WORKSPACE, baseCommit: BASE_COMMIT, signal });
+
+    expect(inputs).toHaveLength(2);
+
+    for (const input of inputs) {
+      expect(input.command).not.toContain('agent-watchdog');
+      expect(input.mounts).toBeUndefined();
+      expect(input.addHosts).toBeUndefined();
+    }
+  });
+});
+
+describe('createHeadlessAgent hard limit for the watchdog', () => {
+  afterEach(() => {
+    vi.doUnmock(RUN_CONSTANTS_MODULE);
+    vi.resetModules();
+  });
+
+  it('is a whole number of seconds, because the watchdog rejects a decimal', async () => {
+    vi.resetModules();
+    vi.doMock(RUN_CONSTANTS_MODULE, async (importOriginal) => ({
+      ...(await importOriginal<Record<string, unknown>>()),
+      AGENT_TIMEOUT_MS: HALF_SECOND_TIMEOUT_MS,
+    }));
+    const { createHeadlessAgent } = await import('../../src/adapters/headless-agent-adapter.ts');
+    const runContainer = scriptedContainer({});
+
+    await createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER }).workTicket(
+      {
+        ticket,
+        workspacePath: WORKSPACE,
+        controlPath: makeControlDir(),
+        signal: new AbortController().signal,
+        runId: 1,
+        env: {},
+        writeLog: () => undefined,
+        reportStep: () => Promise.resolve(),
+      },
+    );
+
+    expect(runContainer.mock.calls[0]?.[0].command[WATCHDOG_SECONDS_INDEX]).toBe('1921');
   });
 });
 

@@ -18,6 +18,17 @@ export const RUN_LOG_FILE_MODE = 0o600;
 export const AGENT_IMAGE = 'agent-factory-agent:1';
 export const AGENT_MAX_TURNS = 60;
 export const AGENT_TIMEOUT_MS = 1_800_000;
+export const MILLISECONDS_PER_SECOND = 1_000;
+
+// The worker ticks a counter into the run's control directory, which the agent's container sees
+// read-only; its watchdog stops the agent once the counter stands still. Twelve ticks fit in the
+// stale limit, so a slow disk does not kill a live agent.
+export const AGENT_CONTROL_MOUNT = '/run/factory';
+export const ALIVE_FILE_NAME = 'alive';
+export const ALIVE_INTERVAL_MS = 5_000;
+export const WATCHDOG_STALE_SECONDS = 60;
+// Past AGENT_TIMEOUT_MS, so the worker's own timeout ends a run it can still see first.
+export const WATCHDOG_HARD_LIMIT_MARGIN_MS = 120_000;
 export const STEP_MESSAGE_MAX_LENGTH = 500;
 export const GITHUB_REQUEST_TIMEOUT_MS = 30_000;
 export const CHECK_TIMEOUT_MS = 600_000;

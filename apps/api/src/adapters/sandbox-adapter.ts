@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { CONTAINER_NAME_PREFIXES, containerLabels } from '../entities/container-labels.ts';
 import type { RunContainer, RunContainerResult } from '../entities/container-runner.ts';
 import {
   AGENT_IMAGE,
@@ -10,8 +11,6 @@ import {
 import type { SandboxPort } from '../entities/run-ports.ts';
 import { createPatchCollector } from './patch-collector.ts';
 
-const CHECK_CONTAINER_PREFIX = 'agent-factory-check-';
-const EXPORT_CONTAINER_PREFIX = 'agent-factory-export-';
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 const STRICT_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
 const BASE64_GROUP_CHARS = 4;
@@ -79,12 +78,21 @@ const decodePatch = ({
   return text;
 };
 
-export const createSandbox = ({ runContainer }: { runContainer: RunContainer }): SandboxPort => ({
-  runCheck: async ({ repoPath, command, timeoutMs, signal, writeLog }) => {
+export const createSandbox = ({
+  runContainer,
+  instanceId,
+  workerId,
+}: {
+  runContainer: RunContainer;
+  instanceId: string;
+  workerId: string;
+}): SandboxPort => ({
+  runCheck: async ({ runId, repoPath, command, timeoutMs, signal, writeLog }) => {
     const { exitCode, timedOut } = await runContainer({
-      name: `${CHECK_CONTAINER_PREFIX}${randomUUID()}`,
+      name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
       workspacePath: repoPath,
+      labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', command],
       timeoutMs,
@@ -97,7 +105,7 @@ export const createSandbox = ({ runContainer }: { runContainer: RunContainer }):
     return { exitCode, timedOut };
   },
 
-  exportPatch: async ({ repoPath, baseCommit, signal }) => {
+  exportPatch: async ({ runId, repoPath, baseCommit, signal }) => {
     if (!OBJECT_NAME.test(baseCommit)) {
       throw new Error(EXPORT_ERRORS.badBase);
     }
@@ -105,9 +113,10 @@ export const createSandbox = ({ runContainer }: { runContainer: RunContainer }):
     const collector = createPatchCollector();
     const stopExport = new AbortController();
     const result = await runContainer({
-      name: `${EXPORT_CONTAINER_PREFIX}${randomUUID()}`,
+      name: `${CONTAINER_NAME_PREFIXES.export}${randomUUID()}`,
       image: AGENT_IMAGE,
       workspacePath: repoPath,
+      labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', EXPORT_SCRIPT, 'sh', baseCommit],
       timeoutMs: EXPORT_PATCH_TIMEOUT_MS,

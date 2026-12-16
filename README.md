@@ -40,7 +40,7 @@ pnpm build
 pnpm db:make <name>                    # new migration
 ```
 
-`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. Give each worker its own `WORKER_ID` if you want readable ids. `AGENT=claude-headless` makes a worker the headless one (see [The headless agent](#the-headless-agent)); the default is `simulated`.
+`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. Give each worker its own `WORKER_ID` if you want readable ids, never the same one to two workers: a headless worker's start-up cleanup removes the containers labelled with its id. `AGENT=claude-headless` makes a worker the headless one (see [The headless agent](#the-headless-agent)); the default is `simulated`.
 
 The API only answers requests whose `Host` is `localhost`, `127.0.0.1` or `[::1]`, so a web page cannot reach it through DNS rebinding. Other names get a 403, even when `API_HOST` binds another interface.
 
@@ -129,7 +129,7 @@ cp .env.example .env     # gitignored; every API script loads it, and a variable
 | `FACTORY_API_TOKEN`     | A token of at least 32 characters, for example `openssl rand -hex 32`; step 6 sends it |
 | `SMEE_URL`              | The smee channel URL from step 1                                                       |
 
-Set the secret, the owner and the token together: with only one of the first two the API refuses to start, with both but no token it refuses too, and with neither GitHub intake is off and the webhook route does not exist. `.env.example` also lists `AGENT`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `FACTORY_ANTHROPIC_API_KEY` and `FACTORY_WORKSPACES_DIR`; they only matter for the headless worker (see [The headless agent](#the-headless-agent)), so leave them commented out until then. Restart `pnpm dev` after changing `.env`.
+Set the secret, the owner and the token together: with only one of the first two the API refuses to start, with both but no token it refuses too, and with neither GitHub intake is off and the webhook route does not exist. `.env.example` also lists `AGENT`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, a model key (`FACTORY_ANTHROPIC_API_KEY` or `FACTORY_OPENROUTER_API_KEY`), `FACTORY_AGENT_MODEL`, `FACTORY_MODEL_PROXY_BIND_HOST`, `FACTORY_MODEL_PROXY_CONNECT_HOST` and `FACTORY_WORKSPACES_DIR`; they only matter for the headless worker (see [The headless agent](#the-headless-agent)), so leave them commented out until then. Restart `pnpm dev` after changing `.env`.
 
 ### 5. Forward the webhooks
 
@@ -168,14 +168,14 @@ Known limits:
 
 ## The headless agent
 
-With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. For each one it clones the repo, runs Claude Code in a Docker container on the checkout, runs the stored checks in separate containers, pushes `factory/issue-<n>-run-<runId>`, opens a pull request, asks `FACTORY_GITHUB_OWNER` to review it and moves the card to Review. Merging the pull request moves the ticket to Done, and closing it without merging to Failed. The simulated worker never takes these runs, and this worker never takes simulated or `/factory` ones.
+With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. For each one it clones the repo, runs Claude Code in a Docker container on the checkout, runs the stored checks in separate containers, pushes `factory/issue-<n>-run-<runId>`, opens a pull request, asks `FACTORY_GITHUB_OWNER` to review it and moves the card to Review. Merging the pull request moves the ticket to Done, and closing it without merging to Failed. The simulated worker never takes these runs, and this worker never takes simulated or `/factory` ones. The agent never holds the model key: the worker keeps it and runs a metering proxy, the container gets a per-run stand-in, and the tokens and cost of each run are recorded as the calls pass (see [What it costs](#what-it-costs)).
 
-**It has not run against the real thing yet.** The tests use a fake container, a fake `docker` and a fake GitHub. The agent image, the `claude -p` flags and the patch export have never run with a real Anthropic key. Work through [the manual acceptance list](docs/agent_docs/testing.md#manual-acceptance-headless-agent) on a private test repo before relying on it.
+**It has not run against the real thing yet.** The tests use a fake container, a fake `docker` and a fake GitHub. The agent image, the `claude -p` flags and the patch export have never run with a real model key, and the metering proxy has never carried a real call, so no price or token count has been checked against a provider's own figures. Work through [the manual acceptance list](docs/agent_docs/testing.md#manual-acceptance-headless-agent) on a private test repo before relying on it.
 
 ### Set up
 
 1. Finish [GitHub intake](#github-intake), including `FACTORY_API_TOKEN` and the stored checks for the repo (a repo with no checks fails the run before it starts). Save the App's private key where only you can read it.
-2. Build the agent image once. It needs the network and produces `agent-factory-agent:1`:
+2. Build the agent image. It needs the network and produces `agent-factory-agent:1`. Build it again after pulling a change to `docker/agent.Dockerfile` or `docker/agent-watchdog.sh`: the agent's command starts with the watchdog script, which only a current image has:
 
    ```bash
    pnpm agent:image
@@ -183,17 +183,21 @@ With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. F
 
 3. Add these to `.env` (`.env.example` explains each):
 
-   | Variable                      | Value                                                                                                          |
-   | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
-   | `AGENT`                       | `claude-headless`                                                                                              |
-   | `GITHUB_APP_ID`               | The App id, a positive integer                                                                                 |
-   | `GITHUB_APP_PRIVATE_KEY_PATH` | The `.pem`, read as written: a leading `~` is not expanded                                                     |
-   | `FACTORY_ANTHROPIC_API_KEY`   | A dedicated key with a low spend limit. The agent's container has network access and a shell                   |
-   | `FACTORY_WORKSPACES_DIR`      | Optional, default `~/.agent-factory/workspaces`: where clones and run logs go. Absolute, or starting with `~/` |
+   | Variable                           | Value                                                                                                                                                                                                                                           |
+   | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `AGENT`                            | `claude-headless`                                                                                                                                                                                                                               |
+   | `GITHUB_APP_ID`                    | The App id, a positive integer                                                                                                                                                                                                                  |
+   | `GITHUB_APP_PRIVATE_KEY_PATH`      | The `.pem`, read as written: a leading `~` is not expanded                                                                                                                                                                                      |
+   | `FACTORY_ANTHROPIC_API_KEY`        | One of the two model keys: an Anthropic API key. Use a dedicated key with a low spend limit. The agent's container has network access and a shell                                                                                               |
+   | `FACTORY_OPENROUTER_API_KEY`       | The other: an OpenRouter key. Set exactly one of the two; both set, or neither, stops the worker at start. A bare `OPENROUTER_API_KEY` is ignored                                                                                               |
+   | `FACTORY_AGENT_MODEL`              | Optional, for example `claude-sonnet-5-5`: the model the agent is pinned to. Lower-case letters, digits, dots and hyphens. Unset leaves Claude Code's default                                                                                   |
+   | `FACTORY_MODEL_PROXY_BIND_HOST`    | Optional, default `127.0.0.1`: the one interface the metering proxy listens on. `0.0.0.0` and `::` are refused                                                                                                                                  |
+   | `FACTORY_MODEL_PROXY_CONNECT_HOST` | Optional, default `host.docker.internal`: the name the container uses to reach that proxy                                                                                                                                                       |
+   | `FACTORY_WORKSPACES_DIR`           | Optional, default `~/.agent-factory/workspaces`: where clones and run logs go. Absolute, or starting with `~/`. The Docker VM must be able to mount it (under Colima, through its `mounts`), because the agent's control directory is inside it |
 
-   The API reads `.env` too and must see `AGENT=claude-headless` and the same `FACTORY_WORKSPACES_DIR` to serve run logs; without them every "View log" link is a 404. With `AGENT=simulated` the four headless variables (`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `FACTORY_ANTHROPIC_API_KEY`, `FACTORY_WORKSPACES_DIR`) are ignored.
+   The model key stays in the worker: the proxy swaps it in on the way out and the container never sees it. The API reads `.env` too and must see `AGENT=claude-headless` and the same `FACTORY_WORKSPACES_DIR` to serve run logs; without them every "View log" link is a 404. With `AGENT=simulated` the headless variables (all of the above except `AGENT`) are ignored.
 
-4. After pulling, run `pnpm db:migrate`: the lease column comes from `20261211000001_run_lease.ts`, and a worker on the older schema fails at its first claim.
+4. After pulling, run `pnpm db:migrate`: the lease column comes from `20261211000001_run_lease.ts`, and a worker on the older schema fails at its first claim; the usage columns come from `20261214000001_run_usage.ts`.
 5. Start it, with `pnpm dev` and `pnpm smee` running:
 
    ```bash
@@ -204,16 +208,22 @@ With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. F
 
 ### What you see
 
-The card goes Queued, In progress, then Review with a link to the pull request. The timeline lists the files the agent read and edited, one line per check and `Pull request #<n> opened`; none of it is SIMULATED. A failed run ends with a fixed message (`Check "test" failed (exit 1)`, `The agent changed nothing`, `Publishing to GitHub failed`) and the ticket page offers "View log" and the path of the kept checkout. The log, `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, is where the detail lives: the timeline never carries agent, git or GitHub error text. The log redacts the Anthropic key, the App's private key, the webhook secret, the API token and anything shaped like a token before it is written.
+The card goes Queued, In progress, then Review with a link to the pull request. The timeline lists the files the agent read and edited, one line per check and `Pull request #<n> opened`; none of it is SIMULATED. A failed run ends with a fixed message (`Check "test" failed (exit 1)`, `The agent changed nothing`, `Publishing to GitHub failed`) and the ticket page offers "View log" and the path of the kept checkout. The log, `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, is where the detail lives: the timeline never carries agent, git or GitHub error text. The log redacts the model key, the run's stand-in credential, the App's private key, the webhook secret, the API token and anything shaped like a token before it is written.
+
+### What it costs
+
+Every ticket whose agent has started shows a usage line on its card, in the table's Usage column and on the ticket page, for example `≥ 12K tokens · ≥ $0.42 · running`. The tokens are input, output and cache reads and writes added together, counted by the worker's proxy as the calls pass, and the cost comes from the factory's own price table, not from the provider's bill. `≥` means a lower bound: a call could not be counted, or the worker stopped before it saved the final totals, so the real figure is at least this. `cost unknown` means a call used a model the price table does not list; its tokens are still counted. `running` means the agent is still working and the figure will grow. A ticket with several attempts shows their sum. The ticket page lists each attempt under "Attempts": tokens by kind, calls, the models used, cost, billing and a state of `running`, `at least` or `exact`. A ticket whose agent never started has no usage line. Nothing here limits spending, so put the spend limit on the key itself.
 
 ### Stopping, crashes and cleanup
 
 - **Ctrl-C or SIGTERM** stops the container, ends the run in flight as Failed with `Stopped by the operator` and exits. Under `pnpm` one Ctrl-C arrives twice within milliseconds and counts once; a second Ctrl-C more than a second later exits at once with status 130 and leaves the run for the sweep.
-- **A worker that dies** (`kill -9`, power loss) stops renewing its run's lease. Once the lease is 2 minutes old, any headless worker's sweep (at its start, then every minute) fails the run with `The worker stopped before the run finished`. Its container is not stopped by that: only the dead worker enforced the 30-minute limit, so it ends when Claude Code does, bounded by the 60-turn limit and by no wall-clock limit at all.
+- **A worker that dies** (`kill -9`, power loss) stops renewing its run's lease. Once the lease is 2 minutes old, any headless worker's sweep (at its start, then every minute) fails the run with `The worker stopped before the run finished`; the usage already saved stays on the run and reads as `≥`. Its container does not wait for that: the worker writes a counter into the container every 5 seconds, and a watchdog inside the container ends the agent after 60 seconds without a change. The watchdog also enforces a hard limit of 32 minutes (the 30-minute run limit plus a 2-minute margin) whether or not the worker is alive.
+- **Leftover containers.** Every container the worker starts is labelled with its run and its worker. A headless worker removes the containers of failed, finished, missing and stale runs when it starts and again after a sweep that failed a run; at start it also removes any labelled with its own id. It only looks at containers of its own instance (the same database name on the same host), so another factory using the same Docker is left alone.
 - **Disk.** A succeeded run's checkout is removed and its log kept. A failed run keeps its checkout until the ticket's next run. A headless worker removes run directories older than 7 days when it starts, and only then.
 
 ### Known limits
 
-- Everything in the [headless run's known limits](docs/agent_docs/architecture.md#known-limits-of-the-headless-run): among them, a worker killed with SIGKILL leaves its container running.
+- Everything in the [headless run's known limits](docs/agent_docs/architecture.md#known-limits-of-the-headless-run): among them, a worker killed with SIGKILL leaves its container running for about a minute, and a container can reach services on the host.
+- There is no spend limit: usage is shown, never capped. The model pin is advisory, because Claude Code can still send some calls to a smaller model, and the cost is the factory's own estimate. The rest is in [the usage monitoring's deferred list](docs/agent_docs/architecture.md#deferred).
 - The run log route needs no token; it is guarded by the loopback `Host` check and, in the log itself, the redaction. Run the API only on localhost.
 - One worker runs one run at a time; run more workers for more.

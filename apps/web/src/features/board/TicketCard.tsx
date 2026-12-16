@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
 import { RunBadge } from '../../shared/RunBadge.tsx';
+import { UsageLine } from '../../shared/UsageLine.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
 import { PullRequestLink } from './PullRequestLink.tsx';
 import styles from './TicketCard.module.css';
@@ -44,6 +45,7 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
         </span>
         <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
         {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
+        {card.usageTotal && <UsageLine usage={card.usageTotal} />}
         <span className={styles.meta}>
           <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
           <span>{formatRelativeTime({ from: card.updatedAt, now })}</span>

@@ -1,5 +1,7 @@
+import { RunStatusSchema } from '@agent-factory/contracts';
+
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
-import type { Run } from '../entities/run.ts';
+import type { Run, RunLiveness } from '../entities/run.ts';
 import { DbTables } from './db-tables.ts';
 import { reverseTransform } from './run-row.ts';
 import type { RunRow } from './run-row.ts';
@@ -31,6 +33,34 @@ export const findOne = async ({
   const row = await db<RunRow>(DbTables.Runs).where({ id: runId }).first();
 
   return row ? reverseTransform({ row }) : null;
+};
+
+// The database decides what is stale, with the clock that writes heartbeat_at and that the sweep
+// reads (see findManyExpired), so a worker whose clock drifted cannot condemn a live run. A run
+// with no heartbeat is not stale, as for the sweep.
+const STALE_SQL = `COALESCE(heartbeat_at < clock_timestamp() - (? * interval '1 millisecond'), false) AS stale`;
+
+type LivenessRow = { id: number; status: string; stale: boolean };
+
+// One read for many runs. An id with no run is simply absent from the result.
+export const findManyLivenessByIds = async ({
+  db,
+  runIds,
+  leaseMs,
+}: {
+  db: DbExecutor;
+  runIds: number[];
+  leaseMs: number;
+}): Promise<RunLiveness[]> => {
+  const rows = await db<RunRow>(DbTables.Runs)
+    .select<LivenessRow[]>('id', 'status', db.raw(STALE_SQL, [leaseMs]))
+    .whereIn('id', runIds);
+
+  return rows.map(({ id, status, stale }) => ({
+    id,
+    status: RunStatusSchema.parse(status),
+    stale,
+  }));
 };
 
 // The row lock only means something inside a transaction: a concurrent finish waits here, so

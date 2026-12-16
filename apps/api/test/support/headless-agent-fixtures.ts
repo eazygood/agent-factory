@@ -1,4 +1,8 @@
-import { vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { onTestFinished, vi } from 'vitest';
 
 import { createHeadlessAgent } from '../../src/adapters/headless-agent-adapter.ts';
 import type { AgentStep } from '../../src/entities/coding-agent.ts';
@@ -9,9 +13,12 @@ import type {
   RunContainerResult,
 } from '../../src/entities/container-runner.ts';
 import type { Ticket } from '../../src/entities/ticket.ts';
+import { CONTAINER_OWNER } from './container-fixtures.ts';
 
 export const API_KEY = 'sk-ant-api03-headless-test-key';
 export const WORKSPACE = '/tmp/agent-factory/run-1/repo';
+export const ADD_HOSTS = ['host.docker.internal:host-gateway'];
+export const RUN_ID = 1;
 
 export const ticket: Ticket = {
   id: 1,
@@ -82,11 +89,24 @@ export const scriptedContainer = ({
 export const stdout = ({ line }: { line: string }): ContainerLine => ({ stream: 'stdout', line });
 export const stderr = ({ line }: { line: string }): ContainerLine => ({ stream: 'stderr', line });
 
+// The agent writes its alive counter here, so it has to be a real directory.
+export const makeControlDir = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'headless-control-'));
+
+  onTestFinished(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  return dir;
+};
+
 type StartInput = {
   container: ContainerScript;
   reportStep?: (step: AgentStep) => Promise<void>;
   workspacePath?: string | null;
+  controlPath?: string | null;
   signal?: AbortSignal;
+  env?: Record<string, string>;
 };
 
 // Starts the agent and hands back its pending result, for tests that expect it to reject.
@@ -94,22 +114,27 @@ export const startAgent = ({
   container,
   reportStep = () => Promise.resolve(),
   workspacePath = WORKSPACE,
+  controlPath = makeControlDir(),
   signal = new AbortController().signal,
+  env = { ANTHROPIC_API_KEY: API_KEY },
 }: StartInput) => {
   const runContainer = scriptedContainer(container);
   const written: string[] = [];
-  const agent = createHeadlessAgent({ runContainer, apiKey: API_KEY });
+  const agent = createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER });
   const work = agent.workTicket({
     ticket,
     workspacePath,
     signal,
+    runId: RUN_ID,
+    env,
+    controlPath,
     writeLog: (line) => {
       written.push(line);
     },
     reportStep,
   });
 
-  return { work, written, runContainer, agent };
+  return { work, written, runContainer, agent, controlPath };
 };
 
 export const runAgent = async (input: StartInput) => {

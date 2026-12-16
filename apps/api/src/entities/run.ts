@@ -1,4 +1,20 @@
-import type { RunStatus } from '@agent-factory/contracts';
+import { RunBillingSchema } from '@agent-factory/contracts';
+import type { RunBilling, RunStatus } from '@agent-factory/contracts';
+
+import type { ModelUsage } from './model-usage.ts';
+
+// The list lives in the contracts, so the API and the dashboard cannot disagree on it; the
+// migration keeps its own literals, as a migration is a frozen record.
+export const RUN_BILLING_MODES = RunBillingSchema.options;
+
+export type { RunBilling };
+
+export type RunUsageFacts = ModelUsage & {
+  billing: RunBilling;
+  agentStartedAt: Date;
+  usageUpdatedAt: Date | null;
+  usageFinalAt: Date | null;
+};
 
 export type Run = {
   id: number;
@@ -14,5 +30,30 @@ export type Run = {
   pullRequestUrl: string | null;
   workspacePath: string | null;
   logPath: string | null;
+  // Null until the agent starts: a run that never reached it has no usage to show.
+  usage: RunUsageFacts | null;
   createdAt: Date;
+};
+
+// A ticket's attempts added up by the database, one row per ticket with a started attempt. The
+// cost is null as soon as one attempt's cost is unknown; atLeast and live follow usageStateOf.
+export type TicketUsageTotal = {
+  ticketId: number;
+  totalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheWriteTokens: number;
+  cacheReadTokens: number;
+  costUsd: number | null;
+  costUnknown: boolean;
+  atLeast: boolean;
+  live: boolean;
+};
+
+// What the janitor needs to know about a run: `stale` is decided by the database, from the
+// heartbeat and the lease, so no worker clock takes part.
+export type RunLiveness = {
+  id: number;
+  status: RunStatus;
+  stale: boolean;
 };

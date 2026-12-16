@@ -3,7 +3,14 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
+import type { ProxyCredential } from '../adapters/model/proxy-types.ts';
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
+import {
+  ANTHROPIC_KEY_VAR,
+  MODEL_ENV_SHAPE,
+  MODEL_FIELD_SCHEMAS,
+  resolveCredential,
+} from './headless-model.ts';
 
 const DEFAULT_WORKSPACES_DIR = '~/.agent-factory/workspaces';
 const HOME_PREFIX = '~';
@@ -16,7 +23,7 @@ const APP_ID_MESSAGE = `GITHUB_APP_ID${REQUIRED_MESSAGE} and must be a positive 
 export const HEADLESS_ENV_SHAPE = {
   GITHUB_APP_ID: z.string().optional(),
   GITHUB_APP_PRIVATE_KEY_PATH: z.string().optional(),
-  FACTORY_ANTHROPIC_API_KEY: z.string().optional(),
+  ...MODEL_ENV_SHAPE,
   FACTORY_WORKSPACES_DIR: z.string().optional(),
 };
 
@@ -66,14 +73,17 @@ const HeadlessEnvSchema = z.object({
   GITHUB_APP_PRIVATE_KEY_PATH: z.string({
     error: `GITHUB_APP_PRIVATE_KEY_PATH${REQUIRED_MESSAGE}`,
   }),
-  FACTORY_ANTHROPIC_API_KEY: z.string({ error: `FACTORY_ANTHROPIC_API_KEY${REQUIRED_MESSAGE}` }),
+  ...MODEL_FIELD_SCHEMAS,
   FACTORY_WORKSPACES_DIR: WorkspacesDirSchema,
 });
 
 export type HeadlessConfig = {
   appId: number;
   privateKeyPath: string;
-  anthropicApiKey: string;
+  credential: ProxyCredential;
+  proxyBindHost: string;
+  proxyConnectHost: string;
+  agentModel: string | null;
   workspacesDir: string;
 };
 
@@ -86,7 +96,7 @@ export type HeadlessEnv = z.infer<z.ZodObject<typeof HEADLESS_ENV_SHAPE>> & {
 
 const isHeadless = ({ env }: { env: HeadlessEnv }) => env.AGENT === HEADLESS_AGENT_NAME;
 
-// The issues carry a variable name and a fixed message, never a value: the Anthropic key must
+// The issues carry a variable name and a fixed message, never a value: a model credential must
 // not reach an error.
 export const addHeadlessIssues = ({ env, ctx }: { env: HeadlessEnv; ctx: z.RefinementCtx }) => {
   if (!isHeadless({ env })) {
@@ -97,6 +107,13 @@ export const addHeadlessIssues = ({ env, ctx }: { env: HeadlessEnv; ctx: z.Refin
 
   for (const issue of result.error?.issues ?? []) {
     ctx.addIssue({ code: 'custom', path: issue.path, message: issue.message });
+  }
+
+  // Apart from the schema, so a missing GITHUB_APP_ID does not hide a missing key.
+  const resolved = resolveCredential({ env });
+
+  if ('issue' in resolved) {
+    ctx.addIssue({ code: 'custom', path: [ANTHROPIC_KEY_VAR], message: resolved.issue });
   }
 
   // A secret or an owner set alone is already reported by the GitHub intake rule; only the
@@ -122,11 +139,19 @@ export const headlessConfig = ({ env }: { env: HeadlessEnv }): HeadlessConfig | 
   }
 
   const parsed = HeadlessEnvSchema.parse(env);
+  const resolved = resolveCredential({ env: parsed });
+
+  if ('issue' in resolved) {
+    throw new Error(resolved.issue);
+  }
 
   return {
     appId: parsed.GITHUB_APP_ID,
     privateKeyPath: parsed.GITHUB_APP_PRIVATE_KEY_PATH,
-    anthropicApiKey: parsed.FACTORY_ANTHROPIC_API_KEY,
+    credential: resolved.credential,
+    proxyBindHost: parsed.FACTORY_MODEL_PROXY_BIND_HOST,
+    proxyConnectHost: parsed.FACTORY_MODEL_PROXY_CONNECT_HOST,
+    agentModel: parsed.FACTORY_AGENT_MODEL ?? null,
     workspacesDir: parsed.FACTORY_WORKSPACES_DIR,
   };
 };

@@ -25,6 +25,7 @@ export type RunContext = {
 export type Prepared = {
   repoPath: string;
   publishPath: string;
+  controlPath: string;
   baseCommit: string;
   branch: string;
   defaultBranch: string;

@@ -1,69 +1,15 @@
 import { execFile, spawn } from 'node:child_process';
-import { isAbsolute } from 'node:path';
 
 import type {
   RunContainer,
   RunContainerInput,
   RunContainerResult,
-} from '../entities/container-runner.ts';
-import { createLineSplitter } from './line-splitter.ts';
+} from '../../entities/container-runner.ts';
+import { assertSafe, runArguments } from './docker-arguments.ts';
+import { createLineSplitter } from '../line-splitter.ts';
 
-const CONTAINER_USER = '1000:1000';
-const CONTAINER_NETWORK = 'bridge';
-const CONTAINER_WORKSPACE = '/workspace';
 const DOCKER_KILL_TIMEOUT_MS = 10_000;
 const DOCKER_KILL_GRACE_MS = 10_000;
-
-// ":" would add a second mount option and a line break would end the argument early.
-const UNSAFE_MOUNT_PATH = /[:\r\n\0]/;
-// The names docker itself accepts; one that starts with "-" would read as a flag to docker kill.
-const CONTAINER_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-// No "=": a name like KEY=value would put the value into argv.
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-const assertSafe = ({
-  name,
-  workspacePath,
-  env,
-}: Pick<RunContainerInput, 'name' | 'workspacePath' | 'env'>): void => {
-  if (!CONTAINER_NAME.test(name)) {
-    throw new Error('The container name is not a valid docker container name');
-  }
-
-  if (!isAbsolute(workspacePath) || UNSAFE_MOUNT_PATH.test(workspacePath)) {
-    throw new Error('The workspace path must be absolute, with no ":" and no line break');
-  }
-
-  // The offending name is not quoted: a caller could have swapped a value into it.
-  if (!Object.keys(env).every((envName) => ENV_NAME.test(envName))) {
-    throw new Error('An environment variable name is not a plain identifier');
-  }
-};
-
-const runArguments = ({
-  name,
-  image,
-  workspacePath,
-  env,
-  command,
-}: Pick<RunContainerInput, 'name' | 'image' | 'workspacePath' | 'env' | 'command'>): string[] => [
-  'run',
-  '--rm',
-  '--name',
-  name,
-  '--user',
-  CONTAINER_USER,
-  '--network',
-  CONTAINER_NETWORK,
-  '-v',
-  `${workspacePath}:${CONTAINER_WORKSPACE}`,
-  '-w',
-  CONTAINER_WORKSPACE,
-  // Name only: docker reads the value from its own environment, which is where it is passed.
-  ...Object.keys(env).flatMap((envName) => ['--env', envName]),
-  image,
-  ...command,
-];
 
 const superviseChild = ({
   dockerBinary,

@@ -1,10 +1,18 @@
+import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
 // the timeout, so a stuck clone or push cannot hold the lease.
 export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
 
-export type PreparedWorkspace = { repoPath: string; publishPath: string; logPath: string };
+// `controlPath` sits beside `repoPath`, never inside it, so nothing the agent writes to the
+// checkout can reach it.
+export type PreparedWorkspace = {
+  repoPath: string;
+  publishPath: string;
+  logPath: string;
+  controlPath: string;
+};
 
 export type WorkspacePort = {
   prepare: (input: { runId: number }) => Promise<PreparedWorkspace>;
@@ -23,6 +31,7 @@ export type CheckResult = { exitCode: number | null; timedOut: boolean };
 // on `signal`, so the port has no kill of its own.
 export type SandboxPort = {
   runCheck: (input: {
+    runId: number;
     repoPath: string;
     command: string;
     timeoutMs: number;
@@ -31,6 +40,7 @@ export type SandboxPort = {
   }) => Promise<CheckResult>;
   // The export is a container of its own, so it gets the run's signal like a check does.
   exportPatch: (input: {
+    runId: number;
     repoPath: string;
     baseCommit: string;
     signal: AbortSignal;
@@ -80,12 +90,48 @@ export type GithubPort = {
   ) => Promise<void>;
 };
 
+// How a run reaches its model. `open` is synchronous and gives the agent what it needs to call
+// the model: `env` for its container, the `secrets` the log must scrub, and how the calls bill.
+// It throws for a run that already has a session. `close` returns the run's final totals and
+// throws for a run that has none. `onUsage` receives the running totals after each call.
+export type ModelAccessPort = {
+  open: (input: { runId: number; onUsage: (usage: ModelUsage) => void }) => {
+    env: Record<string, string>;
+    billing: 'api_key';
+    secrets: string[];
+  };
+  close: (input: { runId: number }) => Promise<ModelUsage>;
+};
+
+// What outlives the runs behind a ModelAccessPort. The worker starts it before its first claim
+// and stops it after the last run has closed its session.
+export type ModelAccessHost = { start: () => Promise<void>; stop: () => Promise<void> };
+
 export type RunLogPort = { open: (input: { path: string }) => RunLog };
+
+// A null `runId` or `workerId` means the label was missing or not a plain value.
+export type ManagedContainer = { name: string; runId: number | null; workerId: string | null };
+
+// Only ever sees this instance's containers. `remove` takes names listManaged returned; an
+// adapter skips any that is not a plain docker name and refuses the call for a name the worker
+// never gives its containers.
+export type ContainerJanitorPort = {
+  listManaged: () => Promise<ManagedContainer[]>;
+  remove: (input: { names: string[] }) => Promise<void>;
+};
+
+// Whether a container from the agent image sees what the worker writes under the workspaces
+// directory. A Docker VM without that host mount shows an empty directory instead, and the agent's
+// watchdog would end every run. Rejects with a code, never docker's text.
+export type MountCheckPort = { check: () => Promise<void> };
 
 export type RunPorts = {
   workspace: WorkspacePort;
   sandbox: SandboxPort;
   git: GitPort;
   github: GithubPort;
+  modelAccess: ModelAccessPort;
+  janitor: ContainerJanitorPort;
+  mountCheck: MountCheckPort;
   log: RunLogPort;
 };

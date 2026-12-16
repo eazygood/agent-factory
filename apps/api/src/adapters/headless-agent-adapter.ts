@@ -2,24 +2,37 @@ import { randomUUID } from 'node:crypto';
 
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
 import type { AgentOutcome, AgentStep, CodingAgent } from '../entities/coding-agent.ts';
+import { CONTAINER_NAME_PREFIXES, containerLabels } from '../entities/container-labels.ts';
 import type {
   ContainerLine,
   RunContainer,
   RunContainerResult,
 } from '../entities/container-runner.ts';
 import {
+  AGENT_CONTROL_MOUNT,
   AGENT_IMAGE,
   AGENT_MAX_TURNS,
   AGENT_TIMEOUT_MS,
+  ALIVE_FILE_NAME,
+  MILLISECONDS_PER_SECOND,
   STDERR_LOG_PREFIX,
+  WATCHDOG_HARD_LIMIT_MARGIN_MS,
+  WATCHDOG_STALE_SECONDS,
 } from '../entities/run-constants.ts';
 import { buildAgentPrompt } from './agent-prompt.ts';
+import { startAliveWriter } from './alive-writer.ts';
 import { isMaxTurnsResult, parseStreamLine } from './claude-stream-parser.ts';
 
-const CONTAINER_NAME_PREFIX = 'agent-factory-agent-';
 const ALLOWED_TOOLS = 'Read,Glob,Grep,Edit,Write,Bash';
 const DISALLOWED_TOOLS = 'WebFetch,WebSearch';
 const NO_MCP_SERVERS = '{"mcpServers":{}}';
+// Installed in the agent image by docker/agent.Dockerfile.
+const WATCHDOG_COMMAND = 'agent-watchdog';
+const ALIVE_FILE_IN_CONTAINER = `${AGENT_CONTROL_MOUNT}/${ALIVE_FILE_NAME}`;
+// The watchdog rejects a decimal, so a timeout that is not a whole number of seconds rounds up.
+const WATCHDOG_HARD_LIMIT_SECONDS = Math.ceil(
+  (AGENT_TIMEOUT_MS + WATCHDOG_HARD_LIMIT_MARGIN_MS) / MILLISECONDS_PER_SECOND,
+);
 
 // Fixed text, never agent output: it goes onto the timeline.
 const FINISHED: AgentOutcome = { status: 'succeeded', message: 'The agent finished' };
@@ -33,6 +46,11 @@ const STOPPED_WITH_ERROR: AgentOutcome = {
 };
 
 const agentCommand = ({ prompt }: { prompt: string }): string[] => [
+  WATCHDOG_COMMAND,
+  String(WATCHDOG_STALE_SECONDS),
+  String(WATCHDOG_HARD_LIMIT_SECONDS),
+  ALIVE_FILE_IN_CONTAINER,
+  '--',
   'claude',
   '-p',
   prompt,
@@ -101,16 +119,26 @@ const createStepReporter = ({ reportStep }: { reportStep: (step: AgentStep) => P
 
 export const createHeadlessAgent = ({
   runContainer,
-  apiKey,
+  addHosts,
+  instanceId,
+  workerId,
 }: {
   runContainer: RunContainer;
-  apiKey: string;
+  addHosts: string[];
+  instanceId: string;
+  workerId: string;
 }): CodingAgent => ({
   name: HEADLESS_AGENT_NAME,
   simulated: false,
-  workTicket: async ({ ticket, workspacePath, signal, writeLog, reportStep }) => {
+  workTicket: async (input) => {
+    const { runId, ticket, workspacePath, controlPath, signal, env, writeLog, reportStep } = input;
+
     if (workspacePath === null) {
       throw new Error('The headless agent needs a workspace');
+    }
+
+    if (controlPath === null) {
+      throw new Error('The headless agent needs a control directory');
     }
 
     const reporter = createStepReporter({ reportStep });
@@ -132,19 +160,31 @@ export const createHeadlessAgent = ({
     };
 
     let result: RunContainerResult;
+    // Ticking before the container starts: its watchdog must find a counter from its first look.
+    const aliveWriter = startAliveWriter({
+      dir: controlPath,
+      // Fixed text and the error code only: an error's message carries the path.
+      onError: ({ code }) => {
+        writeLog(`Could not write the alive counter (${code}); the watchdog may stop the agent`);
+      },
+    });
 
     try {
       result = await runContainer({
-        name: `${CONTAINER_NAME_PREFIX}${randomUUID()}`,
+        name: `${CONTAINER_NAME_PREFIXES.agent}${randomUUID()}`,
         image: AGENT_IMAGE,
         workspacePath,
-        env: { ANTHROPIC_API_KEY: apiKey },
+        labels: containerLabels({ instanceId, workerId, runId }),
+        mounts: [{ hostPath: controlPath, containerPath: AGENT_CONTROL_MOUNT, readOnly: true }],
+        addHosts,
+        env,
         command: agentCommand({ prompt: buildAgentPrompt({ ticket }) }),
         timeoutMs: AGENT_TIMEOUT_MS,
         signal,
         onLine,
       });
     } finally {
+      await aliveWriter.stop();
       // A queued step must finish before any error leaves, or it would run on unobserved.
       await reporter.settled();
     }

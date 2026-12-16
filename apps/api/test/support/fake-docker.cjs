@@ -28,10 +28,33 @@ const waitForKill = async () => {
   }
 };
 
+// Plays a Docker VM that sees the host: `test -s <path>`, the last argument, is answered from the
+// host directory a `-v host:container` argument maps that path to.
+const visibleThroughMounts = () => {
+  const target = args[args.length - 1] ?? '';
+  const mounts = args
+    .filter((_, index) => args[index - 1] === '-v')
+    .map((spec) => spec.split(':'))
+    .map(([host, container]) => ({ host, container }));
+  const mount = mounts.find(({ container }) => target.startsWith(`${container}/`));
+
+  try {
+    return (
+      mount !== undefined && fs.statSync(mount.host + target.slice(mount.container.length)).size > 0
+    );
+  } catch {
+    return false;
+  }
+};
+
 const run = async () => {
   for (const chunk of config.output ?? []) {
     await write({ stream: chunk.stream ?? 'stdout', text: chunk.text.repeat(chunk.repeat ?? 1) });
     await sleep(CHUNK_GAP_MS);
+  }
+
+  if (config.emulateMounts && command === 'run') {
+    process.exit(visibleThroughMounts() ? 0 : 1);
   }
 
   if (config.ignoreKill) {

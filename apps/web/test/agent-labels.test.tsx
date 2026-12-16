@@ -23,6 +23,7 @@ const buildRun = (overrides: Partial<RunSummary>): RunSummary => ({
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  usage: null,
   ...overrides,
 });
 
@@ -34,6 +35,7 @@ const buildCard = (overrides: Partial<TicketCardData>): TicketCardData => ({
   stage: 'in_progress',
   currentRun: null,
   latestEvent: null,
+  usageTotal: null,
   updatedAt: '2026-11-30T07:31:06.000Z',
   ...overrides,
 });

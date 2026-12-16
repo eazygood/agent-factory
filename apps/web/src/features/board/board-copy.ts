@@ -8,7 +8,7 @@ export const boardCopy = {
   unassigned: 'unassigned',
   views: { board: 'Board', table: 'Table', label: 'View' },
   tableLabel: 'Tickets',
-  tableColumns: ['Repo', 'Issue', 'Stage', 'Agent', 'Doing now', 'Updated'],
+  tableColumns: ['Repo', 'Issue', 'Stage', 'Agent', 'Doing now', 'Usage', 'Updated'],
   noActivity: '—',
   columnHeading: ({ title, count }: { title: string; count: number }) => `${title} · ${count}`,
   pullRequestChip: { text: 'PR', label: 'PR: open the pull request in a new tab' },

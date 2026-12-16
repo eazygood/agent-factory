@@ -87,7 +87,6 @@ export const createGithubApp = ({
     const { id } = await sendForJson({
       method: 'GET',
       path: `/users/${encodeURIComponent(slug)}${BOT_SUFFIX}`,
-      token: appJwt(),
       schema: UserSchema,
       ...limits,
     });

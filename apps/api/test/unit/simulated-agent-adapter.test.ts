@@ -32,6 +32,9 @@ const work = async ({
     ticket: ticketWith({ labels }),
     workspacePath,
     signal,
+    runId: 1,
+    env: {},
+    controlPath: null,
     writeLog: (line) => {
       written.push(line);
     },

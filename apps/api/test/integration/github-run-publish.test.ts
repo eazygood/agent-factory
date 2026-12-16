@@ -80,6 +80,7 @@ describe('workClaimedHeadlessRun: publish', () => {
     ]);
     expect(fake.inputsOf('sandbox.exportPatch')).toEqual([
       {
+        runId,
         repoPath: `/work/run-${runId}/repo`,
         baseCommit: BASE_COMMIT,
         signal: expect.any(AbortSignal) as AbortSignal,

@@ -13,6 +13,7 @@ const RUN = {
   pullRequestUrl: PULL_REQUEST_URL,
   workspacePath: '/var/factory/workspaces/run-3/repo',
   hasLog: true,
+  usage: null,
 };
 
 describe('RunSummarySchema', () => {
@@ -59,6 +60,7 @@ describe('TicketCardSchema', () => {
       stage: 'review',
       currentRun: RUN,
       latestEvent: null,
+      usageTotal: null,
       updatedAt: '2026-11-30T07:31:06.000Z',
     });
 

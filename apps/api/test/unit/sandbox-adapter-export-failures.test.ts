@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import type { RunContainerResult } from '../../src/entities/container-runner.ts';
 import { fakeRunContainer, printing, stdout } from '../support/fake-run-container.ts';
+import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { BASE_COMMIT, REPO_PATH, exportInput } from '../support/sandbox-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
@@ -25,7 +26,9 @@ describe(
         const { runContainer, inputs } = fakeRunContainer();
 
         await expect(
-          createSandbox({ runContainer }).exportPatch(exportInput({ baseCommit })),
+          createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+            exportInput({ baseCommit }),
+          ),
         ).rejects.toThrow('The base commit is not a full object name');
         expect(inputs).toHaveLength(0);
       },
@@ -33,7 +36,7 @@ describe(
 
     it('does not repeat the rejected value in the message', async () => {
       const { runContainer } = fakeRunContainer();
-      const rejection = createSandbox({ runContainer }).exportPatch(
+      const rejection = createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
         exportInput({ baseCommit: '--secret-option' }),
       );
 
@@ -114,7 +117,7 @@ describe('createSandbox.exportPatch failures', { timeout: REAL_GIT_TEST_TIMEOUT_
   ])('rejects with fixed text when the container %s', async (_name, patch, result, message) => {
     const { runContainer } = fakeRunContainer({ script: noisy({ patch, result }) });
 
-    const rejection = await createSandbox({ runContainer })
+    const rejection = await createSandbox({ runContainer, ...CONTAINER_OWNER })
       .exportPatch(exportInput())
       .catch((error: unknown) => error);
 
@@ -136,7 +139,9 @@ describe('createSandbox.exportPatch failures', { timeout: REAL_GIT_TEST_TIMEOUT_
     });
 
     await expect(
-      createSandbox({ runContainer }).exportPatch(exportInput({ signal: controller.signal })),
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(
+        exportInput({ signal: controller.signal }),
+      ),
     ).rejects.toThrow('The patch export was stopped');
   });
 
@@ -144,6 +149,8 @@ describe('createSandbox.exportPatch failures', { timeout: REAL_GIT_TEST_TIMEOUT_
     const failure = new Error('Could not run docker: ENOENT');
     const { runContainer } = fakeRunContainer({ script: () => Promise.reject(failure) });
 
-    await expect(createSandbox({ runContainer }).exportPatch(exportInput())).rejects.toBe(failure);
+    await expect(
+      createSandbox({ runContainer, ...CONTAINER_OWNER }).exportPatch(exportInput()),
+    ).rejects.toBe(failure);
   });
 });

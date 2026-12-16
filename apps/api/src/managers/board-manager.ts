@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { TicketNotFoundError } from '../errors/errors.ts';
 import type { TicketEvent } from '../entities/event.ts';
 import type { Repo } from '../entities/repo.ts';
-import type { Run } from '../entities/run.ts';
+import type { Run, TicketUsageTotal } from '../entities/run.ts';
 import type { Ticket } from '../entities/ticket.ts';
 import * as eventManager from './event-manager.ts';
 import * as repoManager from './repo-manager.ts';
@@ -15,9 +15,11 @@ export type BoardEntry = {
   repo: Repo;
   currentRun: Run | null;
   latestEvent: TicketEvent | null;
+  // Null when none of the ticket's runs ever started the agent.
+  usageTotal: TicketUsageTotal | null;
 };
 
-// Four reads joined in memory by id, so the board costs a fixed number of queries however many
+// Five reads joined in memory by id, so the board costs a fixed number of queries however many
 // tickets it holds. Repos are listed whole: the demo has few, and every ticket's repo is among them.
 const toEntries = async ({
   db,
@@ -27,14 +29,16 @@ const toEntries = async ({
   tickets: Ticket[];
 }): Promise<BoardEntry[]> => {
   const ticketIds = tickets.map((ticket) => ticket.id);
-  const [repos, runs, events] = await Promise.all([
+  const [repos, runs, events, usageTotals] = await Promise.all([
     repoManager.findMany({ db }),
     runManager.findLatestByTicketIds({ db, ticketIds }),
     eventManager.findLatestByTicketIds({ db, ticketIds }),
+    runManager.sumUsageByTicketIds({ db, ticketIds }),
   ]);
   const repoById = new Map(repos.map((repo) => [repo.id, repo]));
   const runByTicket = new Map(runs.map((run) => [run.ticketId, run]));
   const eventByTicket = new Map(events.map((event) => [event.ticketId, event]));
+  const usageByTicket = new Map(usageTotals.map((total) => [total.ticketId, total]));
 
   return tickets.map((ticket) => {
     const repo = repoById.get(ticket.repoId);
@@ -48,6 +52,7 @@ const toEntries = async ({
       repo,
       currentRun: runByTicket.get(ticket.id) ?? null,
       latestEvent: eventByTicket.get(ticket.id) ?? null,
+      usageTotal: usageByTicket.get(ticket.id) ?? null,
     };
   });
 };
@@ -70,17 +75,19 @@ export const findTimeline = async ({
 }: {
   db: Knex;
   ticketId: number;
-}): Promise<{ entry: BoardEntry; events: TicketEvent[] }> => {
+}): Promise<{ entry: BoardEntry; events: TicketEvent[]; runs: Run[] }> => {
   const ticket = await ticketManager.findOne({ db, ticketId });
 
   if (!ticket) {
     throw new TicketNotFoundError({ ticketId });
   }
 
-  const [[entry], events] = await Promise.all([
+  // Every attempt, newest first: the card shows the latest, the timeline all of them.
+  const [[entry], events, runs] = await Promise.all([
     toEntries({ db, tickets: [ticket] }),
     eventManager.findMany({ db, ticketId }),
+    runManager.findManyByTicketId({ db, ticketId }),
   ]);
 
-  return { entry: entry!, events };
+  return { entry: entry!, events, runs };
 };

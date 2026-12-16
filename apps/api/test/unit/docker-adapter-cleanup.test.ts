@@ -2,7 +2,7 @@ import { getEventListeners } from 'node:events';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createRunContainer } from '../../src/adapters/docker-adapter.ts';
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
 import { containerInput } from '../support/container-fixtures.ts';
 import { useFakeDocker } from '../support/fake-docker.ts';
 

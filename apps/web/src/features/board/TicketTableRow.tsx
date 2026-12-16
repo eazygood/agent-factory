@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { StagePill } from '../../shared/StagePill.tsx';
+import { UsageLine } from '../../shared/UsageLine.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
 import styles from './TicketTable.module.css';
 import { boardCopy } from './board-copy.ts';
@@ -46,6 +47,7 @@ export const TicketTableRow = ({ card, now }: TicketTableRowProps) => {
       </td>
       <td>{agentOwner({ run: card.currentRun })}</td>
       <td>{card.latestEvent?.message ?? boardCopy.noActivity}</td>
+      <td className={styles.usage}>{card.usageTotal && <UsageLine usage={card.usageTotal} />}</td>
       <td className={styles.time}>{formatRelativeTime({ from: card.updatedAt, now })}</td>
     </tr>
   );

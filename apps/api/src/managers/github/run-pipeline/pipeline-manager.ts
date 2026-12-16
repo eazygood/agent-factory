@@ -8,10 +8,11 @@ import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
 import { runChecks } from './checks.ts';
 import { stagePatch } from './commit.ts';
-import { attempt, reportError, type Prepared, type RunContext } from './context.ts';
+import { runAgentPhase } from './agent-phase.ts';
+import { attempt, type Prepared, type RunContext } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
-import { failRun, recordStep } from './records.ts';
+import { failRun } from './records.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 
@@ -25,32 +26,6 @@ const INERT_LOG: RunLog = {
 // The only agent messages allowed onto the timeline. The agent's own words, if it ever sent
 // others, are not trusted to be free of secrets.
 const AGENT_FAILURES: readonly string[] = [RUN_FAILURES.agentLimit, RUN_FAILURES.agentError];
-
-const runAgent = async ({
-  ctx,
-  agent,
-  prepared,
-}: {
-  ctx: RunContext;
-  agent: CodingAgent;
-  prepared: Prepared;
-}): Promise<AgentOutcome> => {
-  try {
-    return await agent.workTicket({
-      ticket: ctx.claim.ticket,
-      workspacePath: prepared.repoPath,
-      signal: ctx.signal,
-      writeLog: ctx.runLog.write,
-      reportStep: async (step) => {
-        await recordStep({ ctx, ...step, simulated: agent.simulated });
-      },
-    });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'agent', error });
-
-    return { status: 'failed', message: RUN_FAILURES.agentError };
-  }
-};
 
 // The one place an agent's outcome becomes the next step. An operator stop is checked first: an
 // aborted agent reports an ordinary error, which would hide that the run was stopped on purpose.
@@ -108,7 +83,11 @@ const runPipeline = async ({
     return failRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
   }
 
-  const outcome = await runAgent({ ctx, agent, prepared: prepared.value });
+  const outcome = await runAgentPhase({ ctx, agent, prepared: prepared.value });
+
+  if (!outcome) {
+    return null;
+  }
 
   return handleAgentOutcome({ ctx, prepared: prepared.value, outcome });
 };

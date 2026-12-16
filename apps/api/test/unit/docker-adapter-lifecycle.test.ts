@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createRunContainer } from '../../src/adapters/docker-adapter.ts';
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
 import { CONTAINER_NAME, containerInput } from '../support/container-fixtures.ts';
 import { useFakeDocker } from '../support/fake-docker.ts';
 

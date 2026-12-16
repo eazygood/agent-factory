@@ -1,18 +1,63 @@
 import type {
   Board,
   RepoList,
+  RunSummary,
+  RunUsage,
   TicketCard,
   TicketTimeline,
   TimelineEvent,
+  UsageTotal,
 } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
 import { SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
 import type { TicketEvent } from '../entities/event.ts';
-import type { Run } from '../entities/run.ts';
+import { usageStateOf } from '../entities/model-usage.ts';
+import type { Run, TicketUsageTotal } from '../entities/run.ts';
 import { boardManager, repoManager } from '../managers/index.ts';
 
-const toRunSummary = ({ run }: { run: Run }): TicketCard['currentRun'] => ({
+// Null for a run whose agent never started. The state comes from the same function the worker
+// side uses, so a card and a log line cannot disagree about what a number means.
+const toRunUsage = ({ run }: { run: Run }): RunUsage | null => {
+  const { usage } = run;
+
+  if (usage === null) {
+    return null;
+  }
+
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cacheWrite5mTokens: usage.cacheWrite5mTokens,
+    cacheWrite1hTokens: usage.cacheWrite1hTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    modelCalls: usage.modelCalls,
+    unknownCalls: usage.unknownCalls,
+    models: usage.models,
+    costUsd: usage.costUsd,
+    billing: usage.billing,
+    state: usageStateOf({
+      status: run.status,
+      usageFinalAt: usage.usageFinalAt,
+      unknownCalls: usage.unknownCalls,
+    }),
+  };
+};
+
+// Picked field by field: the row's ticketId is not part of the response.
+const toUsageTotal = ({ total }: { total: TicketUsageTotal }): UsageTotal => ({
+  totalTokens: total.totalTokens,
+  inputTokens: total.inputTokens,
+  outputTokens: total.outputTokens,
+  cacheWriteTokens: total.cacheWriteTokens,
+  cacheReadTokens: total.cacheReadTokens,
+  costUsd: total.costUsd,
+  atLeast: total.atLeast,
+  live: total.live,
+  costUnknown: total.costUnknown,
+});
+
+const toRunSummary = ({ run }: { run: Run }): RunSummary => ({
   id: run.id,
   status: run.status,
   workerId: run.workerId,
@@ -22,6 +67,7 @@ const toRunSummary = ({ run }: { run: Run }): TicketCard['currentRun'] => ({
   workspacePath: run.workspacePath,
   // The path itself stays on the server; the log route looks it up by run id.
   hasLog: run.logPath !== null,
+  usage: toRunUsage({ run }),
 });
 
 const toEventSummary = ({ event }: { event: TicketEvent }): TicketCard['latestEvent'] => ({
@@ -42,6 +88,7 @@ const toTimelineTicket = ({
   title: entry.ticket.title,
   stage: entry.ticket.stage,
   currentRun: entry.currentRun && toRunSummary({ run: entry.currentRun }),
+  usageTotal: entry.usageTotal && toUsageTotal({ total: entry.usageTotal }),
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });
 
@@ -93,10 +140,11 @@ export const getTicketTimeline = async ({
   db: Knex;
   ticketId: number;
 }): Promise<TicketTimeline> => {
-  const { entry, events } = await boardManager.findTimeline({ db, ticketId });
+  const { entry, events, runs } = await boardManager.findTimeline({ db, ticketId });
 
   return {
     ticket: toTimelineTicket({ entry }),
     events: events.map((event) => toTimelineEvent({ event })),
+    runs: runs.map((run) => toRunSummary({ run })),
   };
 };

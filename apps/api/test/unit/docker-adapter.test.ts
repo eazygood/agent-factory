@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createRunContainer } from '../../src/adapters/docker-adapter.ts';
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
 import {
   CONTAINER_IMAGE,
   CONTAINER_NAME,
