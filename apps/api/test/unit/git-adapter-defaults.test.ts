@@ -16,7 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, execFile: vi.fn(actual.execFile) };
 });
 
-const NETWORK_CALLS = new Set(['cloneBranch', 'pushBranch']);
+const NETWORK_CALLS = new Set(['cloneBranch', 'pushBranch', 'fetchRemoteBranch', 'pushCommit']);
 const CALLER_TIMEOUT_MS = 12_345;
 const stubs = useStubGit();
 

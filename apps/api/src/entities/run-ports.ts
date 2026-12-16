@@ -77,11 +77,43 @@ export type GitPort = {
   headCommit: (input: { dir: string } & CallLimits) => Promise<string>;
   // Over-reports paths on purpose, so it is a refusal test and never a list of what changed.
   exportPatchPaths: (input: { patch: string }) => string[];
-  changedPaths: (input: { dir: string; base: string } & CallLimits) => Promise<string[]>;
+  // The paths that differ between the commits `base` and `head`, which is any revision git knows.
+  changedPaths: (
+    input: { dir: string; base: string; head: string } & CallLimits,
+  ) => Promise<string[]>;
   applyAndCommit: (
     input: { dir: string; patch: string; message: string; author: CommitAuthor } & CallLimits,
   ) => Promise<'committed' | 'empty'>;
   pushBranch: (input: { dir: string; branch: string; token: string } & CallLimits) => Promise<void>;
+  // Clones a local repository without hardlinks, so nothing written to the clone reaches the
+  // source, and detaches HEAD at `commit`, which must be a full object id.
+  cloneLocal: (
+    input: { sourceDir: string; dir: string; commit: string } & CallLimits,
+  ) => Promise<void>;
+  // Applies the patch to HEAD's index and resolves with the tree it makes; the checkout is left
+  // staged, HEAD unmoved. An empty patch resolves with HEAD's own tree.
+  applyPatch: (input: { dir: string; patch: string } & CallLimits) => Promise<string>;
+  // Resolves with the tip of the branch, now present locally, or null when the remote has no such
+  // branch. A remote that cannot be asked rejects, so null never hides an outage.
+  fetchRemoteBranch: (
+    input: { dir: string; branch: string; token: string } & CallLimits,
+  ) => Promise<string | null>;
+  // Writes only the commit object: no branch, HEAD or index moves.
+  createCommitFromTree: (
+    input: {
+      dir: string;
+      tree: string;
+      parents: string[];
+      message: string;
+      author: CommitAuthor;
+    } & CallLimits,
+  ) => Promise<string>;
+  treeOfCommit: (input: { dir: string; commit: string } & CallLimits) => Promise<string>;
+  // Pushes `commit` to `refs/heads/<branch>` without force, so a commit that does not contain the
+  // branch's tip is rejected.
+  pushCommit: (
+    input: { dir: string; commit: string; branch: string; token: string } & CallLimits,
+  ) => Promise<void>;
 };
 
 export type GithubPort = {

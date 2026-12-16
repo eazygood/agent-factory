@@ -6,6 +6,7 @@ import { cloneUrl } from './prepare.ts';
 import { failRun } from './records.ts';
 
 const WHITESPACE = /\s+/g;
+const PUBLISH_CHECKOUT_HEAD = 'HEAD';
 
 const commitSubject = ({ ctx }: { ctx: RunContext }): string => {
   const { issueNumber, title } = ctx.claim.ticket;
@@ -155,7 +156,12 @@ export const commitPatch = async ({
     ctx,
     what: 'changed paths',
     action: () =>
-      git.changedPaths({ dir: prepared.publishPath, base: prepared.baseCommit, ...ctx.limits }),
+      git.changedPaths({
+        dir: prepared.publishPath,
+        base: prepared.baseCommit,
+        head: PUBLISH_CHECKOUT_HEAD,
+        ...ctx.limits,
+      }),
   });
 
   if (!changed.ok) {

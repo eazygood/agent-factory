@@ -13,6 +13,7 @@ import {
 } from '../support/git-fixtures.ts';
 
 const TOKEN = 'ghs_gitTokenValue123';
+const CHECKED_OUT = 'HEAD';
 const EXECUTABLE_MODE = 0o755;
 const sandbox = useGitSandbox();
 const adapter = createGitAdapter();
@@ -44,7 +45,7 @@ const changedBy = async ({ edit }: { edit: Edit }) => {
   git({ cwd: dir, args: ['add', '-A'] });
   git({ cwd: dir, args: ['commit', '--quiet', '--allow-empty', '-m', 'change'] });
 
-  return { dir, base, paths: await adapter.changedPaths({ dir, base }) };
+  return { dir, base, paths: await adapter.changedPaths({ dir, base, head: CHECKED_OUT }) };
 };
 
 const sorted = (paths: string[]) => [...paths].sort();
@@ -105,7 +106,10 @@ describe('createGitAdapter changedPaths', { timeout: REAL_GIT_TEST_TIMEOUT_MS },
     git({ cwd: dir, args: ['add', '-A'] });
     git({ cwd: dir, args: ['commit', '--quiet', '-m', 'second'] });
 
-    expect(sorted(await adapter.changedPaths({ dir, base }))).toEqual(['.github/b.txt', 'a.txt']);
+    expect(sorted(await adapter.changedPaths({ dir, base, head: CHECKED_OUT }))).toEqual([
+      '.github/b.txt',
+      'a.txt',
+    ]);
   });
 
   // With -z git quotes nothing, so each name is exactly the bytes on disk.
@@ -131,9 +135,9 @@ describe('createGitAdapter changedPaths arguments', { timeout: REAL_GIT_TEST_TIM
       const logging = await sandbox.loggingGit();
       const logged = createGitAdapter({ gitBinary: logging.binary });
 
-      await expect(logged.changedPaths({ dir: sandbox.workDir(), base })).rejects.toThrow(
-        'The base revision is not valid',
-      );
+      await expect(
+        logged.changedPaths({ dir: sandbox.workDir(), base, head: CHECKED_OUT }),
+      ).rejects.toThrow('The base revision is not valid');
 
       expect(await logging.calls()).toEqual([]);
     },
@@ -144,7 +148,9 @@ describe('createGitAdapter changedPaths arguments', { timeout: REAL_GIT_TEST_TIM
       edit: ({ dir }) => put({ dir, path: 'n.txt', content: 'n\n' }),
     });
 
-    expect(await adapter.changedPaths({ dir, base: 'HEAD~1' })).toEqual(['n.txt']);
+    expect(await adapter.changedPaths({ dir, base: 'HEAD~1', head: CHECKED_OUT })).toEqual([
+      'n.txt',
+    ]);
   });
 
   it('runs git with the same hardening as every other command, and asks for no rename detection', async () => {
@@ -154,7 +160,7 @@ describe('createGitAdapter changedPaths arguments', { timeout: REAL_GIT_TEST_TIM
       edit: ({ dir }) => put({ dir, path: 'n.txt', content: 'n\n' }),
     });
 
-    await logged.changedPaths({ dir, base });
+    await logged.changedPaths({ dir, base, head: CHECKED_OUT });
 
     const [call] = await logging.calls();
 
@@ -168,8 +174,8 @@ describe('createGitAdapter changedPaths arguments', { timeout: REAL_GIT_TEST_TIM
       edit: ({ dir }) => put({ dir, path: 'n.txt', content: 'n\n' }),
     });
 
-    await expect(adapter.changedPaths({ dir, base: 'no-such-revision' })).rejects.toThrow(
-      'git diff failed: exit status 128',
-    );
+    await expect(
+      adapter.changedPaths({ dir, base: 'no-such-revision', head: CHECKED_OUT }),
+    ).rejects.toThrow('git diff failed: exit status 128');
   });
 });

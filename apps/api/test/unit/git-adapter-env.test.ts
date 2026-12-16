@@ -104,7 +104,11 @@ describe(
         message: 'AF-9: x',
         author: AUTHOR,
       });
-      const changed = await adapter.changedPaths({ dir: sandbox.workDir(), base: ownHead });
+      const changed = await adapter.changedPaths({
+        dir: sandbox.workDir(),
+        base: ownHead,
+        head: 'HEAD',
+      });
 
       vi.unstubAllEnvs();
 
