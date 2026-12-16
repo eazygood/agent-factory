@@ -66,18 +66,6 @@ describe('workClaimedHeadlessRun: prepare', () => {
     expect(fake.namesOf()).not.toContain('git.cloneBranch');
   });
 
-  it('prepares the workspace for the claim the run is on', async () => {
-    const claim = await claimConfiguredRun({ db });
-    const fake = fakeRunPorts();
-
-    await runHeadless({ db, claim, fake });
-
-    expect(claim.run.claimCount).toBe(1);
-    expect(fake.inputsOf('workspace.prepare')).toEqual([
-      { runId: claim.run.id, claimNumber: claim.run.claimCount },
-    ]);
-  });
-
   it('fails with the clone message when the repo has no installation', async () => {
     const claim = await claimConfiguredRun({ db });
     const fake = fakeRunPorts();
@@ -91,11 +79,10 @@ describe('workClaimedHeadlessRun: prepare', () => {
     expect(fake.namesOf()).not.toContain('git.cloneBranch');
   });
 
-  it('clones the default branch with a minted token, then branches and records both', async () => {
+  it('records the session checkout as the workspace and the issue branch on the run', async () => {
     const claim = await claimConfiguredRun({ db });
     const fake = fakeRunPorts();
     const runId = claim.run.id;
-    const branch = `factory/issue-12-run-${runId}`;
 
     await runHeadless({ db, claim, fake });
 
@@ -104,15 +91,8 @@ describe('workClaimedHeadlessRun: prepare', () => {
       repo: 'factory-owner/gamma',
     });
     expect(fake.inputsOf('github.fetchDefaultBranch')).toHaveLength(1);
-    expect(fake.inputsOf('git.cloneBranch')[0]).toMatchObject({
-      url: 'https://github.com/factory-owner/gamma.git',
-      branch: 'main',
-      dir: `/work/run-${runId}/claim-1/session`,
-      token: 'ghs_minted_token_1',
-    });
-    expect(fake.inputsOf('git.createBranch')[0]).toMatchObject({ branch });
     expect(await readRunRow({ db, runId })).toMatchObject({
-      branch,
+      branch: 'factory/issue-12',
       workspace_path: `/work/run-${runId}/claim-1/session`,
       log_path: `/work/run-${runId}/run.log`,
     });

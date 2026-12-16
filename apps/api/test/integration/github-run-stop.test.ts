@@ -114,7 +114,7 @@ describe('workClaimedHeadlessRun: an operator stop while publishing', () => {
         },
       }),
     });
-    const branch = `factory/issue-12-run-${stopped.claim.run.id}`;
+    const branch = 'factory/issue-12';
 
     await expectStopped(stopped);
     expect(stopped.fake.lines).toContain(`Pushed branch ${branch}`);

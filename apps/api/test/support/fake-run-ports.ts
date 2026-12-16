@@ -11,7 +11,7 @@ const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
 const MERGE_COMMIT = 'd1ce5eed0123456789abcdef0123456789abcdef';
 export const DEFAULT_BRANCH = 'main';
 export const PULL_REQUEST = { number: 42, url: 'https://github.com/factory-owner/gamma/pull/42' };
-const ISSUE: IssueSnapshot = {
+export const ISSUE: IssueSnapshot = {
   title: 'Cap the map limit',
   body: 'It should stop at ten.',
   state: 'open',

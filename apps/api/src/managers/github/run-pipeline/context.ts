@@ -23,12 +23,14 @@ export type RunContext = {
 };
 
 export type Prepared = {
+  baseClonePath: string;
   sessionCheckoutPath: string;
+  checkCheckoutPath: string;
   publishPath: string;
   controlPath: string;
   baseCommit: string;
-  branch: string;
   defaultBranch: string;
+  branch: string;
 };
 
 // A failed step carries the run's final result: the failed run, or null when the lease was lost

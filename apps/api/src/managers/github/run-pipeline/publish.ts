@@ -3,8 +3,9 @@ import type { Run } from '../../../entities/run.ts';
 import type { CheckReport } from './checks.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { commitPatch, refuse } from './commit.ts';
-import { mintToken, repoSlug } from './prepare.ts';
+import { mintToken } from './prepare.ts';
 import { recordOpenedPullRequest, succeedRun } from './records.ts';
+import { repoSlug } from './repo-address.ts';
 import * as runManager from '../../run-manager.ts';
 
 const pullRequestBody = ({ ctx, reports }: { ctx: RunContext; reports: CheckReport[] }): string =>

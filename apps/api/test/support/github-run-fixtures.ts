@@ -9,7 +9,7 @@ import { claimNextRun, type ClaimedRun } from '../../src/managers/worker-manager
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import type { Logger } from '../../src/types.ts';
 import { fakeAgent } from './fake-agent.ts';
-import { fakeRunPorts, type FakeRunPorts } from './fake-run-ports.ts';
+import { fakeRunPorts, ISSUE, type FakeRunPorts } from './fake-run-ports.ts';
 import { sampleIntake } from './intake-fixtures.ts';
 import { CONFIG_REPO, seedConfigRepo, storeConfig } from './repo-config-fixtures.ts';
 
@@ -128,7 +128,8 @@ export const finishedMessages = ({ events }: { events: EventRow[] }): string[] =
 
 type PortOverrides = Parameters<typeof fakeRunPorts>[0];
 
-// One whole run: a claimed headless run, fake ports, and what the run left on the timeline.
+// One whole run: a claimed headless run, fake ports, and what the run left on the timeline. A
+// `title` is the title GitHub reports for the issue, which is the one the run works from.
 export const runScenario = async ({
   db,
   ports,
@@ -142,11 +143,17 @@ export const runScenario = async ({
   title?: string;
   agent?: CodingAgent;
 }) => {
-  const claimed = await claimConfiguredRun({ db, checks });
-  const claim = title ? { ...claimed, ticket: { ...claimed.ticket, title } } : claimed;
-  const fake = fakeRunPorts(ports);
+  const claim = await claimConfiguredRun({ db, checks });
+  const fake = fakeRunPorts(
+    title === undefined
+      ? ports
+      : {
+          ...ports,
+          github: { fetchIssue: () => Promise.resolve({ ...ISSUE, title }), ...ports?.github },
+        },
+  );
   const run = await runHeadless({ db, claim, fake, agent });
   const events = await readEvents({ db, ticketId: claim.ticket.id });
 
-  return { claim, fake, run, events, branch: `factory/issue-${ISSUE_NUMBER}-run-${claim.run.id}` };
+  return { claim, fake, run, events, branch: `factory/issue-${ISSUE_NUMBER}` };
 };

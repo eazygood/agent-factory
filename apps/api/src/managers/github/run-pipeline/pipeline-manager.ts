@@ -75,23 +75,28 @@ const runPipeline = async ({
   agent: CodingAgent;
   workspace: PreparedWorkspace;
 }): Promise<Run | null> => {
-  const prepared = await prepareRun({ ctx, workspace });
+  const preparation = await prepareRun({ ctx, workspace });
 
-  if (!prepared.ok) {
-    return prepared.run;
+  if (!preparation.ok) {
+    return preparation.run;
   }
 
-  if (ctx.signal.aborted) {
-    return failRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
+  const { prepared, ticket } = preparation.value;
+  // The refreshed ticket stands for the rest of the claim: the agent and the pull request see the
+  // issue as GitHub has it now.
+  const refreshedCtx: RunContext = { ...ctx, claim: { ...ctx.claim, ticket } };
+
+  if (refreshedCtx.signal.aborted) {
+    return failRun({ ctx: refreshedCtx, message: RUN_FAILURES.stoppedByOperator });
   }
 
-  const outcome = await runAgentPhase({ ctx, agent, prepared: prepared.value });
+  const outcome = await runAgentPhase({ ctx: refreshedCtx, agent, prepared });
 
   if (!outcome) {
     return null;
   }
 
-  return handleAgentOutcome({ ctx, prepared: prepared.value, outcome });
+  return handleAgentOutcome({ ctx: refreshedCtx, prepared, outcome });
 };
 
 // Drives one claimed run to a finished one, or returns null when the lease was lost and nothing

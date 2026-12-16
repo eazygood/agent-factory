@@ -2,8 +2,8 @@ import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { COMMIT_SUBJECT_MAX_LENGTH } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { cloneUrl } from './prepare.ts';
 import { failRun } from './records.ts';
+import { cloneUrl } from './repo-address.ts';
 
 const WHITESPACE = /\s+/g;
 const PUBLISH_CHECKOUT_HEAD = 'HEAD';

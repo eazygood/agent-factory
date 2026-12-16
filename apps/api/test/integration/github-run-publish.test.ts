@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import { BASE_COMMIT, BOT, PULL_REQUEST } from '../support/fake-run-ports.ts';
+import { BASE_COMMIT, BOT, ISSUE, PULL_REQUEST } from '../support/fake-run-ports.ts';
 import { finishedMessages, readStage, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import { EDIT_PATCH } from '../support/run-patch-fixtures.ts';
@@ -33,7 +33,7 @@ describe('workClaimedHeadlessRun: publish', () => {
       repo: 'factory-owner/gamma',
       head: branch,
       base: 'main',
-      title: 'Preserve input order in mapLimit',
+      title: ISSUE.title,
     });
     expect(opened.body).toContain('- tests: exit 0');
     expect(opened.body).toContain('Checks were run by Agent Factory on headless-a1f3.');
@@ -68,8 +68,9 @@ describe('workClaimedHeadlessRun: publish', () => {
 
     expect(gitCalls).toEqual([
       'git.cloneBranch',
-      'git.createBranch',
       'git.headCommit',
+      'git.cloneLocal',
+      'git.createBranch',
       'git.exportPatchPaths',
       'git.cloneBranch',
       'git.createBranch',
