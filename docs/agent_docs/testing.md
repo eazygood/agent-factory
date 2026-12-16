@@ -501,13 +501,20 @@ install and `.env` first, following the "GitHub intake" section of the [README](
 The tests stand in for Docker, GitHub, Claude and the clock. This list is what they cannot prove,
 so run it against a private test repo before trusting the headless agent.
 
-**None of it has been run.** The `claude -p` flags and the `stream-json` parsing were built from
-the documentation and a fake container, the agent image (`docker/agent.Dockerfile`) has not run a
-real session, and the script inside the container that exports the patch has never run in the real
-image. No run has used a real model key: the metering proxy has never carried a real call, so no
-price, token count or cost has been compared with a provider's own figures, and the watchdog has
-never watched a live agent on a real host mount. Treat every item below as unverified until you
-have done it, and expect to fix something.
+**What has been run.** Four real runs (`claude-sonnet-5-5`, an Anthropic key, Colima with a host
+mount, a throwaway GitHub repo) covered checks 1, 2, 6, 7, 8 and 9, and the dead-worker half of
+check 3. Each run made 3 model calls, none unknown, all on Sonnet, and the factory's cost matched
+Claude Code's own `total_cost_usd`. Not yet done:
+
+- **Check 4 and check 5.** Two workers with long checks, and Ctrl-C, have not been run.
+- **Check 3 end to end.** The watchdog ended an isolated container of the real image 61 s after its
+  counter stopped, but no worker has been killed while a live agent was working: every real run
+  was over within about a minute and a half.
+- **The provider's bill.** The cost is arithmetic against our own price table. Nobody has compared
+  it with the figure on the provider's usage page, which is the only check on the table itself.
+- **OpenRouter, native Linux, and a dashboard look.** None has been tried.
+
+Treat everything not listed as done as unverified, and expect to fix something.
 
 ### Set up
 
@@ -560,9 +567,9 @@ directory under one it already has. To check by hand, put any file in the worksp
 then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:1 /w` must list
 it.
 
-On the Colima VM this was built on (no host mounts), the check ran once against the real image and
-failed as expected with `SENTINEL_NOT_VISIBLE` in about 2 s, leaving no container and no sentinel.
-It has not yet passed against a VM that does share the directory.
+On a Colima VM with no host mounts, the check ran against the real image and failed as expected
+with `SENTINEL_NOT_VISIBLE` in about 2 s, leaving no container and no sentinel. After a mount
+covering `~/.agent-factory/workspaces` was added to the VM, it passed at every worker start.
 
 ### The checks
 
@@ -576,7 +583,7 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    `factory/issue-<n>-run-<runId>` and a pull request (not a draft) with the issue's title, a body
    with each check's exit code and `Closes #<n>`, the owner as a requested reviewer, and a commit
    authored by the App's bot. The card has a "PR" chip and the ticket page a "Pull request" link. The run's `repo/` and `publish/`
-   directories are gone and `run.log` is there; `grep -c sk-ant run.log` prints 0. The card has a
+   directories are gone, and `control/` and `run.log` are there; `grep -c sk-ant run.log` prints 0. The card has a
    usage line, for example `210K tokens · $0.52`: while the agent works it grows and ends with
    `running`, and once the card is in Review the `running` is gone and, normally, there is no `≥`. The ticket
    page lists the run under "Attempts" with its state `exact` and the model ids it used. The
@@ -589,7 +596,9 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    "View log", which opens the log as plain text, and the workspace path with "Copy path". The `repo/`
    directory is still on disk. Nothing was pushed (`git ls-remote origin 'factory/*'`).
 3. **A killed worker's run is failed after the lease, and its container stops itself.** Start a
-   run whose agent works for a few minutes. While it is In progress, `kill -9` the worker's node
+   run whose agent works for a few minutes. Give it real work, such as a feature with several
+   files: an issue that asks for `sleep 60` does not do it, because the agent treats the issue text
+   as untrusted and skips the command. While it is In progress, `kill -9` the worker's node
    process (`pgrep -f 'node.*src/worker/run-worker.ts'`) and watch `docker ps`. The agent's
    container is gone within about 70 seconds: the watchdog sees the counter stop, ends the command
    after `WATCHDOG_STALE_SECONDS` (60 s, then 5 s of grace before it is killed), and the container is
@@ -600,7 +609,11 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    written. A container the
    watchdog did not stop shows in `docker ps -a --filter label=agent-factory.managed=1`. The
    cleanup runs when a worker starts and right after a sweep that failed a run, so one that is
-   still listed after the sweep failed this run is a bug.
+   still listed after the sweep failed this run is a bug. A worker killed later, between the push
+   and the pull request, leaves the sweep with the same `The worker stopped before the run
+finished` and the usage already final (no `≥`), but the branch `factory/issue-<n>-run-<runId>`
+   stays on GitHub with no pull request, and a later run pushes to a branch named for its own run
+   id. That orphan is known and unhandled until a retry reuses the branch and PR.
 4. **Two workers do not fail each other's live runs.** Run `headless-a` and `headless-b`, label two
    issues and give both a `sleep 200` check, so each run outlives the lease. Both reach Review. Each
    worker's heartbeat, every `RUN_HEARTBEAT_INTERVAL_MS` (30 s), is the only thing keeping its run
@@ -631,39 +644,43 @@ merging`.
 
 ### What only the real thing can show
 
-Look for these during the checks above. None is covered by a test.
+Look for these during the checks above. None is covered by a test. Each says what the first real
+runs showed.
 
-- **The real `claude -p` run.** The flags and the `stream-json` parsing come from the
-  documentation. Check that the agent starts, that steps appear on the timeline for its reads and
-  edits, that a run that edits nothing fails with `The agent changed nothing`, and that a stalled
-  or turn-limited run ends with `The agent hit its time or turn limit`.
-- **The patch export.** The script that stages the work and prints the patch inside the container
-  has run only against a fake. A first run that opens a pull request proves it; a failure here
-  reads `Publishing to GitHub failed` and the cause is in `run.log`.
-- **Who owns the mount.** The container runs as uid and gid 1000:1000 and mounts `<run>/repo`,
-  which `git clone` created as the worker's own user (usually uid 501 on macOS, mode 755). Under
-  Colima the agent may not be able to write there. A run that fails at once with `The agent stopped
-with an error` and a permission error in the log is the sign; the fix would be to chmod or chown
-  the checkout, or to pass the host uid to the container.
+- **The real `claude -p` run.** Worked: the agent started, steps appeared on the timeline, and the
+  `stream-json` parsing gave the same cost as Claude Code's own result. Not seen yet: a run that
+  edits nothing (`The agent changed nothing`) and a stalled or turn-limited run (`The agent hit its
+time or turn limit`).
+- **The patch export.** Worked: the script in the real image produced patches that opened two
+  pull requests. A failure here reads `Publishing to GitHub failed` and the cause is in `run.log`.
+  The first pull request also carried a `pnpm-lock.yaml` nobody asked for; the second changed only
+  the two files the agent edited. The cause of the stray file has not been found, so look at the
+  file list of each pull request.
+- **Who owns the mount.** Worked on Colima with a host mount: the agent at uid and gid 1000:1000
+  wrote to `<run>/repo`. A native Linux host, where the worker's uid is not 1000, is untried.
 - **The control mount and the watchdog.** The worker writes a counter to `<run>/control/alive`
-  every 5 s and the container sees it read-only at `/run/factory`. The watchdog treats a failed or
-  empty read as no information because a file just renamed over can show as missing for a moment
-  on such a mount. How often that happens, and how far the counter lags, has not been measured with
-  the agent image on a real host mount. A mount the VM does not share at all now stops the worker
-  at start ([Docker mounts](#docker-mounts)); a mount that is shared but slow or flaky would still
-  show as agents ending after about 60 s with `The agent stopped with an error`.
+  every 5 s and the container sees it read-only at `/run/factory`. The live runs lasted 12 s to
+  about 80 s from queue to last event, and the watchdog never fired in them. Longer runs have not
+  been watched, so the counter's lag and the rare empty read (a file just renamed over can show as
+  missing for a moment) are still unmeasured. With the counter fed for 15 s and then stopped, an
+  isolated container of the real image ended 61 s later and removed itself. A mount the VM does not
+  share at all stops the worker at start ([Docker mounts](#docker-mounts)); a mount that is shared
+  but slow or flaky would still show as agents ending after about 60 s with `The agent stopped with
+an error`. Only the agent container has a watchdog. A check or export container of a killed
+  worker is left to a later worker's janitor, which has not been tried against one.
 - **Reaching the proxy.** The container reaches the worker's proxy at `host.docker.internal`,
-  added with `--add-host ...:host-gateway`, while the proxy listens on `127.0.0.1`. On the Colima VM
-  used while building, a container reached a listener bound that way, because Colima's dockerd
-  points `host-gateway` at the host. On native Linux `host-gateway` is the Docker bridge's address
-  (usually `172.17.0.1`), which a proxy on `127.0.0.1` does not serve: there
-  `FACTORY_MODEL_PROXY_BIND_HOST` must be an address the bridge reaches, such as the bridge's own
-  address (it takes any one interface, never a wildcard). That setup has not been tried.
+  added with `--add-host ...:host-gateway`, while the proxy listens on `127.0.0.1`. That worked on
+  Colima, because its dockerd points `host-gateway` at the host. On native Linux `host-gateway` is
+  the Docker bridge's address (usually `172.17.0.1`), which a proxy on `127.0.0.1` does not serve:
+  there `FACTORY_MODEL_PROXY_BIND_HOST` must be an address the bridge reaches, such as the
+  bridge's own address (it takes any one interface, never a wildcard). That setup has not been
+  tried.
 - **The model pin.** `FACTORY_AGENT_MODEL` sets `ANTHROPIC_MODEL`, which Claude Code may not apply
-  to every call: it can send some to Haiku. The proxy counts and prices whatever arrives, so the
-  "Models" column shows what really happened. Whether a real session ever sends anything the proxy
-  refuses (a path outside `POST /v1/messages` and `/v1/messages/count_tokens` answers 403) is
-  unknown until you read the worker log for `model proxy refused a request`.
+  to every call: it can send some to Haiku. In four runs the "Models" column showed only
+  `claude-sonnet-5-5`, so the pin held there. The proxy counts and prices whatever arrives. A path
+  outside `POST /v1/messages` and `/v1/messages/count_tokens` answers 403: the worker log's four
+  `model proxy refused a request` lines were all the requests made by hand in check 9, so no real
+  session was refused.
 - **The usage line in a browser.** Nobody has looked at the dashboard with these changes. Eyeball a
   card that is `live`, `at least` and `cost unknown` at once, and the attempts table at a narrow
   width.
