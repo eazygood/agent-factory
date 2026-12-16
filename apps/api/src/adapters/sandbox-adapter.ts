@@ -4,11 +4,13 @@ import { CONTAINER_NAME_PREFIXES, containerLabels } from '../entities/container-
 import type { RunContainer, RunContainerResult } from '../entities/container-runner.ts';
 import {
   AGENT_IMAGE,
+  CHECK_OUTPUT_TAIL_CHARACTERS,
   EXPORT_PATCH_MAX_BYTES,
   EXPORT_PATCH_TIMEOUT_MS,
   STDERR_LOG_PREFIX,
 } from '../entities/run-constants.ts';
 import type { SandboxPort } from '../entities/run-ports.ts';
+import { createOutputTailCollector } from './output-tail-collector.ts';
 import { createPatchCollector } from './patch-collector.ts';
 
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
@@ -88,6 +90,7 @@ export const createSandbox = ({
   workerId: string;
 }): SandboxPort => ({
   runCheck: async ({ runId, sessionCheckoutPath, command, timeoutMs, signal, writeLog }) => {
+    const outputTail = createOutputTailCollector({ maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS });
     const { exitCode, timedOut } = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
@@ -98,11 +101,14 @@ export const createSandbox = ({
       timeoutMs,
       signal,
       onLine: ({ stream, line }) => {
-        writeLog(stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line);
+        const logLine = stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line;
+
+        writeLog(logLine);
+        outputTail.add({ line: logLine });
       },
     });
 
-    return { exitCode, timedOut };
+    return { exitCode, timedOut, outputTail: outputTail.text() };
   },
 
   exportPatch: async ({ runId, sessionCheckoutPath, baseCommit, signal }) => {

@@ -29,6 +29,9 @@ export const createRunLog = ({ path }: { path: string }): RunLog => {
   // Each disk step waits for the one before it, so lines land in the order they were written.
   let queue: Promise<void> = Promise.resolve();
 
+  const redactWithKnownSecrets = ({ text }: { text: string }): string =>
+    redact({ text, secrets: [...secrets] });
+
   const enqueue = ({ task }: { task: () => Promise<void> }): void => {
     queue = queue.then(async () => {
       if (failed) {
@@ -64,7 +67,7 @@ export const createRunLog = ({ path }: { path: string }): RunLog => {
       }
 
       // Redacted now, not when it reaches the disk, with the secrets known at this call.
-      const redacted = redact({ text: line, secrets: [...secrets] });
+      const redacted = redactWithKnownSecrets({ text: line });
       const data = toLines({ text: redacted })
         .map((text) => `${text}\n`)
         .join('');
@@ -75,6 +78,7 @@ export const createRunLog = ({ path }: { path: string }): RunLog => {
         },
       });
     },
+    redact: (text) => redactWithKnownSecrets({ text }),
     close: () => {
       closing ??= queue.then(() => handle?.close()).catch(() => undefined);
 

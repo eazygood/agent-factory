@@ -21,6 +21,7 @@ import * as repoManager from '../../repo-manager.ts';
 const INERT_LOG: RunLog = {
   addSecret: () => undefined,
   write: () => undefined,
+  redact: (text) => text,
   close: () => Promise.resolve(),
 };
 

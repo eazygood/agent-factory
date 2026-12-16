@@ -1,3 +1,4 @@
+import type { SessionKind } from './session-policy.ts';
 import type { Ticket } from './ticket.ts';
 
 export const SIMULATED_AGENT_NAME = 'simulated';
@@ -12,11 +13,28 @@ export type AgentStep = {
 
 export type AgentOutcome = { status: 'succeeded' | 'failed'; message: string };
 
+export type FailedCheck = { name: string; outputTail: string };
+
+// What a session is told besides the issue. `previousFailure` is one of the fixed RUN_FAILURES
+// texts. `failedCheck.outputTail` is untrusted, and the prompt wraps it as such.
+export type SessionBrief = {
+  kind: SessionKind;
+  previousFailure: string | null;
+  failedCheck: FailedCheck | null;
+};
+
+export const FIRST_SESSION_BRIEF: SessionBrief = {
+  kind: 'first',
+  previousFailure: null,
+  failedCheck: null,
+};
+
 export type CodingAgent = {
   name: string;
   simulated: boolean;
   workTicket: (input: {
     ticket: Ticket;
+    brief: SessionBrief;
     // Null for an agent that works without a checkout (the simulated one).
     workspacePath: string | null;
     signal: AbortSignal;

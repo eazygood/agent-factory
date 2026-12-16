@@ -1,5 +1,6 @@
 import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
+import { redact } from '../../src/entities/redaction.ts';
 import type { RunLog } from '../../src/entities/run-log.ts';
 import type { IssueSnapshot, RunPorts } from '../../src/entities/run-ports.ts';
 import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
@@ -75,6 +76,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       calls.push({ name: 'log.write', input: line });
       lines.push(line);
     },
+    redact: (text) => redact({ text, secrets }),
     close: () => {
       logState.closed = true;
 
@@ -100,7 +102,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       name: 'sandbox',
       calls,
       port: {
-        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false }),
+        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false, outputTail: '' }),
         exportPatch: () => Promise.resolve(EDIT_PATCH),
         ...overrides.sandbox,
       },

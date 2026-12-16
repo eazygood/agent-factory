@@ -21,7 +21,8 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
     const remaining = [...codes];
 
     return {
-      runCheck: () => Promise.resolve({ exitCode: remaining.shift() ?? 0, timedOut: false }),
+      runCheck: () =>
+        Promise.resolve({ exitCode: remaining.shift() ?? 0, timedOut: false, outputTail: '' }),
     };
   };
 
@@ -61,7 +62,9 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
   it('fails a check that timed out without an exit code', async () => {
     const claim = await claimConfiguredRun({ db });
     const fake = fakeRunPorts({
-      sandbox: { runCheck: () => Promise.resolve({ exitCode: null, timedOut: true }) },
+      sandbox: {
+        runCheck: () => Promise.resolve({ exitCode: null, timedOut: true, outputTail: '' }),
+      },
     });
 
     await runHeadless({ db, claim, fake });
@@ -139,7 +142,7 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
         runCheck: () => {
           controller.abort();
 
-          return Promise.resolve({ exitCode: null, timedOut: false });
+          return Promise.resolve({ exitCode: null, timedOut: false, outputTail: '' });
         },
       },
     });

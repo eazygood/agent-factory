@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { onTestFinished, vi } from 'vitest';
 
 import { createHeadlessAgent } from '../../src/adapters/headless-agent-adapter.ts';
-import type { AgentStep } from '../../src/entities/coding-agent.ts';
+import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
+import type { AgentStep, SessionBrief } from '../../src/entities/coding-agent.ts';
 import type {
   ContainerLine,
   RunContainer,
@@ -107,6 +108,7 @@ type StartInput = {
   controlPath?: string | null;
   signal?: AbortSignal;
   env?: Record<string, string>;
+  brief?: SessionBrief;
 };
 
 // Starts the agent and hands back its pending result, for tests that expect it to reject.
@@ -117,12 +119,14 @@ export const startAgent = ({
   controlPath = makeControlDir(),
   signal = new AbortController().signal,
   env = { ANTHROPIC_API_KEY: API_KEY },
+  brief = FIRST_SESSION_BRIEF,
 }: StartInput) => {
   const runContainer = scriptedContainer(container);
   const written: string[] = [];
   const agent = createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER });
   const work = agent.workTicket({
     ticket,
+    brief,
     workspacePath,
     signal,
     runId: RUN_ID,

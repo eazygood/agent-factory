@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
 import {
   AGENT_IMAGE,
   AGENT_MAX_TURNS,
@@ -160,6 +161,7 @@ describe('createHeadlessAgent hard limit for the watchdog', () => {
     await createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER }).workTicket(
       {
         ticket,
+        brief: FIRST_SESSION_BRIEF,
         workspacePath: WORKSPACE,
         controlPath: makeControlDir(),
         signal: new AbortController().signal,

@@ -1,3 +1,4 @@
+import { FIRST_SESSION_BRIEF } from '../../../entities/coding-agent.ts';
 import type { AgentOutcome, CodingAgent } from '../../../entities/coding-agent.ts';
 import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
@@ -105,6 +106,7 @@ const callAgent = async ({
   try {
     return await agent.workTicket({
       ticket: ctx.claim.ticket,
+      brief: FIRST_SESSION_BRIEF,
       workspacePath: prepared.sessionCheckoutPath,
       signal: ctx.signal,
       runId: ctx.claim.run.id,

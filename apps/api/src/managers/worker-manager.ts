@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 
 import { withTransaction } from '../adapters/postgres-adapter.ts';
+import { FIRST_SESSION_BRIEF } from '../entities/coding-agent.ts';
 import type { AgentOutcome, AgentStep, CodingAgent } from '../entities/coding-agent.ts';
 import type { Run } from '../entities/run.ts';
 import type { Ticket } from '../entities/ticket.ts';
@@ -55,13 +56,16 @@ export const claimNextRun = ({
     },
   });
 
-// The simulated agent has no checkout, cannot be stopped and writes no log, so it gets inert
-// stand-ins.
-const NO_WORKSPACE = null;
-const NO_ENV: Record<string, string> = {};
-const NO_CONTROL_PATH = null;
-const NEVER_ABORTED = new AbortController().signal;
-const DISCARD_LOG = (): void => undefined;
+// The simulated agent has no checkout, cannot be stopped, writes no log and is always on its
+// first session, so it gets inert stand-ins.
+const INERT_AGENT_INPUT = {
+  brief: FIRST_SESSION_BRIEF,
+  workspacePath: null,
+  signal: new AbortController().signal,
+  env: {},
+  controlPath: null,
+  writeLog: (): void => undefined,
+};
 
 const AGENT_ERROR_OUTCOME: AgentOutcome = {
   status: 'failed',
@@ -114,13 +118,9 @@ const runAgent = async ({
 }): Promise<AgentOutcome> => {
   try {
     return await agent.workTicket({
+      ...INERT_AGENT_INPUT,
       ticket: claim.ticket,
-      workspacePath: NO_WORKSPACE,
-      signal: NEVER_ABORTED,
       runId: claim.run.id,
-      env: NO_ENV,
-      controlPath: NO_CONTROL_PATH,
-      writeLog: DISCARD_LOG,
       // A step that cannot be recorded fails the run as an agent error: the agent must not
       // run on without its timeline.
       reportStep: async (step) => {
