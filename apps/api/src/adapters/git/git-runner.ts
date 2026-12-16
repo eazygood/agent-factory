@@ -49,6 +49,8 @@ export type GitRun = {
   timeoutMs?: number | undefined;
 };
 
+export type GitRunner = (run: GitRun) => Promise<string>;
+
 // The failure names the subcommand and the exit status or error code only: git's stderr and the
 // command line can carry the Authorization header.
 const failure = ({

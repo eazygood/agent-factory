@@ -91,7 +91,8 @@ export type GitPort = {
     input: { sourceDir: string; dir: string; commit: string } & CallLimits,
   ) => Promise<void>;
   // Applies the patch to HEAD's index and resolves with the tree it makes; the checkout is left
-  // staged, HEAD unmoved. An empty patch resolves with HEAD's own tree.
+  // staged, HEAD unmoved. An empty patch resolves with HEAD's own tree. The index must be clean at
+  // HEAD before the call: a dirty one would change the tree.
   applyPatch: (input: { dir: string; patch: string } & CallLimits) => Promise<string>;
   // Resolves with the tip of the branch, now present locally, or null when the remote has no such
   // branch. A remote that cannot be asked rejects, so null never hides an outage.

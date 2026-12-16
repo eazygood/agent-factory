@@ -3,6 +3,7 @@ import type { CallLimits, CommitAuthor } from '../../entities/run-ports.ts';
 
 const BASIC_AUTH_USER = 'x-access-token';
 export const REMOTE = 'origin';
+export const APPLY_TO_INDEX_ARGS = ['--index', '--whitespace=nowarn', '-'];
 // A name that cannot start with "-", "+" or ":", so it can never read as an option or a refspec.
 const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 // A sha or a ref, never something that starts with "-" and so reads as an option.

@@ -1,5 +1,6 @@
 import type { GitPort } from '../../entities/run-ports.ts';
 import {
+  APPLY_TO_INDEX_ARGS,
   REMOTE,
   assertBranch,
   assertRevision,
@@ -8,8 +9,9 @@ import {
   localLimits,
   networkLimits,
 } from './git-call-inputs.ts';
+import { createCheckoutOperations } from './git-checkout-operations.ts';
 import { exportPatchPaths } from './git-patch-paths.ts';
-import { APPLY_TO_INDEX_ARGS, createPublishOperations } from './git-publish-operations.ts';
+import { createRemoteOperations } from './git-remote-operations.ts';
 import { runGit, type GitRun } from './git-runner.ts';
 
 const NUL = '\0';
@@ -131,6 +133,7 @@ export const createGitAdapter = ({
 
       return sha.trim();
     },
-    ...createPublishOperations({ git }),
+    ...createCheckoutOperations({ git }),
+    ...createRemoteOperations({ git }),
   };
 };

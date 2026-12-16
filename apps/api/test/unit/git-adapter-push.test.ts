@@ -81,7 +81,7 @@ describe('createGitAdapter.pushBranch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   });
 });
 
-const NOT_FORCING = /(^| )(-f|--force\S*|\+\S*)( |$)/;
+const FORCING_PUSH_ARGUMENT = /(^| )(-f|--force\S*|\+\S*)( |$)/;
 const COMMIT_SHA = 'a'.repeat(40);
 
 const remoteTip = ({ branch }: { branch: string }) =>
@@ -98,7 +98,7 @@ describe('createGitAdapter.pushCommit', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
     const [pushCall] = (await logging.calls()).filter((call) => / push /.test(call));
 
     expect(pushCall).toMatch(new RegExp(` push origin ${first}:refs/heads/${FACTORY_BRANCH}$`));
-    expect(pushCall).not.toMatch(NOT_FORCING);
+    expect(pushCall).not.toMatch(FORCING_PUSH_ARGUMENT);
   });
 
   it('creates the branch at the commit without a local branch or a change to the base branch', async () => {
