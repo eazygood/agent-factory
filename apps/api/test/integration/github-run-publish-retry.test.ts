@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { fakeBranchRemote } from '../support/fake-branch-remote.ts';
+import { fakePullRequests } from '../support/fake-pull-requests.ts';
 import { recordingWaits } from '../support/fake-waits.ts';
 import {
   claimConfiguredRun,
@@ -72,16 +73,22 @@ describe('workClaimedHeadlessRun: publish retries', () => {
     expect(fake.inputsOf('github.openPullRequest')).toHaveLength(2);
   });
 
-  it('retries a review request that failed, keeping the pull request on the run', async () => {
+  it('retries a review request that failed, updating the pull request it opened', async () => {
     const waits = recordingWaits();
+    const pullRequests = fakePullRequests();
     const { run, claim, fake } = await runScenario({
       db,
-      ports: { github: { requestReview: failing({ times: 1 }) } },
+      ports: { github: { ...pullRequests.github, requestReview: failing({ times: 1 }) } },
       waitBeforeNextAttempt: waits.waitBeforeNextAttempt,
     });
 
     expect(run?.status).toBe('succeeded');
     expect(fake.inputsOf('github.requestReview')).toHaveLength(2);
+    expect(pullRequests.stored).toHaveLength(1);
+    expect(fake.inputsOf('github.openPullRequest')).toHaveLength(1);
+    expect(fake.inputsOf('github.updatePullRequest')).toMatchObject([
+      { number: 42, reopen: false },
+    ]);
     expect(await readRunRow({ db, runId: claim.run.id })).toMatchObject({
       pull_request_number: 42,
     });

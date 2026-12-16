@@ -91,24 +91,30 @@ const publishOnce = async ({
 
   ctx.runLog.write(`Pushed branch ${prepared.branch}`);
 
-  const beforePullRequest = await clearToPublish({ ctx });
-
-  if (!beforePullRequest.ok) {
-    return publishEnded({ run: beforePullRequest.run });
-  }
-
-  const published = await attempt({
+  const upserted = await attempt({
     ctx,
     what: 'pull request',
     action: () => upsertPullRequest({ ctx, prepared, reports: change.reports, token }),
   });
 
-  if (!published.ok) {
+  if (!upserted.ok) {
     return publishRetryable;
+  }
+
+  const published = upserted.value;
+
+  if (!published.ok) {
+    return publishEnded({ run: published.run });
   }
 
   if (!(await recordOpenedPullRequest({ ctx, pullRequest: published.value }))) {
     return publishEnded({ run: null });
+  }
+
+  const beforeReview = await clearToPublish({ ctx });
+
+  if (!beforeReview.ok) {
+    return publishEnded({ run: beforeReview.run });
   }
 
   const reviewed = await requestReview({ ctx, number: published.value.number, token });

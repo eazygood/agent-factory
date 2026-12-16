@@ -1,6 +1,7 @@
 import { GithubRequestError } from '../../../errors/github-request-error.ts';
 import type { CheckReport } from './checks.ts';
-import type { Prepared, RunContext } from './context.ts';
+import { proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { clearToPublish } from './publish-clearance.ts';
 import { repoSlug } from './repo-address.ts';
 
 const HTTP_UNPROCESSABLE_ENTITY = 422;
@@ -30,12 +31,20 @@ const pullRequestBody = ({ ctx, reports }: { ctx: RunContext; reports: CheckRepo
 const isReopenRefused = ({ error }: { error: unknown }): boolean =>
   error instanceof GithubRequestError && error.status === HTTP_UNPROCESSABLE_ENTITY;
 
+// Each GitHub write is cleared by the function that makes it, so no path to it can skip the
+// check, and the call is the first thing awaited once the clearance returns.
 const openNewPullRequest = async ({
   ctx,
   prepared,
   reports,
   token,
-}: PullRequestInput): Promise<PublishedPullRequest> => {
+}: PullRequestInput): Promise<Step<PublishedPullRequest>> => {
+  const cleared = await clearToPublish({ ctx });
+
+  if (!cleared.ok) {
+    return cleared;
+  }
+
   const opened = await ctx.ports.github.openPullRequest({
     token,
     repo: repoSlug({ ctx }),
@@ -48,17 +57,26 @@ const openNewPullRequest = async ({
 
   ctx.runLog.write(`Opened pull request ${opened.url}`);
 
-  return { ...opened, change: 'opened' };
+  return proceed({ ...opened, change: 'opened' });
 };
 
-const updateDescription = ({
+const updateDescription = async ({
   ctx,
   reports,
   token,
   number,
   reopen,
-}: Omit<PullRequestInput, 'prepared'> & { number: number; reopen: boolean }): Promise<void> =>
-  ctx.ports.github.updatePullRequest({
+}: Omit<PullRequestInput, 'prepared'> & {
+  number: number;
+  reopen: boolean;
+}): Promise<Step<'written'>> => {
+  const cleared = await clearToPublish({ ctx });
+
+  if (!cleared.ok) {
+    return cleared;
+  }
+
+  await ctx.ports.github.updatePullRequest({
     token,
     repo: repoSlug({ ctx }),
     number,
@@ -67,15 +85,22 @@ const updateDescription = ({
     ...ctx.limits,
   });
 
+  return proceed('written');
+};
+
 // A pull request that cannot be reopened has lost its branch for good, so the new one is opened
 // from the branch this publish has just pushed.
 const reopenPullRequest = async ({
   number,
   url,
   ...input
-}: PullRequestInput & { number: number; url: string }): Promise<PublishedPullRequest> => {
+}: PullRequestInput & { number: number; url: string }): Promise<Step<PublishedPullRequest>> => {
   try {
-    await updateDescription({ ...input, number, reopen: true });
+    const reopened = await updateDescription({ ...input, number, reopen: true });
+
+    if (!reopened.ok) {
+      return reopened;
+    }
   } catch (error: unknown) {
     if (!isReopenRefused({ error })) {
       throw error;
@@ -88,12 +113,15 @@ const reopenPullRequest = async ({
 
   input.ctx.runLog.write(`Reopened pull request ${url}`);
 
-  return { number, url, change: 'reopened' };
+  return proceed({ number, url, change: 'reopened' });
 };
 
 // One pull request per issue, found by its branch: an open one gets the new description, a closed
-// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure.
-export const upsertPullRequest = async (input: PullRequestInput): Promise<PublishedPullRequest> => {
+// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure; a
+// stop or a lost lease found before a write comes back as a halted step, which no retry changes.
+export const upsertPullRequest = async (
+  input: PullRequestInput,
+): Promise<Step<PublishedPullRequest>> => {
   const { ctx, prepared, token } = input;
   const existing = await ctx.ports.github.findPullRequestByBranch({
     token,
@@ -114,8 +142,13 @@ export const upsertPullRequest = async (input: PullRequestInput): Promise<Publis
     return reopenPullRequest({ ...input, number: existing.number, url: existing.url });
   }
 
-  await updateDescription({ ...input, number: existing.number, reopen: false });
+  const updated = await updateDescription({ ...input, number: existing.number, reopen: false });
+
+  if (!updated.ok) {
+    return updated;
+  }
+
   ctx.runLog.write(`Updated pull request ${existing.url}`);
 
-  return { number: existing.number, url: existing.url, change: 'updated' };
+  return proceed({ number: existing.number, url: existing.url, change: 'updated' });
 };
