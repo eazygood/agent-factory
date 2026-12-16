@@ -23,6 +23,11 @@ export type RunRow = {
   pull_request_url: string | null;
   workspace_path: string | null;
   log_path: string | null;
+  // integer, text[] and boolean, none of them nullable, so pg returns them as they are.
+  sessions_started: number;
+  claim_count: number;
+  pushed_commits: string[];
+  usage_incomplete: boolean;
   // int8 and numeric reach us as strings; model_calls and unknown_calls are integer.
   input_tokens: number | string | null;
   output_tokens: number | string | null;
@@ -85,6 +90,10 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   pullRequestUrl: row.pull_request_url,
   workspacePath: row.workspace_path,
   logPath: row.log_path,
+  sessionsStarted: row.sessions_started,
+  claimCount: row.claim_count,
+  pushedCommits: row.pushed_commits,
+  usageIncomplete: row.usage_incomplete,
   usage: usageOf({ row }),
   createdAt: row.created_at,
 });

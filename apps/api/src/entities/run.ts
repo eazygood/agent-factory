@@ -30,6 +30,11 @@ export type Run = {
   pullRequestUrl: string | null;
   workspacePath: string | null;
   logPath: string | null;
+  // The claim stops handing the run out once sessionsStarted reaches MAX_AGENT_SESSIONS.
+  sessionsStarted: number;
+  claimCount: number;
+  pushedCommits: string[];
+  usageIncomplete: boolean;
   // Null until the agent starts: a run that never reached it has no usage to show.
   usage: RunUsageFacts | null;
   createdAt: Date;

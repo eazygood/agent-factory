@@ -1,3 +1,7 @@
+import { MAX_AGENT_SESSIONS } from '@agent-factory/contracts';
+
+export { MAX_AGENT_SESSIONS };
+
 // Fixed text, never agent or tool output: it goes onto the timeline, where secrets must not.
 export const WORKER_STOPPED_MESSAGE = 'The worker stopped before the run finished';
 

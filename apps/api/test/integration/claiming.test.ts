@@ -1,3 +1,4 @@
+import { MAX_AGENT_SESSIONS } from '@agent-factory/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
@@ -51,6 +52,22 @@ describe('claimNextRun', () => {
       run_id: claim?.run.id,
       payload: { agent: 'simulated' },
     });
+  });
+
+  it('a claim counts one claim and one session', async () => {
+    await intakeIssue({ db, intake: sampleIntake() });
+
+    const claim = await claimNextRun({ db, workerId: 'worker-a', agent });
+
+    expect(claim?.run).toMatchObject({ sessionsStarted: 1, claimCount: 1 });
+  });
+
+  it('a run at the session cap is never claimed', async () => {
+    await intakeIssue({ db, intake: sampleIntake() });
+    await db(DbTables.Runs).update({ sessions_started: MAX_AGENT_SESSIONS });
+
+    expect(await claimNextRun({ db, workerId: 'worker-a', agent })).toBeNull();
+    expect(await db<Row>(DbTables.Runs).first()).toMatchObject({ status: 'queued' });
   });
 
   it('returns null when nothing is queued, and never re-claims a running run', async () => {
