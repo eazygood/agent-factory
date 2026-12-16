@@ -89,12 +89,12 @@ export const createSandbox = ({
   instanceId: string;
   workerId: string;
 }): SandboxPort => ({
-  runCheck: async ({ runId, sessionCheckoutPath, command, timeoutMs, signal, writeLog }) => {
+  runCheck: async ({ runId, checkoutPath, command, timeoutMs, signal, writeLog }) => {
     const outputTail = createOutputTailCollector({ maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS });
     const { exitCode, timedOut } = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
-      workspacePath: sessionCheckoutPath,
+      workspacePath: checkoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', command],

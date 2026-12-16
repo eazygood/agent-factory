@@ -13,6 +13,7 @@ import {
   runHeadless,
 } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
+import { messagesOf } from '../support/session-loop-fixtures.ts';
 
 describe('workClaimedHeadlessRun: checks and stopping', () => {
   const db = useMigratedDatabase();
@@ -26,24 +27,27 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
     };
   };
 
-  it('fails on the first check that exits non-zero and does not run the next one', async () => {
+  it('ends the session on the first check that exits non-zero and does not run the next one', async () => {
     const claim = await claimConfiguredRun({ db, checks: [TESTS_CHECK, LINT_CHECK] });
     const fake = fakeRunPorts({ sandbox: exiting({ codes: [2, 0] }) });
 
-    const run = await runHeadless({ db, claim, fake });
+    await runHeadless({ db, claim, fake });
     const events = await readEvents({ db, ticketId: claim.ticket.id });
     const checks = events.filter(({ type }) => type === 'check_ran');
 
-    expect(run?.status).toBe('failed');
-    expect(finishedMessages({ events })).toEqual(['Check "tests" failed (exit 2)']);
-    expect(checks).toHaveLength(1);
+    expect(messagesOf({ events, type: 'agent_session_ended' })).toEqual([
+      'Agent session 1 ended: Check "tests" failed (exit 2)',
+    ]);
+    expect(checks.map(({ message }) => message)).toEqual([
+      'Check "tests" failed (exit 2)',
+      'Check "tests" passed',
+      'Check "lint" passed',
+    ]);
     expect(checks[0]).toMatchObject({
       payload: { command: 'pnpm test', exitCode: 2, source: 'worker' },
       actor: 'headless-a1f3',
       simulated: false,
     });
-    expect(fake.inputsOf('sandbox.runCheck')).toHaveLength(1);
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
   });
 
   it('records one event per check that ran, passing ones included', async () => {
@@ -54,12 +58,13 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
 
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
-    expect(events.filter(({ type }) => type === 'check_ran').map(({ message }) => message)).toEqual(
-      ['Check "tests" passed', 'Check "lint" failed (exit 1)'],
-    );
+    expect(messagesOf({ events, type: 'check_ran' }).slice(0, 2)).toEqual([
+      'Check "tests" passed',
+      'Check "lint" failed (exit 1)',
+    ]);
   });
 
-  it('fails a check that timed out without an exit code', async () => {
+  it('repairs a check that timed out, as the agent may have made it slow', async () => {
     const claim = await claimConfiguredRun({ db });
     const fake = fakeRunPorts({
       sandbox: {
@@ -71,7 +76,26 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
 
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
-    expect(finishedMessages({ events })).toEqual(['Check "tests" timed out']);
+    expect(messagesOf({ events, type: 'agent_session_ended' })[0]).toBe(
+      'Agent session 1 ended: Check "tests" timed out',
+    );
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
+  });
+
+  it('ends the run when a check could not run, as another session could not fix that', async () => {
+    const claim = await claimConfiguredRun({ db });
+    const fake = fakeRunPorts({
+      sandbox: {
+        runCheck: () => Promise.resolve({ exitCode: null, timedOut: false, outputTail: '' }),
+      },
+    });
+
+    await runHeadless({ db, claim, fake });
+
+    const events = await readEvents({ db, ticketId: claim.ticket.id });
+
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.checkNotRun({ name: 'tests' })]);
+    expect(fake.inputsOf('sandbox.runCheck')).toHaveLength(1);
   });
 
   it('gives each check the run signal, a timeout and the log write', async () => {
@@ -83,7 +107,7 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
 
     expect(fake.inputsOf('sandbox.runCheck')[0]).toMatchObject({
       runId: claim.run.id,
-      sessionCheckoutPath: `/work/run-${claim.run.id}/claim-1/session`,
+      checkoutPath: `/work/run-${claim.run.id}/claim-1/checks`,
       command: 'pnpm test',
       timeoutMs: 600_000,
       signal: controller.signal,

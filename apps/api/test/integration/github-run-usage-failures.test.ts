@@ -6,13 +6,13 @@ import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   capturingLogger,
   claimConfiguredRun,
-  finishedMessages,
   headlessAgent,
   readEvents,
   runHeadless,
   runScenario,
 } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
+import { messagesOf } from '../support/session-loop-fixtures.ts';
 import { waitFor } from '../support/wait-for.ts';
 import {
   fakeModelAccess,
@@ -68,7 +68,9 @@ describe('the agent phase when usage handling fails', () => {
 
     expect(workTicket).not.toHaveBeenCalled();
     expect(fake.namesOf()).not.toContain('modelAccess.close');
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.agentError]);
+    expect(messagesOf({ events, type: 'agent_session_ended' })[0]).toBe(
+      `Agent session 1 ended: ${RUN_FAILURES.agentError}`,
+    );
     expect(JSON.stringify(events)).not.toContain('already open');
     expect(fake.lines.join('\n')).toContain('session already open for run 7');
     expect(await readUsage({ db, runId: claim.run.id })).toBeNull();

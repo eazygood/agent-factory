@@ -7,7 +7,7 @@ import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 import {
   SANDBOX_CHECK_TIMEOUT_MS,
-  SESSION_CHECKOUT_PATH,
+  CHECK_CHECKOUT_PATH,
   checkInput,
 } from '../support/sandbox-check-fixtures.ts';
 
@@ -23,7 +23,7 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
       image: AGENT_IMAGE,
-      workspacePath: SESSION_CHECKOUT_PATH,
+      workspacePath: CHECK_CHECKOUT_PATH,
       timeoutMs: SANDBOX_CHECK_TIMEOUT_MS,
     });
     expect(inputs[0]?.env).toStrictEqual({});

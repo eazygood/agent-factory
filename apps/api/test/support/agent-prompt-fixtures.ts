@@ -14,12 +14,19 @@ export const ticketWith = ({ title, body }: { title: string; body: string | null
   updatedAt: new Date(),
 });
 
-// Defaults to the first session's brief, the one that adds nothing to the prompt.
+type LooseBrief = {
+  kind?: SessionBrief['kind'];
+  previousFailure?: string | null;
+  failedCheck?: SessionBrief['failedCheck'];
+};
+
+// Defaults to the first session's brief, the one that adds nothing to the prompt. The cast lets a
+// test build a malformed brief on purpose, to show the prompt falls back to the first session's.
 export const sessionBrief = ({
   kind = 'first',
   previousFailure = null,
   failedCheck = null,
-}: Partial<SessionBrief> = {}): SessionBrief => ({ kind, previousFailure, failedCheck });
+}: LooseBrief = {}): SessionBrief => ({ kind, previousFailure, failedCheck }) as SessionBrief;
 
 export const promptFor = ({
   title = 'Fix mapLimit',

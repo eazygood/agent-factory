@@ -1,6 +1,10 @@
 import type { Knex } from 'knex';
 
-import type { CodingAgent } from '../../src/entities/coding-agent.ts';
+import {
+  FIRST_SESSION_BRIEF,
+  type CodingAgent,
+  type SessionBrief,
+} from '../../src/entities/coding-agent.ts';
 import { EMPTY_USAGE, type ModelUsage } from '../../src/entities/model-usage.ts';
 import type { ModelAccessPort } from '../../src/entities/run-ports.ts';
 import type { Run } from '../../src/entities/run.ts';
@@ -115,7 +119,7 @@ export const phaseInput = async ({
   claim: ClaimedRun;
   fake: FakeRunPorts;
   agent: CodingAgent;
-}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared }> => {
+}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared; brief: SessionBrief }> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
   const signal = new AbortController().signal;
 
@@ -134,5 +138,6 @@ export const phaseInput = async ({
     },
     agent,
     prepared: prepared({ runId: claim.run.id }),
+    brief: FIRST_SESSION_BRIEF,
   };
 };

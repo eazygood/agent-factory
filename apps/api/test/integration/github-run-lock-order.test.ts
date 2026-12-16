@@ -41,37 +41,33 @@ describe('workClaimedHeadlessRun: transactions and lock order', () => {
     return transactionsOf({ queries });
   };
 
-  it('keeps every step and check event out of the transactions that write the run', async () => {
+  it('keeps the agent steps out of the transactions that write the run', async () => {
     const transactions = await transactionsOfRun({});
     const stepTransactions = transactions.filter((transaction) => !writesRun({ transaction }));
 
     expect(stepTransactions.flatMap((transaction) => insertedEventTypes({ transaction }))).toEqual([
       'file_inspected',
-      'check_ran',
     ]);
-
-    for (const transaction of transactions.filter((tx) => writesRun({ transaction: tx }))) {
-      expect(
-        insertedEventTypes({ transaction }).every((type) => FINISHING_EVENTS.includes(type)),
-      ).toBe(true);
-    }
   });
 
-  it('writes the run row before the event in the success transaction', async () => {
-    const transactions = await transactionsOfRun({});
-    const finishing = transactions.filter((transaction) => writesRun({ transaction }));
+  // Session and check events are fenced on the heartbeat, so they share the sweep's lock order.
+  it('writes the run row before the event in every session, check and success transaction', async () => {
+    const owned = (await transactionsOfRun({})).filter((transaction) => writesRun({ transaction }));
 
-    expect(finishing).toHaveLength(1);
-    expect(insertedEventTypes({ transaction: finishing[0]! })).toEqual(FINISHING_EVENTS);
-    expect(runWriteIsFirst({ transaction: finishing[0]! })).toBe(true);
+    expect(owned.map((transaction) => insertedEventTypes({ transaction }))).toEqual([
+      ['agent_session_started'],
+      ['check_ran'],
+      FINISHING_EVENTS,
+    ]);
+    expect(owned.every((transaction) => runWriteIsFirst({ transaction }))).toBe(true);
   });
 
-  it('writes the run row before the event in the failure transaction too', async () => {
-    const transactions = await transactionsOfRun({ failingCheck: true });
-    const finishing = transactions.filter((transaction) => writesRun({ transaction }));
+  it('writes the run row before the event when the run gives up too', async () => {
+    const owned = (await transactionsOfRun({ failingCheck: true })).filter((transaction) =>
+      writesRun({ transaction }),
+    );
 
-    expect(finishing).toHaveLength(1);
-    expect(insertedEventTypes({ transaction: finishing[0]! })).toEqual(['run_finished']);
-    expect(runWriteIsFirst({ transaction: finishing[0]! })).toBe(true);
+    expect(insertedEventTypes({ transaction: owned.at(-1)! })).toEqual(['run_finished']);
+    expect(owned.every((transaction) => runWriteIsFirst({ transaction }))).toBe(true);
   });
 });

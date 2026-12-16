@@ -13,9 +13,10 @@ export type CheckResult = { exitCode: number | null; timedOut: boolean; outputTa
 // The sandbox runs nothing on the host. A killed container is the adapter's business: it kills
 // on `signal`, so the port has no kill of its own.
 export type SandboxPort = {
+  // `checkoutPath` is the check checkout: base plus the patch, never the session checkout.
   runCheck: (input: {
     runId: number;
-    sessionCheckoutPath: string;
+    checkoutPath: string;
     command: string;
     timeoutMs: number;
     signal: AbortSignal;

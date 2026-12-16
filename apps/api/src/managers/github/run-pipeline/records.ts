@@ -8,7 +8,7 @@ import type { RunContext } from './context.ts';
 import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
 
-const WORKER_SOURCE = 'worker';
+export const WORKER_SOURCE = 'worker';
 const PULL_REQUEST_READY_MESSAGE = 'The pull request is ready for review';
 
 const eventOf = ({
@@ -39,8 +39,8 @@ const leaseOf = ({ ctx, db }: { ctx: RunContext; db: Knex }) => ({
   workerId: ctx.workerId,
 });
 
-// A step lands in its own transaction and never beside a run write: the lease sweep locks the
-// run row first and the ticket row second, so a step that did both the other way round could
+// An agent step lands in its own transaction and never beside a run write: the lease sweep locks
+// the run row first and the ticket row second, so a step that did both the other way round could
 // deadlock with it. After a sweep a step is cosmetic, which is why it needs no fence.
 export const recordStep = ({
   ctx,
@@ -64,23 +64,35 @@ export const recordStep = ({
       }),
   });
 
-export const recordCheck = ({
+// The run row is written first, as the sweep does, and the event after it under the same fence,
+// so nothing lands once the sweep has requeued the run. Null means the lease is lost.
+export const recordEventWhileOwned = ({
   ctx,
+  type,
   message,
-  command,
-  exitCode,
+  payload,
 }: {
   ctx: RunContext;
+  type: EventType;
   message: string;
-  command: string;
-  exitCode: number | null;
-}) =>
-  recordStep({
-    ctx,
-    type: 'check_ran',
-    message,
-    simulated: false,
-    payload: { command, exitCode, source: WORKER_SOURCE },
+  payload: Record<string, unknown> | null;
+}): Promise<Run | null> =>
+  withTransaction({
+    db: ctx.db,
+    callback: async (trx) => {
+      const run = await runManager.confirmLease(leaseOf({ ctx, db: trx }));
+
+      if (!run) {
+        return null;
+      }
+
+      await timelineManager.recordEvent({
+        db: trx,
+        event: eventOf({ ctx, type, message, simulated: false, payload }),
+      });
+
+      return run;
+    },
   });
 
 // A stop requested by the operator outranks whatever failure the stop caused, because an aborted

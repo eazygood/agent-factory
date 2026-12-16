@@ -1,19 +1,17 @@
 import type { Knex } from 'knex';
 
-import type { AgentOutcome, CodingAgent } from '../../../entities/coding-agent.ts';
+import type { CodingAgent } from '../../../entities/coding-agent.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { RunLog } from '../../../entities/run-log.ts';
 import type { RunPorts } from '../../../entities/run-ports.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { runChecks } from './checks.ts';
-import { stagePatch } from './commit.ts';
-import { runAgentPhase } from './agent-phase.ts';
 import { attempt, type Prepared, type RunContext } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
 import { failRun } from './records.ts';
+import { runSessionLoop } from './session-loop.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 
@@ -25,45 +23,26 @@ const INERT_LOG: RunLog = {
   close: () => Promise.resolve(),
 };
 
-// The only agent messages allowed onto the timeline. The agent's own words, if it ever sent
-// others, are not trusted to be free of secrets.
-const AGENT_FAILURES: readonly string[] = [RUN_FAILURES.agentLimit, RUN_FAILURES.agentError];
-
-// The one place an agent's outcome becomes the next step. An operator stop is checked first: an
-// aborted agent reports an ordinary error, which would hide that the run was stopped on purpose.
-export const handleAgentOutcome = async ({
+// Every session works from the issue as GitHub has it once the claim was prepared, and so does
+// the pull request.
+const workPreparedClaim = async ({
   ctx,
+  agent,
   prepared,
-  outcome,
 }: {
   ctx: RunContext;
+  agent: CodingAgent;
   prepared: Prepared;
-  outcome: AgentOutcome;
 }): Promise<Run | null> => {
-  if (ctx.signal.aborted) {
-    return failRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
+  const tested = await runSessionLoop({ ctx, agent, prepared });
+
+  if (!tested.ok) {
+    return tested.run;
   }
 
-  if (outcome.status === 'failed') {
-    const known = AGENT_FAILURES.includes(outcome.message);
+  const { patch, reports } = tested.value;
 
-    return failRun({ ctx, message: known ? outcome.message : RUN_FAILURES.agentError });
-  }
-
-  // The patch is taken before the checks, so files a check leaves behind never reach the PR.
-  const staged = await stagePatch({ ctx, prepared });
-
-  if (!staged.ok) {
-    return staged.run;
-  }
-
-  const checks = await runChecks({ ctx, prepared });
-
-  if (!checks.ok) {
-    return checks.run;
-  }
-
-  return publishRun({ ctx, prepared, patch: staged.value, reports: checks.value });
+  return publishRun({ ctx, prepared, patch, reports });
 };
 
 const runPipeline = async ({
@@ -82,21 +61,8 @@ const runPipeline = async ({
   }
 
   const { prepared, ticket } = preparation.value;
-  // The refreshed ticket stands for the rest of the claim: the agent and the pull request see the
-  // issue as GitHub has it now.
-  const refreshedCtx: RunContext = { ...ctx, claim: { ...ctx.claim, ticket } };
 
-  if (refreshedCtx.signal.aborted) {
-    return failRun({ ctx: refreshedCtx, message: RUN_FAILURES.stoppedByOperator });
-  }
-
-  const outcome = await runAgentPhase({ ctx: refreshedCtx, agent, prepared });
-
-  if (!outcome) {
-    return null;
-  }
-
-  return handleAgentOutcome({ ctx: refreshedCtx, prepared, outcome });
+  return workPreparedClaim({ ctx: { ...ctx, claim: { ...ctx.claim, ticket } }, agent, prepared });
 };
 
 // Drives one claimed run to a finished one, or returns null when the lease was lost and nothing

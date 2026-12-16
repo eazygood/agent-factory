@@ -1,0 +1,116 @@
+import type {
+  AgentOutcome,
+  CodingAgent,
+  FailedCheck,
+  SessionBrief,
+} from '../../../entities/coding-agent.ts';
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import { runAgentPhase } from './agent-phase.ts';
+import { runChecks, type CheckReport } from './checks.ts';
+import { NOTHING_CHANGED, stagePatch } from './commit.ts';
+import { halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { failRun } from './records.ts';
+import { prepareCheckCheckout, prepareSessionCheckout } from './session-checkouts.ts';
+
+// The patch the checks passed on, the tree it makes on the base commit, and the check reports.
+export type TestedChange = { patch: string; testedTree: string; reports: CheckReport[] };
+
+// How one session ended when it did not end the run. `patch` is what it exported, if anything.
+export type SessionResult =
+  | { passed: true; change: TestedChange }
+  | { passed: false; failure: string; failedCheck: FailedCheck | null; patch: string | null };
+
+export type SessionInput = { ctx: RunContext; agent: CodingAgent; prepared: Prepared };
+
+// The only agent messages allowed onto the timeline and into the next prompt. The agent's own
+// words, if it ever sent others, are not trusted to be free of secrets.
+const KNOWN_AGENT_FAILURES: readonly string[] = [RUN_FAILURES.agentLimit, RUN_FAILURES.agentError];
+
+const agentFailure = ({ outcome }: { outcome: AgentOutcome }): string =>
+  KNOWN_AGENT_FAILURES.includes(outcome.message) ? outcome.message : RUN_FAILURES.agentError;
+
+const sessionFailed = ({ failure }: { failure: string }): Step<SessionResult> =>
+  proceed({ passed: false, failure, failedCheck: null, patch: null });
+
+// An aborted agent or container reports an ordinary error, which would hide the operator's stop.
+export const stopped = async ({ ctx }: { ctx: RunContext }): Promise<Step<never>> =>
+  halted({ run: await failRun({ ctx, message: RUN_FAILURES.stoppedByOperator }) });
+
+// The checks run in their own checkout of base plus the patch, never in the session checkout, so
+// what a session left untracked or ignored cannot pass or fail them.
+const testPatch = async ({
+  ctx,
+  prepared,
+  patch,
+}: SessionInput & { patch: string }): Promise<Step<SessionResult>> => {
+  const tree = await prepareCheckCheckout({ ctx, prepared, patch });
+
+  if (!tree.ok) {
+    return tree;
+  }
+
+  const round = await runChecks({ ctx, checkoutPath: prepared.checkCheckoutPath });
+
+  if (!round.ok) {
+    return round;
+  }
+
+  if (round.value.passed) {
+    const { reports } = round.value;
+
+    return proceed({ passed: true, change: { patch, testedTree: tree.value, reports } });
+  }
+
+  const { failure, failedCheck } = round.value;
+
+  return proceed({ passed: false, failure, failedCheck, patch });
+};
+
+// One agent session in a fresh checkout of base plus `previousPatch`, then its patch through the
+// checks. A halt means the run ended or the lease is lost; a failed result goes to the next one.
+export const runSession = async ({
+  ctx,
+  agent,
+  prepared,
+  brief,
+  previousPatch,
+}: SessionInput & {
+  brief: SessionBrief;
+  previousPatch: string | null;
+}): Promise<Step<SessionResult>> => {
+  const checkout = await prepareSessionCheckout({ ctx, prepared, previousPatch });
+
+  if (!checkout.ok) {
+    return checkout;
+  }
+
+  if (ctx.signal.aborted) {
+    return stopped({ ctx });
+  }
+
+  const outcome = await runAgentPhase({ ctx, agent, prepared, brief });
+
+  if (!outcome) {
+    return halted({ run: null });
+  }
+
+  if (ctx.signal.aborted) {
+    return stopped({ ctx });
+  }
+
+  if (outcome.status === 'failed') {
+    return sessionFailed({ failure: agentFailure({ outcome }) });
+  }
+
+  const staged = await stagePatch({ ctx, prepared });
+
+  if (!staged.ok) {
+    return staged;
+  }
+
+  if (staged.value === NOTHING_CHANGED) {
+    return sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+  }
+
+  return testPatch({ ctx, agent, prepared, patch: staged.value });
+};

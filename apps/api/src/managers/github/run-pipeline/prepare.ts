@@ -55,7 +55,7 @@ const cloneBase = async ({
   workspace: PreparedWorkspace;
 }): Promise<BaseClone> => {
   const { git, github } = ctx.ports;
-  const { baseClonePath, sessionCheckoutPath } = workspace;
+  const { baseClonePath } = workspace;
   const defaultBranch =
     ctx.repo.defaultBranch ??
     (await github.fetchDefaultBranch({ token, repo: repoSlug({ ctx }), ...ctx.limits }));
@@ -70,16 +70,6 @@ const cloneBase = async ({
   });
 
   const baseCommit = await git.headCommit({ dir: baseClonePath, ...ctx.limits });
-
-  // A bridge: the session loop's own per-session checkouts replace these two calls, and until
-  // then the one agent session works in this checkout.
-  await git.cloneLocal({
-    sourceDir: baseClonePath,
-    dir: sessionCheckoutPath,
-    commit: baseCommit,
-    ...ctx.limits,
-  });
-  await git.createBranch({ dir: sessionCheckoutPath, branch, ...ctx.limits });
 
   return { baseCommit, defaultBranch, branch };
 };

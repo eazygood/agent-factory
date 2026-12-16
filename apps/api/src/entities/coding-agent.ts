@@ -1,4 +1,3 @@
-import type { SessionKind } from './session-policy.ts';
 import type { Ticket } from './ticket.ts';
 
 export const SIMULATED_AGENT_NAME = 'simulated';
@@ -13,15 +12,15 @@ export type AgentStep = {
 
 export type AgentOutcome = { status: 'succeeded' | 'failed'; message: string };
 
+// `outputTail` is redacted by the pipeline before it is put here.
 export type FailedCheck = { name: string; outputTail: string };
 
 // What a session is told besides the issue. `previousFailure` is one of the fixed RUN_FAILURES
-// texts. `failedCheck.outputTail` is untrusted, and the prompt wraps it as such.
-export type SessionBrief = {
-  kind: SessionKind;
-  previousFailure: string | null;
-  failedCheck: FailedCheck | null;
-};
+// texts, never agent or check text. `failedCheck.outputTail` is untrusted, and the prompt wraps it.
+export type SessionBrief =
+  | { kind: 'first' | 'restart'; previousFailure: null; failedCheck: null }
+  | { kind: 'retry'; previousFailure: string; failedCheck: null }
+  | { kind: 'repair'; previousFailure: string; failedCheck: FailedCheck };
 
 export const FIRST_SESSION_BRIEF: SessionBrief = {
   kind: 'first',

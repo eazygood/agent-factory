@@ -116,6 +116,9 @@ export const renewLease = ({
 }: Lease & { timeoutMs?: number | undefined }): Promise<Run | null> =>
   runLeaseRepository.renewLease({ db, runId, workerId, timeoutMs });
 
+export const confirmLease = ({ db, runId, workerId }: Lease): Promise<Run | null> =>
+  runLeaseRepository.confirmLease({ db, runId, workerId });
+
 export const recordWorkspace = ({
   db,
   runId,
@@ -149,6 +152,14 @@ export const finishFenced = ({
   status,
 }: Lease & { status: 'succeeded' | 'failed' }): Promise<Run | null> =>
   runLeaseRepository.finishFenced({ db, runId, workerId, status });
+
+export const incrementSessionsFenced = ({
+  db,
+  runId,
+  workerId,
+  maxSessions,
+}: Lease & { maxSessions: number }): Promise<Run | null> =>
+  runLeaseRepository.incrementSessionsFenced({ db, runId, workerId, maxSessions });
 
 export const findManyExpired = ({
   db,

@@ -143,16 +143,14 @@ describe('workClaimedHeadlessRun: preparing a claim', () => {
       });
     });
 
-    it('takes the base commit from the base clone and checks out the session from it', async () => {
+    it('takes the base commit from the base clone and cuts both checkouts from it', async () => {
       const { fake, runId } = await runOnTip();
+      const fromBase = { sourceDir: baseClonePath({ runId }), commit: DEFAULT_BRANCH_TIP };
 
       expect(fake.inputsOf('git.headCommit')[0]).toMatchObject({ dir: baseClonePath({ runId }) });
       expect(fake.inputsOf('git.cloneLocal')).toMatchObject([
-        {
-          sourceDir: baseClonePath({ runId }),
-          dir: `/work/run-${runId}/claim-1/session`,
-          commit: DEFAULT_BRANCH_TIP,
-        },
+        { ...fromBase, dir: `/work/run-${runId}/claim-1/session` },
+        { ...fromBase, dir: `/work/run-${runId}/claim-1/checks` },
       ]);
       expect(fake.inputsOf('sandbox.exportPatch')).toMatchObject([
         { baseCommit: DEFAULT_BRANCH_TIP },
@@ -161,12 +159,10 @@ describe('workClaimedHeadlessRun: preparing a claim', () => {
 
     it('names the branch after the issue alone and records it', async () => {
       const { fake, runId } = await runOnTip();
-      const sessionBranch = fake.inputsOf('git.createBranch')[0];
 
-      expect(sessionBranch).toMatchObject({
-        dir: `/work/run-${runId}/claim-1/session`,
-        branch: 'factory/issue-12',
-      });
+      expect(fake.inputsOf('git.createBranch')).toMatchObject([
+        { dir: `/work/run-${runId}/claim-1/publish`, branch: 'factory/issue-12' },
+      ]);
       expect((await readRunRow({ db, runId })).branch).toBe('factory/issue-12');
     });
   });

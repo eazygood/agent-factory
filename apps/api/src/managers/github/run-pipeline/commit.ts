@@ -15,11 +15,16 @@ const commitSubject = ({ ctx }: { ctx: RunContext }): string => {
   return Array.from(subject).slice(0, COMMIT_SUBJECT_MAX_LENGTH).join('');
 };
 
+// A blank export is the session's failure, which the next session retries, not the run's.
+export const NOTHING_CHANGED = 'nothing-changed';
+
 export const refuse = async ({ ctx, message }: { ctx: RunContext; message: string }) =>
   halted({ run: await failRun({ ctx, message }) });
 
 // Gate one reads the patch text before anything is cloned or applied. It over-reports, which is
-// the safe direction: a patch that merely quotes a `.github/` header is refused too.
+// the safe direction: a patch that merely quotes a `.github/` header is refused too. The export
+// runs `git add -A` in its own container, so host git never runs in the session checkout. It
+// resolves with the patch, or NOTHING_CHANGED, which no git patch can equal.
 export const stagePatch = async ({
   ctx,
   prepared,
@@ -52,7 +57,7 @@ export const stagePatch = async ({
   const patch = exported.value;
 
   if (patch.trim() === '') {
-    return refuse({ ctx, message: RUN_FAILURES.nothingChanged });
+    return proceed(NOTHING_CHANGED);
   }
 
   const named = await attempt({

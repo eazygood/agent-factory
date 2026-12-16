@@ -50,6 +50,7 @@ describe('workClaimedHeadlessRun: publish', () => {
       'ticket_created',
       'run_queued',
       'run_claimed',
+      'agent_session_started',
       'check_ran',
       'pull_request_opened',
       'run_finished',
@@ -70,8 +71,9 @@ describe('workClaimedHeadlessRun: publish', () => {
       'git.cloneBranch',
       'git.headCommit',
       'git.cloneLocal',
-      'git.createBranch',
       'git.exportPatchPaths',
+      'git.cloneLocal',
+      'git.applyPatch',
       'git.cloneBranch',
       'git.createBranch',
       'git.headCommit',
@@ -87,7 +89,7 @@ describe('workClaimedHeadlessRun: publish', () => {
         signal: expect.any(AbortSignal) as AbortSignal,
       },
     ]);
-    expect(fake.inputsOf('git.createBranch')[1]).toMatchObject({ startPoint: BASE_COMMIT });
+    expect(fake.inputsOf('git.createBranch')[0]).toMatchObject({ startPoint: BASE_COMMIT });
     expect(fake.inputsOf('git.cloneBranch')[1]).toMatchObject({
       dir: `/work/run-${runId}/claim-1/publish`,
     });
@@ -125,14 +127,14 @@ describe('workClaimedHeadlessRun: publish', () => {
     expect(secretAt).toBeLessThan(names.indexOf('git.pushBranch:'));
   });
 
-  it('fails as changed nothing when the exported patch is blank', async () => {
+  it('gives up without publishing when every exported patch is blank', async () => {
     const { fake, run, events } = await runScenario({
       db,
       ports: { sandbox: { exportPatch: () => Promise.resolve('  \n') } },
     });
 
     expect(run?.status).toBe('failed');
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.nothingChanged]);
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.inputsOf('github.mintInstallationToken')).toHaveLength(1);
     expect(fake.namesOf()).not.toContain('git.pushBranch');
     expect(fake.namesOf()).not.toContain('workspace.remove');

@@ -1,0 +1,57 @@
+import { MAX_AGENT_SESSIONS } from '../../../entities/run-constants.ts';
+import type { Run } from '../../../entities/run.ts';
+import {
+  sessionEndedMessage,
+  sessionStartedMessage,
+  type SessionKind,
+} from '../../../entities/session-policy.ts';
+import type { RunContext } from './context.ts';
+import { recordEventWhileOwned } from './records.ts';
+import * as runManager from '../../run-manager.ts';
+
+// The next session's number, counted under the fence. Null when the lease is lost or the run has
+// used every session; a fenced failRun after it tells the two apart.
+export const startNextSession = async ({ ctx }: { ctx: RunContext }): Promise<number | null> => {
+  const run = await runManager.incrementSessionsFenced({
+    db: ctx.db,
+    runId: ctx.claim.run.id,
+    workerId: ctx.workerId,
+    maxSessions: MAX_AGENT_SESSIONS,
+  });
+
+  return run?.sessionsStarted ?? null;
+};
+
+// Null means the lease is lost and nothing was written, so the session must not go on.
+export const recordSessionStarted = ({
+  ctx,
+  sessionNumber,
+  kind,
+}: {
+  ctx: RunContext;
+  sessionNumber: number;
+  kind: SessionKind;
+}): Promise<Run | null> =>
+  recordEventWhileOwned({
+    ctx,
+    type: 'agent_session_started',
+    message: sessionStartedMessage({ sessionNumber, kind }),
+    payload: { sessionNumber, kind },
+  });
+
+// `failure` is one of the fixed RUN_FAILURES texts, so it is safe on the timeline.
+export const recordSessionEnded = ({
+  ctx,
+  sessionNumber,
+  failure,
+}: {
+  ctx: RunContext;
+  sessionNumber: number;
+  failure: string;
+}): Promise<Run | null> =>
+  recordEventWhileOwned({
+    ctx,
+    type: 'agent_session_ended',
+    message: sessionEndedMessage({ sessionNumber, failure }),
+    payload: { sessionNumber },
+  });

@@ -1,18 +1,11 @@
-import { FIRST_SESSION_BRIEF } from '../../../entities/coding-agent.ts';
-import type { AgentOutcome, CodingAgent } from '../../../entities/coding-agent.ts';
+import type { AgentOutcome, CodingAgent, SessionBrief } from '../../../entities/coding-agent.ts';
 import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import type { ModelAccessPort } from '../../../entities/run-ports.ts';
 import type { Run } from '../../../entities/run.ts';
 import { reportError, type Prepared, type RunContext } from './context.ts';
-import { recordStep } from './records.ts';
+import { AGENT_ERROR_OUTCOME, callAgent, type Access } from './agent-call.ts';
 import { createUsageSaver } from './usage-saver.ts';
 import * as runManager from '../../run-manager.ts';
-
-type Access = ReturnType<ModelAccessPort['open']>;
-
-const AGENT_ERROR_OUTCOME: AgentOutcome = { status: 'failed', message: RUN_FAILURES.agentError };
 
 const leaseOf = ({ ctx }: { ctx: RunContext }) => ({
   db: ctx.db,
@@ -92,38 +85,6 @@ const markStarted = async ({
   return startedRun;
 };
 
-const callAgent = async ({
-  ctx,
-  agent,
-  prepared,
-  access,
-}: {
-  ctx: RunContext;
-  agent: CodingAgent;
-  prepared: Prepared;
-  access: Access;
-}): Promise<AgentOutcome> => {
-  try {
-    return await agent.workTicket({
-      ticket: ctx.claim.ticket,
-      brief: FIRST_SESSION_BRIEF,
-      workspacePath: prepared.sessionCheckoutPath,
-      signal: ctx.signal,
-      runId: ctx.claim.run.id,
-      env: access.env,
-      controlPath: prepared.controlPath,
-      writeLog: ctx.runLog.write,
-      reportStep: async (step) => {
-        await recordStep({ ctx, ...step, simulated: agent.simulated });
-      },
-    });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'agent', error });
-
-    return AGENT_ERROR_OUTCOME;
-  }
-};
-
 // The live saves are drained before the final one, so a late live save can never overwrite it.
 // A final that cannot be had or saved leaves the live totals, which the run reports as a lower
 // bound; it never changes the run's outcome.
@@ -159,10 +120,12 @@ export const runAgentPhase = async ({
   ctx,
   agent,
   prepared,
+  brief,
 }: {
   ctx: RunContext;
   agent: CodingAgent;
   prepared: Prepared;
+  brief: SessionBrief;
 }): Promise<AgentOutcome | null> => {
   // What the run's earlier sessions summed to; known once this session's start has been written,
   // which is before the agent can make a call.
@@ -190,7 +153,7 @@ export const runAgentPhase = async ({
   sessionBase = startedRun.usage ?? EMPTY_USAGE;
 
   try {
-    return await callAgent({ ctx, agent, prepared, access });
+    return await callAgent({ ctx, agent, prepared, access, brief });
   } finally {
     await saveFinalUsage({ ctx, drain: saver.drain, sessionBase });
   }

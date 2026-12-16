@@ -52,7 +52,7 @@ describe('the labels on every container the worker starts', () => {
 
     await sandbox.runCheck({
       runId: CHECK_RUN_ID,
-      sessionCheckoutPath: WORKSPACE_PATH,
+      checkoutPath: WORKSPACE_PATH,
       command: 'pnpm test',
       timeoutMs: CHECK_TIMEOUT_MS,
       signal,

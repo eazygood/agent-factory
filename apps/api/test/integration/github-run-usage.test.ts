@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createRunLog } from '../../src/adapters/run-log-adapter.ts';
 import type { CodingAgent } from '../../src/entities/coding-agent.ts';
+import { addModelUsage } from '../../src/entities/model-usage.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import type { Run } from '../../src/entities/run.ts';
 import { runAgentPhase } from '../../src/managers/github/run-pipeline/agent-phase.ts';
@@ -9,12 +10,12 @@ import { DbTables } from '../../src/repositories/db-tables.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   claimConfiguredRun,
-  finishedMessages,
   headlessAgent,
   readEvents,
   runScenario,
 } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
+import { messagesOf } from '../support/session-loop-fixtures.ts';
 import { useRunLogDirectory } from '../support/run-log-directory.ts';
 import { OTHER_WORKER } from '../support/run-lease-fixtures.ts';
 import {
@@ -141,9 +142,12 @@ describe('the agent phase saves usage', () => {
   });
 
   it('agent error still closes the session and saves final usage', async () => {
-    const agent = headlessAgent({
-      workTicket: () => Promise.reject(new Error('agent crashed with sk-secret-detail')),
-    });
+    // Only the first session crashes, so the final usage is that session's plus the retry's.
+    const workTicket = vi
+      .fn<CodingAgent['workTicket']>()
+      .mockRejectedValueOnce(new Error('agent crashed with sk-secret-detail'))
+      .mockResolvedValue({ status: 'succeeded', message: 'Agent finished' });
+    const agent = headlessAgent({ workTicket });
 
     const { claim, fake, events } = await runScenario({
       db,
@@ -152,11 +156,13 @@ describe('the agent phase saves usage', () => {
     });
     const usage = await readUsage({ db, runId: claim.run.id });
 
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.agentError]);
+    expect(messagesOf({ events, type: 'agent_session_ended' })[0]).toBe(
+      `Agent session 1 ended: ${RUN_FAILURES.agentError}`,
+    );
     expect(JSON.stringify(events)).not.toContain('sk-secret-detail');
     expect(fake.lines.join('\n')).toContain('sk-secret-detail');
-    expect(fake.namesOf()).toContain('modelAccess.close');
-    expect(usage).toMatchObject(FINAL_USAGE);
+    expect(fake.inputsOf('modelAccess.close')).toHaveLength(2);
+    expect(usage).toMatchObject(addModelUsage({ base: FINAL_USAGE, session: FINAL_USAGE }));
     expect(usage?.usageFinalAt).toBeInstanceOf(Date);
   });
 });

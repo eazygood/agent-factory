@@ -94,7 +94,7 @@ describe('createSimulatedAgent', () => {
   it('ignores the session brief', async () => {
     const repair: SessionBrief = {
       kind: 'repair',
-      previousFailure: null,
+      previousFailure: 'Check "test" failed (exit 1)',
       failedCheck: { name: 'test', outputTail: 'FAIL' },
     };
     const first = await work({ labels: [] });

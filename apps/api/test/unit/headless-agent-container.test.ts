@@ -120,7 +120,7 @@ describe('createHeadlessAgent watchdog', () => {
 
     await sandbox.runCheck({
       runId: 1,
-      sessionCheckoutPath: WORKSPACE,
+      checkoutPath: WORKSPACE,
       command: 'pnpm test',
       timeoutMs: 1_000,
       signal,
