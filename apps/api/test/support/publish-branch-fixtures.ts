@@ -1,12 +1,17 @@
 import type { Knex } from 'knex';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import type { Prepared, RunContext } from '../../src/managers/github/run-pipeline/context.ts';
+import type {
+  Prepared,
+  RunContext,
+  WaitBeforeNextAttempt,
+} from '../../src/managers/github/run-pipeline/context.ts';
 import * as repoManager from '../../src/managers/repo-manager.ts';
 import * as runManager from '../../src/managers/run-manager.ts';
 import { claimNextRun, type ClaimedRun } from '../../src/managers/worker-manager.ts';
 import type { FakeBranchRemote } from './fake-branch-remote.ts';
 import { BASE_COMMIT, DEFAULT_BRANCH, fakeRunPorts, type FakeRunPorts } from './fake-run-ports.ts';
+import { instantWait } from './fake-waits.ts';
 import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 import {
   OWNER,
@@ -41,14 +46,16 @@ export const publishClaim = async ({
   claim,
   remote,
   git,
+  waitBeforeNextAttempt,
 }: {
   db: Knex;
   claim: ClaimedRun;
   remote: FakeBranchRemote;
   git?: GitOverrides;
+  waitBeforeNextAttempt?: WaitBeforeNextAttempt;
 }) => {
   const fake = fakeRunPorts({ git: { ...remote.git, ...git } });
-  const run = await runHeadless({ db, claim, fake });
+  const run = await runHeadless({ db, claim, fake, waitBeforeNextAttempt });
 
   return { fake, run, events: await readEvents({ db, ticketId: claim.ticket.id }) };
 };
@@ -84,5 +91,6 @@ export const publishContext = async ({
     limits: { signal },
     logger: capturingLogger(),
     runLog: fake.log,
+    waitBeforeNextAttempt: instantWait,
   };
 };

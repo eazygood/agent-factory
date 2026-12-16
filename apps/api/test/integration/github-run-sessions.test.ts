@@ -117,6 +117,7 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
     expect(fake.inputsOf('workspace.resetCheckout')).toEqual([
       { runId: claim.run.id, claimNumber: 1, checkout: 'session' },
       { runId: claim.run.id, claimNumber: 1, checkout: 'check' },
+      { runId: claim.run.id, claimNumber: 1, checkout: 'publish' },
     ]);
     expect(fake.inputsOf('git.cloneLocal')).toMatchObject([
       { sourceDir: `${claimDir}/base`, dir: `${claimDir}/session` },

@@ -7,6 +7,13 @@ import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 
+// Resolves once `delayMs` has passed, or at once when `signal` aborts. It never rejects, so a stop
+// cuts a wait short and the next ownership check turns it into the operator's stop.
+export type WaitBeforeNextAttempt = (input: {
+  delayMs: number;
+  signal: AbortSignal;
+}) => Promise<void>;
+
 // What one run needs at every stage. `runLog` starts inert and is replaced once the workspace
 // names the log's path, so a failure before that point has somewhere harmless to write.
 export type RunContext = {
@@ -20,6 +27,7 @@ export type RunContext = {
   limits: CallLimits;
   logger: Logger;
   runLog: RunLog;
+  waitBeforeNextAttempt: WaitBeforeNextAttempt;
 };
 
 export type Prepared = {

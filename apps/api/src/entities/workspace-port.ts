@@ -13,7 +13,8 @@ export type PreparedWorkspace = {
   logPath: string;
 };
 
-export type CheckoutKind = 'session' | 'check';
+// `publish` is the publish clone, which every publish attempt of a claim starts from empty.
+export type CheckoutKind = 'session' | 'check' | 'publish';
 
 export type WorkspacePort = {
   // Rejects a `claimNumber` that is not a positive integer before it builds any path. The

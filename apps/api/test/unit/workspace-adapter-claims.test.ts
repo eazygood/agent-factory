@@ -24,7 +24,9 @@ const BAD_CLAIM_NUMBERS = [
 const CHECKOUTS: [CheckoutKind, string][] = [
   ['session', 'session'],
   ['check', 'checks'],
+  ['publish', 'publish'],
 ];
+const CHECKOUT_DIRECTORIES = ['base', 'session', 'checks', 'publish'];
 const RETENTION_DAYS = 7;
 
 const workspace = useWorkspaceFixture();
@@ -80,9 +82,7 @@ describe('createWorkspaceAdapter.resetCheckout', () => {
       const claimDir = join(await workspace.seedRun({ name: 'run-7' }), 'claim-1');
 
       await Promise.all(
-        ['base', 'session', 'checks'].map((name) =>
-          writeFile(join(claimDir, name, 'leftover'), 'x'),
-        ),
+        CHECKOUT_DIRECTORIES.map((name) => writeFile(join(claimDir, name, 'leftover'), 'x')),
       );
 
       await workspace.adapter().resetCheckout({ runId: 7, claimNumber: 1, checkout });
@@ -90,7 +90,7 @@ describe('createWorkspaceAdapter.resetCheckout', () => {
       expect(await readdir(join(claimDir, directory))).toEqual([]);
       expect(await modeOf({ path: join(claimDir, directory) })).toBe(PRIVATE_MODE);
 
-      for (const untouched of ['base', 'session', 'checks'].filter((name) => name !== directory)) {
+      for (const untouched of CHECKOUT_DIRECTORIES.filter((name) => name !== directory)) {
         expect(await exists({ path: join(claimDir, untouched, 'leftover') })).toBe(true);
       }
     },
@@ -141,7 +141,7 @@ describe('createWorkspaceAdapter.resetCheckout', () => {
 
     await expect(
       workspace.adapter().resetCheckout({ runId: 7, claimNumber: 1, checkout: hostile }),
-    ).rejects.toThrow('The checkout must be session or check');
+    ).rejects.toThrow('The checkout must be session, check or publish');
     expect(await exists({ path: join(dir, 'claim-1', 'base') })).toBe(true);
   });
 

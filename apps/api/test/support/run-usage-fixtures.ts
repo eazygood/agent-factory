@@ -14,6 +14,7 @@ import * as runManager from '../../src/managers/run-manager.ts';
 import type { ClaimedRun } from '../../src/managers/worker-manager.ts';
 import { capturingLogger, headlessAgent, OWNER, WORKER } from './github-run-fixtures.ts';
 import { BASE_COMMIT, DEFAULT_BRANCH, type FakeRunPorts } from './fake-run-ports.ts';
+import { instantWait } from './fake-waits.ts';
 import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 
 // What the model proxy would hand the agent in place of the real key.
@@ -135,6 +136,7 @@ export const phaseInput = async ({
       limits: { signal },
       logger: capturingLogger(),
       runLog: fake.log,
+      waitBeforeNextAttempt: instantWait,
     },
     agent,
     prepared: prepared({ runId: claim.run.id }),

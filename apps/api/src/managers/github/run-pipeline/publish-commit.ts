@@ -1,9 +1,15 @@
-import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import * as runManager from '../../run-manager.ts';
 import { commitSubject, refuse } from './commit.ts';
-import { attempt, halted, proceed, type Step } from './context.ts';
-import { checkoutTestedTree, type PublishInput } from './publish-clone.ts';
+import { attempt } from './context.ts';
+import {
+  publishDone,
+  publishEnded,
+  publishRetryable,
+  type PublishAttemptResult,
+} from './publish-attempt.ts';
+import { checkChangedPaths } from './publish-changed-paths.ts';
+import { checkoutPatchedTree, type PublishInput } from './publish-clone.ts';
 import type { TestedChange } from './session-run.ts';
 
 // Every commit the factory pushes is recorded first, so a tip that no run of this ticket recorded
@@ -13,7 +19,7 @@ const findBranchTip = async ({
   ctx,
   prepared,
   token,
-}: PublishInput): Promise<Step<string | null>> => {
+}: PublishInput): Promise<PublishAttemptResult<string | null>> => {
   const fetched = await attempt({
     ctx,
     what: 'branch fetch',
@@ -27,13 +33,13 @@ const findBranchTip = async ({
   });
 
   if (!fetched.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+    return publishRetryable;
   }
 
   const tip = fetched.value;
 
   if (tip === null) {
-    return proceed(null);
+    return publishDone(null);
   }
 
   const recorded = await runManager.findPushedCommitsForTicket({
@@ -44,10 +50,10 @@ const findBranchTip = async ({
   if (!recorded.includes(tip)) {
     ctx.runLog.write(`Refused: ${prepared.branch} is at ${tip}, which the factory did not make`);
 
-    return refuse({ ctx, message: RUN_FAILURES.foreignCommits });
+    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.foreignCommits }));
   }
 
-  return proceed(tip);
+  return publishDone(tip);
 };
 
 // A retry after a push whose answer never came back finds this run's own commit at the tip, with
@@ -93,63 +99,36 @@ const mergeCommit = async ({
     ...ctx.limits,
   });
 
-// Gate two reads what the commit changes against the base, exactly, and runs before the push
-// whatever gate one said.
-const checkChangedPaths = async ({
-  ctx,
-  prepared,
-  commit,
-}: Omit<PublishInput, 'token'> & { commit: string }): Promise<Step<'checked'>> => {
-  const changed = await attempt({
-    ctx,
-    what: 'changed paths',
-    action: () =>
-      ctx.ports.git.changedPaths({
-        dir: prepared.publishPath,
-        base: prepared.baseCommit,
-        head: commit,
-        ...ctx.limits,
-      }),
-  });
-
-  if (!changed.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
-  }
-
-  if (changed.value.length === 0) {
-    return refuse({ ctx, message: RUN_FAILURES.nothingChanged });
-  }
-
-  if (touchesGithubDir({ paths: changed.value })) {
-    ctx.runLog.write('Refused: the commit changes a path under .github/');
-
-    return refuse({ ctx, message: RUN_FAILURES.githubDirChanged });
-  }
-
-  return proceed('checked');
-};
-
-// The commit to push: built, gated and recorded, but not pushed. Null from a step means the lease
-// was lost.
+// The commit to push: built, gated and recorded, but not pushed. A failure that another attempt
+// may not repeat is retryable and writes nothing; the rest end the run.
 export const buildPublishCommit = async ({
   ctx,
   prepared,
   change,
   token,
-}: PublishInput & { change: TestedChange }): Promise<Step<string>> => {
-  const checkedOut = await attempt({
+}: PublishInput & { change: TestedChange }): Promise<PublishAttemptResult<string>> => {
+  const patchedTree = await attempt({
     ctx,
     what: 'publish clone',
-    action: () => checkoutTestedTree({ ctx, prepared, change, token }),
+    action: () => checkoutPatchedTree({ ctx, prepared, change, token }),
   });
 
-  if (!checkedOut.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+  if (!patchedTree.ok) {
+    return publishRetryable;
+  }
+
+  // The patch makes the same tree every time, so a second attempt would only fail the same way.
+  if (patchedTree.value !== change.testedTree) {
+    ctx.runLog.write(
+      `tree mismatch: the checks ran on ${change.testedTree}, the patch makes ${patchedTree.value}`,
+    );
+
+    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.publishFailed }));
   }
 
   const tip = await findBranchTip({ ctx, prepared, token });
 
-  if (!tip.ok) {
+  if (tip.outcome !== 'done') {
     return tip;
   }
 
@@ -165,12 +144,12 @@ export const buildPublishCommit = async ({
   });
 
   if (!built.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+    return publishRetryable;
   }
 
   const checked = await checkChangedPaths({ ctx, prepared, commit: built.value });
 
-  if (!checked.ok) {
+  if (checked.outcome !== 'done') {
     return checked;
   }
 
@@ -181,5 +160,5 @@ export const buildPublishCommit = async ({
     commit: built.value,
   });
 
-  return recorded ? proceed(built.value) : halted({ run: null });
+  return recorded ? publishDone(built.value) : publishEnded({ run: null });
 };

@@ -7,9 +7,10 @@ import type { RunPorts } from '../../../entities/run-ports.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { attempt, type Prepared, type RunContext } from './context.ts';
+import { attempt, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
+import { abortableSleep } from './publish-retry.ts';
 import { failRun } from './records.ts';
 import { runSessionLoop } from './session-loop.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
@@ -77,6 +78,7 @@ export const workClaimedHeadlessRun = async ({
   signal,
   logger,
   secrets,
+  waitBeforeNextAttempt = abortableSleep,
 }: {
   db: Knex;
   claim: ClaimedRun;
@@ -87,6 +89,7 @@ export const workClaimedHeadlessRun = async ({
   signal: AbortSignal;
   logger: Logger;
   secrets: readonly string[];
+  waitBeforeNextAttempt?: WaitBeforeNextAttempt;
 }): Promise<Run | null> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
 
@@ -105,6 +108,7 @@ export const workClaimedHeadlessRun = async ({
     limits: { signal },
     logger,
     runLog: INERT_LOG,
+    waitBeforeNextAttempt,
   };
 
   if (repo.checks.length === 0) {

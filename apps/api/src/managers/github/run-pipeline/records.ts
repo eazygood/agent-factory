@@ -9,9 +9,8 @@ import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
 
 export const WORKER_SOURCE = 'worker';
-const PULL_REQUEST_READY_MESSAGE = 'The pull request is ready for review';
 
-const eventOf = ({
+export const eventOf = ({
   ctx,
   type,
   message,
@@ -33,7 +32,7 @@ const eventOf = ({
   payload,
 });
 
-const leaseOf = ({ ctx, db }: { ctx: RunContext; db: Knex }) => ({
+export const leaseOf = ({ ctx, db }: { ctx: RunContext; db: Knex }) => ({
   db,
   runId: ctx.claim.run.id,
   workerId: ctx.workerId,
@@ -128,65 +127,6 @@ export const failRun = ({
           payload: null,
         }),
         stage: 'failed',
-      });
-
-      return run;
-    },
-  });
-
-// Stored the moment the pull request exists, so a later failure still leaves the link and lets
-// the merge webhook find the run. Null means the lease is lost.
-export const recordOpenedPullRequest = ({
-  ctx,
-  pullRequest,
-}: {
-  ctx: RunContext;
-  pullRequest: { number: number; url: string };
-}): Promise<Run | null> =>
-  runManager.recordPullRequest({ ...leaseOf({ ctx, db: ctx.db }), ...pullRequest });
-
-export const succeedRun = ({
-  ctx,
-  pullRequest,
-}: {
-  ctx: RunContext;
-  pullRequest: { number: number; url: string };
-}): Promise<Run | null> =>
-  withTransaction({
-    db: ctx.db,
-    callback: async (trx) => {
-      const lease = leaseOf({ ctx, db: trx });
-
-      if (!(await runManager.recordPullRequest({ ...lease, ...pullRequest }))) {
-        return null;
-      }
-
-      const run = await runManager.finishFenced({ ...lease, status: 'succeeded' });
-
-      if (!run) {
-        return null;
-      }
-
-      await timelineManager.recordEvent({
-        db: trx,
-        event: eventOf({
-          ctx,
-          type: 'pull_request_opened',
-          message: `Pull request #${pullRequest.number} opened`,
-          simulated: false,
-          payload: { ...pullRequest, source: WORKER_SOURCE },
-        }),
-        stage: 'review',
-      });
-      await timelineManager.recordEvent({
-        db: trx,
-        event: eventOf({
-          ctx,
-          type: 'run_finished',
-          message: PULL_REQUEST_READY_MESSAGE,
-          simulated: false,
-          payload: null,
-        }),
       });
 
       return run;

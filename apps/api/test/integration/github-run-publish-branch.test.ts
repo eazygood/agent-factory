@@ -138,7 +138,7 @@ describe('workClaimedHeadlessRun: one branch per issue, never forced', () => {
     await expect(
       fake.ports.git.pushCommit({
         dir: input.prepared.publishPath,
-        commit: first.ok ? first.value : '',
+        commit: first.outcome === 'done' ? first.value : '',
         branch: BRANCH,
         token: 'ghs_x',
       }),

@@ -20,6 +20,7 @@ const LOG_FILE = 'run.log';
 const CHECKOUT_DIRECTORIES: Record<CheckoutKind, string> = {
   session: SESSION_DIRECTORY,
   check: CHECKS_DIRECTORY,
+  publish: PUBLISH_DIRECTORY,
 };
 const MISSING_ENTRY = 'ENOENT';
 
@@ -43,7 +44,7 @@ const assertClaimNumber = ({ claimNumber }: { claimNumber: number }): void => {
 
 const checkoutDirectory = ({ checkout }: { checkout: CheckoutKind }): string => {
   if (!Object.hasOwn(CHECKOUT_DIRECTORIES, checkout)) {
-    throw new Error('The checkout must be session or check');
+    throw new Error('The checkout must be session, check or publish');
   }
 
   return CHECKOUT_DIRECTORIES[checkout];
