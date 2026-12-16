@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDockerJanitor } from '../../src/adapters/docker-janitor-adapter.ts';
+import { createDockerJanitor } from '../../src/adapters/docker/docker-janitor-adapter.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { useFakeDocker } from '../support/fake-docker.ts';
 

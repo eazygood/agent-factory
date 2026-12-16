@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  createUsageMeter,
-  METER_MAX_JSON_BYTES,
-} from '../../src/adapters/model-proxy/usage-meter.ts';
+import { createUsageMeter, METER_MAX_JSON_BYTES } from '../../src/adapters/model/usage-meter.ts';
 import {
   CALL_1_STREAM,
   CALL_1_USAGE,

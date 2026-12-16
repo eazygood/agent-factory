@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRunContainer } from '../../src/adapters/docker-adapter.ts';
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
 import type { RunContainerInput } from '../../src/entities/container-runner.ts';
 import {
   CONTAINER_IMAGE,

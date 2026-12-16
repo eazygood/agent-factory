@@ -1,5 +1,5 @@
-import type { ModelAccessPort } from '../entities/run-ports.ts';
-import type { ModelProxy } from './model-proxy/model-proxy.ts';
+import type { ModelAccessPort } from '../../entities/run-ports.ts';
+import type { ModelProxy } from './model-proxy.ts';
 
 const MODEL_ENV_NAME = 'ANTHROPIC_MODEL';
 

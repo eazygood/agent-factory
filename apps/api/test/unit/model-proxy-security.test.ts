@@ -1,7 +1,7 @@
 import { Server } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createModelProxy } from '../../src/adapters/model-proxy/model-proxy.ts';
+import { createModelProxy } from '../../src/adapters/model/model-proxy.ts';
 import {
   API_KEY_CREDENTIAL,
   LOOPBACK,

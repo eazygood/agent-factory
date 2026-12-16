@@ -4,8 +4,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { runArguments } from '../../src/adapters/docker-arguments.ts';
-import { createMountCheck } from '../../src/adapters/mount-check-adapter.ts';
+import { runArguments } from '../../src/adapters/docker/docker-arguments.ts';
+import { createMountCheck } from '../../src/adapters/docker/mount-check-adapter.ts';
 import { CONTAINER_OWNER, containerInput } from '../support/container-fixtures.ts';
 import { useFakeDocker, type FakeDockerConfig } from '../support/fake-docker.ts';
 import { waitFor } from '../support/wait-for.ts';

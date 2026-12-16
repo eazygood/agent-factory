@@ -6,7 +6,7 @@ import {
   createModelProxy,
   type ModelProxy,
   type ProxyCredential,
-} from '../../src/adapters/model-proxy/model-proxy.ts';
+} from '../../src/adapters/model/model-proxy.ts';
 import type { ModelUsage } from '../../src/entities/model-usage.ts';
 import type { Logger } from '../../src/types.ts';
 import { createFakeAnthropic, type FakeAnthropic } from './fake-anthropic.ts';

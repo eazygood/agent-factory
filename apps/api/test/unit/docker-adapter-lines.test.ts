@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRunContainer } from '../../src/adapters/docker-adapter.ts';
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
 import {
   CONTAINER_LINE_MAX_LENGTH,
   LINE_TRUNCATED_MARKER,

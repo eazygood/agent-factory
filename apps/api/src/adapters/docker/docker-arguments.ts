@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 
-import type { ContainerMount, RunContainerInput } from '../entities/container-runner.ts';
+import type { ContainerMount, RunContainerInput } from '../../entities/container-runner.ts';
 
 const CONTAINER_USER = '1000:1000';
 const CONTAINER_NETWORK = 'bridge';

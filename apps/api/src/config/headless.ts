@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
-import type { ProxyCredential } from '../adapters/model-proxy/proxy-types.ts';
+import type { ProxyCredential } from '../adapters/model/proxy-types.ts';
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
 import {
   ANTHROPIC_KEY_VAR,

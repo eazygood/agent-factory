@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as HeadlessAgentAdapter from '../../src/adapters/headless-agent-adapter.ts';
-import type * as ModelProxyModule from '../../src/adapters/model-proxy/model-proxy.ts';
+import type * as ModelProxyModule from '../../src/adapters/model/model-proxy.ts';
 import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
 import { createWorkerRuntime } from '../../src/worker/worker-runtime.ts';
 import type { HeadlessWiring, WorkerRuntime } from '../../src/worker/worker-runtime.ts';
@@ -15,7 +15,7 @@ import { ANTHROPIC_KEY, HEADLESS_ENV, OPENROUTER_KEY } from '../support/headless
 const factoryCalls = vi.hoisted(() => ({ proxy: [] as object[], agent: [] as object[] }));
 
 // The spies pass every call through: they only record what the runtime handed the factories.
-vi.mock('../../src/adapters/model-proxy/model-proxy.ts', async (importOriginal) => {
+vi.mock('../../src/adapters/model/model-proxy.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof ModelProxyModule>();
 
   return {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { isWildcardHost } from '../adapters/model-proxy/proxy-bind.ts';
-import type { ProxyCredential } from '../adapters/model-proxy/proxy-types.ts';
+import { isWildcardHost } from '../adapters/model/proxy-bind.ts';
+import type { ProxyCredential } from '../adapters/model/proxy-types.ts';
 
 export const ANTHROPIC_KEY_VAR = 'FACTORY_ANTHROPIC_API_KEY';
 const OPENROUTER_KEY_VAR = 'FACTORY_OPENROUTER_API_KEY';

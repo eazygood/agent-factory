@@ -1,4 +1,4 @@
-import { createUsageMeter } from '../../src/adapters/model-proxy/usage-meter.ts';
+import { createUsageMeter } from '../../src/adapters/model/usage-meter.ts';
 import type { CallUsage } from '../../src/entities/model-usage.ts';
 
 export const SSE_TYPE = 'text/event-stream';

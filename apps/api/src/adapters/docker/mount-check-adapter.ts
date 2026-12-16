@@ -3,10 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { CONTAINER_NAME_PREFIXES, mountCheckLabels } from '../entities/container-labels.ts';
-import { errorCodeOf } from '../entities/error-code.ts';
-import { AGENT_CONTROL_MOUNT, AGENT_IMAGE } from '../entities/run-constants.ts';
-import type { MountCheckPort } from '../entities/run-ports.ts';
+import { CONTAINER_NAME_PREFIXES, mountCheckLabels } from '../../entities/container-labels.ts';
+import { errorCodeOf } from '../../entities/error-code.ts';
+import { AGENT_CONTROL_MOUNT, AGENT_IMAGE } from '../../entities/run-constants.ts';
+import type { MountCheckPort } from '../../entities/run-ports.ts';
 import {
   assertSafeMountCheck,
   mountCheckArguments,

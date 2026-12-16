@@ -1,12 +1,12 @@
 import { connect } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createModelProxy } from '../../src/adapters/model-proxy/model-proxy.ts';
+import { createModelProxy } from '../../src/adapters/model/model-proxy.ts';
 import {
   ANTHROPIC_UPSTREAM,
   OPENROUTER_UPSTREAM,
   UPSTREAM_BY_KIND,
-} from '../../src/adapters/model-proxy/proxy-constants.ts';
+} from '../../src/adapters/model/proxy-constants.ts';
 import { addCall, EMPTY_USAGE, type ModelUsage } from '../../src/entities/model-usage.ts';
 import { respondBytes, respondParts } from '../support/fake-anthropic.ts';
 import {

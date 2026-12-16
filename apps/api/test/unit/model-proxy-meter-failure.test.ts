@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type * as UsageMeterModule from '../../src/adapters/model-proxy/usage-meter.ts';
+import type * as UsageMeterModule from '../../src/adapters/model/usage-meter.ts';
 import { addCall, EMPTY_USAGE } from '../../src/entities/model-usage.ts';
 import { respondParts } from '../support/fake-anthropic.ts';
 import { callProxy, startHarness, stopHarnesses } from '../support/model-proxy-fixtures.ts';
@@ -17,7 +17,7 @@ const meterFault = vi.hoisted(() => ({
   canary: 'METER-CANARY-error-text',
 }));
 
-vi.mock('../../src/adapters/model-proxy/usage-meter.ts', async (importOriginal) => {
+vi.mock('../../src/adapters/model/usage-meter.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof UsageMeterModule>();
 
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertSafe, runArguments } from '../../src/adapters/docker-arguments.ts';
+import { assertSafe, runArguments } from '../../src/adapters/docker/docker-arguments.ts';
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { containerLabels } from '../../src/entities/container-labels.ts';
 import {

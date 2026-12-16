@@ -4,14 +4,14 @@ import { hostname } from 'node:os';
 
 import type { Knex } from 'knex';
 
-import { createRunContainer } from '../adapters/docker-adapter.ts';
-import { createDockerJanitor } from '../adapters/docker-janitor-adapter.ts';
+import { createRunContainer } from '../adapters/docker/docker-adapter.ts';
+import { createDockerJanitor } from '../adapters/docker/docker-janitor-adapter.ts';
 import { createGitAdapter } from '../adapters/git/git-adapter.ts';
 import { createGithubApp } from '../adapters/github/github-app-adapter.ts';
 import { createHeadlessAgent } from '../adapters/headless-agent-adapter.ts';
-import { createModelAccess } from '../adapters/model-access-adapter.ts';
-import { createModelProxy, type ModelProxy } from '../adapters/model-proxy/model-proxy.ts';
-import { createMountCheck } from '../adapters/mount-check-adapter.ts';
+import { createModelAccess } from '../adapters/model/model-access-adapter.ts';
+import { createModelProxy, type ModelProxy } from '../adapters/model/model-proxy.ts';
+import { createMountCheck } from '../adapters/docker/mount-check-adapter.ts';
 import { createDatabase } from '../adapters/postgres-adapter.ts';
 import { createRunLog } from '../adapters/run-log-adapter.ts';
 import { createSandbox } from '../adapters/sandbox-adapter.ts';

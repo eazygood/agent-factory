@@ -421,13 +421,13 @@ sequenceDiagram
 | `SandboxPort`          | `runCheck` and `exportPatch`, one container each                                       | `sandbox-adapter.ts`                                                                  |
 | `GitPort`              | clone, branch, head, path gates, apply and commit, push                                | `adapters/git/`: `git-adapter.ts`, `git-runner.ts`, `git-patch-*.ts`                  |
 | `GithubPort`           | installation token, default branch, bot identity, open PR, request review              | `adapters/github/`: `github-app-adapter.ts`, `github-app-jwt.ts`, `github-request.ts` |
-| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage       | `model-access-adapter.ts`, over `adapters/model-proxy/`                               |
-| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                            | `docker-janitor-adapter.ts`                                                           |
-| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount  | `mount-check-adapter.ts`                                                              |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage       | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                   |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                            | `adapters/docker/`: `docker-janitor-adapter.ts`                                       |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount  | `adapters/docker/`: `mount-check-adapter.ts`                                          |
 | `RunLogPort`           | open the redacting run log                                                             | `run-log-adapter.ts`                                                                  |
 
 Both the agent and the sandbox start containers through `RunContainer`
-(`entities/container-runner.ts`, implemented by `docker-adapter.ts`), and every container they
+(`entities/container-runner.ts`, implemented by `adapters/docker/docker-adapter.ts`), and every container they
 start carries labels ([Labels and the janitor](#labels-and-the-janitor)). The model proxy is not a
 port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager starts it.
 
@@ -584,7 +584,7 @@ run for spending too much (see [Deferred](#deferred)).
 
 ### The model proxy
 
-`adapters/model-proxy/` (`createModelProxy`) is one `node:http` server per worker process. The
+`adapters/model/` (`createModelProxy`) is one `node:http` server per worker process. The
 worker starts it before it claims anything and stops it after the last run's final usage is saved
 (`runHeadlessWorker`: proxy start, then the mount check, then maintenance, then the claim loop,
 then proxy stop). A proxy that cannot start fails the worker with a fixed message, "The model proxy
@@ -637,7 +637,7 @@ the worker's error.
 
 ### The model-access seam
 
-`ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model-access-adapter.ts`) is
+`ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model/model-access-adapter.ts`) is
 how a manager reaches the proxy. `open({ runId, onUsage })` is synchronous and returns the
 container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set), `billing` and
 `secrets: [standIn]`; `close({ runId })` returns the run's final totals. `ModelAccessHost` (`start`,
@@ -698,11 +698,11 @@ a POSIX `sh` script copied into the image, called as
   empty directory inside the VM, no counter ever appears, and the watchdog ends every agent after
   60 s. Under Colima this is set by the VM's `mounts`.
 - **The worker checks the mount before it claims.** Right after the proxy starts, and before the
-  start-up cleanup and the first claim, `MountCheckPort` (`adapters/mount-check-adapter.ts`) writes
+  start-up cleanup and the first claim, `MountCheckPort` (`adapters/docker/mount-check-adapter.ts`) writes
   a sentinel file into a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR` and runs one
   throwaway container of the agent image: `--rm`, `--pull never`, `--network none`, the agent's
   user, the entrypoint replaced by `test -s`, and the directory mounted read-only at the control
-  mount by the same builder the agent's run uses (`mountArguments` in `docker-arguments.ts`). It
+  mount by the same builder the agent's run uses (`mountArguments` in `adapters/docker/docker-arguments.ts`). It
   has a 60 s timeout and carries the managed labels with no run id. The directory is removed in a
   `finally`. Any failure (the sentinel is not visible, the image is missing, docker is not there,
   the timeout) stops the worker before it claims anything, with the fixed message "The Docker VM
@@ -719,7 +719,7 @@ Every container the worker starts, agent and sandbox alike, carries four labels
 never hashes the database URL, which holds the password. Two factories on one machine have
 different instance ids, so neither cleans up after the other.
 
-`ContainerJanitorPort` (`adapters/docker-janitor-adapter.ts`) has two calls. `listManaged` is
+`ContainerJanitorPort` (`adapters/docker/docker-janitor-adapter.ts`) has two calls. `listManaged` is
 always `docker ps -a` filtered by this instance's label, and a container whose labels do not parse
 is still listed, with a null run id or worker id. `remove` is `docker rm -f` for names that match
 the docker name pattern. It also refuses, before docker runs, any name that does not start with

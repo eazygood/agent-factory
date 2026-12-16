@@ -7,10 +7,10 @@ import {
   LABEL_WORKER_ID,
   WORKER_ID_PATTERN,
   hasManagedNamePrefix,
-} from '../entities/container-labels.ts';
-import { errorCodeOf } from '../entities/error-code.ts';
-import type { ContainerJanitorPort, ManagedContainer } from '../entities/run-ports.ts';
-import type { Logger } from '../types.ts';
+} from '../../entities/container-labels.ts';
+import { errorCodeOf } from '../../entities/error-code.ts';
+import type { ContainerJanitorPort, ManagedContainer } from '../../entities/run-ports.ts';
+import type { Logger } from '../../types.ts';
 import { isValidContainerName } from './docker-arguments.ts';
 
 const DOCKER_TIMEOUT_MS = 30_000;
