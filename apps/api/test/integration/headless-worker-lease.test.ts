@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import { WORKER_STOPPED_MESSAGE } from '../../src/entities/run-constants.ts';
+import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import * as runManager from '../../src/managers/run-manager.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
@@ -18,7 +18,7 @@ import {
 } from '../support/headless-worker-fixtures.ts';
 import { useHeadlessWorkers } from '../support/headless-worker-harness.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
-import { readRunRow } from '../support/run-lease-fixtures.ts';
+import { exhaustSessions, readRunRow } from '../support/run-lease-fixtures.ts';
 import { waitFor } from '../support/wait-for.ts';
 
 const SWEEPER = 'sweeper-1';
@@ -52,6 +52,8 @@ describe('runHeadlessWorker: the lease', { timeout: TEST_TIMEOUT_MS }, () => {
     const worker = workers.start({ fake, agent: blocker.agent, logger });
 
     await settled({ promise: blocker.entered });
+    // With a session left the sweep would requeue the run and this worker would claim it again.
+    await exhaustSessions({ db, runId });
     await sweepExpiredRuns({
       db,
       agent: HEADLESS_AGENT_NAME,
@@ -71,7 +73,7 @@ describe('runHeadlessWorker: the lease', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(await readRunRow({ db, runId })).toEqual(rowBefore);
     expect(rowBefore.status).toBe('failed');
     expect(await readStage({ db, ticketId })).toBe('failed');
-    expect(finishedMessages({ events: before })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expect(finishedMessages({ events: before })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.namesOf().filter((name) => PUBLISH_CALLS.includes(name))).toEqual([]);
     expect(logger.at('warn')).toHaveLength(1);
   });

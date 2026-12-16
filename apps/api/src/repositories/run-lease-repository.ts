@@ -100,6 +100,33 @@ export const findManyExpired = async ({
   return result.rows.map((row) => reverseTransform({ row }));
 };
 
+// The sweep's write for a run whose worker died but which has sessions left. It is not the
+// owner's fenced write: the owner is gone, so the guard is that the run is still running, under
+// the row lock findManyExpired holds. A session that started but never wrote its final usage lost
+// some of it, so from here on the total is only a floor.
+const SESSION_LOST_ITS_USAGE_SQL = 'agent_started_at IS NOT NULL AND usage_final_at IS NULL';
+
+export const requeueExpired = async ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running' })
+    .update({
+      status: 'queued',
+      worker_id: null,
+      heartbeat_at: null,
+      claimed_at: null,
+      usage_incomplete: db.raw(`usage_incomplete OR (${SESSION_LOST_ITS_USAGE_SQL})`),
+    })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
+
 // A run has no repo of its own, so the repo comes through its ticket. The repo's status is not
 // filtered: the outcome of a pull request on a disconnected repo is still a fact.
 export const findOneByPullRequest = async ({

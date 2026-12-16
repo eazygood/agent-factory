@@ -4,6 +4,7 @@ export { MAX_AGENT_SESSIONS };
 
 // Fixed text, never agent or tool output: it goes onto the timeline, where secrets must not.
 export const WORKER_STOPPED_MESSAGE = 'The worker stopped before the run finished';
+export const RUN_REQUEUED_MESSAGE = 'The worker stopped; the run was queued again';
 
 export const RUN_HEARTBEAT_INTERVAL_MS = 30_000;
 export const RUN_LEASE_MS = 120_000;

@@ -40,7 +40,7 @@ export const findOne = async ({
 // with no heartbeat is not stale, as for the sweep.
 const STALE_SQL = `COALESCE(heartbeat_at < clock_timestamp() - (? * interval '1 millisecond'), false) AS stale`;
 
-type LivenessRow = { id: number; status: string; stale: boolean };
+type LivenessRow = { id: number; status: string; worker_id: string | null; stale: boolean };
 
 // One read for many runs. An id with no run is simply absent from the result.
 export const findManyLivenessByIds = async ({
@@ -53,12 +53,13 @@ export const findManyLivenessByIds = async ({
   leaseMs: number;
 }): Promise<RunLiveness[]> => {
   const rows = await db<RunRow>(DbTables.Runs)
-    .select<LivenessRow[]>('id', 'status', db.raw(STALE_SQL, [leaseMs]))
+    .select<LivenessRow[]>('id', 'status', 'worker_id', db.raw(STALE_SQL, [leaseMs]))
     .whereIn('id', runIds);
 
-  return rows.map(({ id, status, stale }) => ({
+  return rows.map(({ id, status, worker_id: workerId, stale }) => ({
     id,
     status: RunStatusSchema.parse(status),
+    workerId,
     stale,
   }));
 };

@@ -33,9 +33,9 @@ const removeStaleWorkspaces = async ({
   }
 };
 
-// Fails the headless runs whose worker stopped renewing, once at start and then on a timer. It
-// never throws and never stacks: a sweep that is still running makes the next tick a no-op, so
-// a slow database cannot pile sweeps up, and nothing here can hold up claiming a run.
+// Requeues or fails the headless runs whose worker stopped renewing, once at start and then on a
+// timer. It never throws and never stacks: a sweep that is still running makes the next tick a
+// no-op, so a slow database cannot pile sweeps up, and nothing here can hold up claiming a run.
 // The one exception is `ready`: the worker waits for it before its first claim, so the cleanup of
 // its own old containers cannot meet a container that its new run has just started.
 export const startMaintenance = ({
@@ -64,26 +64,26 @@ export const startMaintenance = ({
     });
 
   const sweepOnce = async (): Promise<void> => {
-    let failed = 0;
+    let swept = 0;
 
     try {
-      failed = await runLeaseManager.sweepExpiredRuns({
+      swept = await runLeaseManager.sweepExpiredRuns({
         db,
         agent: HEADLESS_AGENT_NAME,
         leaseMs: intervals.leaseMs,
         actor: workerId,
       });
 
-      if (failed > 0) {
-        logger.info({ workerId, failed }, 'failed runs whose worker stopped renewing');
+      if (swept > 0) {
+        logger.info({ workerId, swept }, 'requeued or failed runs whose worker stopped renewing');
       }
     } catch (error: unknown) {
       logger.error({ err: error }, 'lease sweep failed');
     }
 
-    // A failed run may have left a container behind; the cleanup also catches a heartbeat that
+    // A swept run may have left a container behind; the cleanup also catches a heartbeat that
     // went stale between sweeps.
-    if (failed > 0) {
+    if (swept > 0) {
       await cleanUp({ atStart: false });
     }
   };

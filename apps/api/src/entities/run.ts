@@ -56,9 +56,11 @@ export type TicketUsageTotal = {
 };
 
 // What the janitor needs to know about a run: `stale` is decided by the database, from the
-// heartbeat and the lease, so no worker clock takes part.
+// heartbeat and the lease, so no worker clock takes part. A requeued run has no worker until the
+// next claim, and a container labelled with an earlier worker's id is then nobody's.
 export type RunLiveness = {
   id: number;
   status: RunStatus;
+  workerId: string | null;
   stale: boolean;
 };

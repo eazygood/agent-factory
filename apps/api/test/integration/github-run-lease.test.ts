@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import { WORKER_STOPPED_MESSAGE } from '../../src/entities/run-constants.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
 import { PULL_REQUEST, fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
@@ -53,11 +52,17 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     };
   };
 
+  // The run has a session left, so the sweep requeues it; the old owner finishes nothing.
+  const expectRequeuedOnce = ({ events }: { events: Awaited<ReturnType<typeof readEvents>> }) => {
+    expect(events.filter(({ type }) => type === 'run_requeued')).toHaveLength(1);
+    expect(finishedMessages({ events })).toEqual([]);
+  };
+
   const expectSweptOnce = ({ run, row, stage, events }: Awaited<ReturnType<typeof lostLease>>) => {
     expect(run).toBeNull();
-    expect(row.status).toBe('failed');
-    expect(stage).toBe('failed');
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expect(row.status).toBe('queued');
+    expect(stage).toBe('queued');
+    expectRequeuedOnce({ events });
   };
 
   it('pushes nothing when the sweep lands during the publish clone', async () => {
@@ -120,7 +125,7 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
 
     expect(run).toBeNull();
     expect(workTicket).not.toHaveBeenCalled();
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expectRequeuedOnce({ events });
   });
 
   it('pushes nothing when the sweep lands during the agent', async () => {
@@ -139,6 +144,6 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
 
     expect(run).toBeNull();
     expect(fake.namesOf()).not.toContain('git.pushBranch');
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expectRequeuedOnce({ events });
   });
 });

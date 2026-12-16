@@ -160,6 +160,14 @@ export const findManyExpired = ({
   leaseMs: number;
 }): Promise<Run[]> => runLeaseRepository.findManyExpired({ db, agent, leaseMs });
 
+export const requeueExpired = ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => runLeaseRepository.requeueExpired({ db, runId });
+
 export const findOneByPullRequest = ({
   db,
   repoGithubId,
