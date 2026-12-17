@@ -946,11 +946,12 @@ be retried`, a simulated Done ticket the same 409, no credentials 401, an unknow
 
 ### Merge conflict badge
 
-**Not run against the real stack yet.** The automated tests fake GitHub's answer, so what they
-cannot show is GitHub's own `mergeable` value: that it is `null` for a moment after the base
-moves, and that it reads `false` for a pull request that really conflicts. The private test repo
-has an open pull request that conflicts with `master`; with a headless worker running (it spends
-nothing until a run is claimed, but it does claim any queued run, so clear the queue first):
+Run against the real stack on 2026-12-17: a headless worker on `claude-sonnet-5-5`, GitHub itself
+and the private test repo, with the dashboard opened in a browser. All three steps passed. The
+automated tests fake GitHub's answer, so this is the only check of GitHub's own `mergeable` value.
+Apply the migration first (`pnpm db:migrate`); the worker claims any queued run, so clear the queue
+unless you want it run. To repeat it you need an open pull request in Review that conflicts with
+`master`:
 
 1. **The badge appears.** Within about a minute of the worker starting (it checks at start, then
    every 60 s) the ticket's card in Review shows **Merge conflicts** and the status line "The
@@ -961,6 +962,29 @@ nothing until a run is claimed, but it does claim any queued run, so clear the q
    merge conflicts".
 3. **A stopped worker changes nothing.** Stop the worker and make the pull request conflict again:
    the badge stays as it was until a headless worker runs again.
+
+What the real run showed:
+
+- **Step 1.** The first check flagged the pull request GitHub had already computed. A second one
+  that conflicted too answered `mergeable: null`, was left alone, and was flagged on the next tick,
+  60 s later. Each ticket got exactly one event, however many ticks followed. Clean pull requests
+  stayed unflagged, and a pull request that was already merged (its ticket still in Review, because
+  no webhook was forwarded) was left alone.
+- **Step 2.** After a hand-made merge commit was pushed, GitHub reported the pull request as
+  `UNKNOWN` for a few seconds, then `MERGEABLE`. The flag cleared on a following tick, with one
+  cleared event and the status line "The pull request no longer has merge conflicts".
+- **Step 3.** With the worker stopped, GitHub reported `CONFLICTING` for more than two minutes and
+  the card still read "no longer has merge conflicts". The restarted worker flagged the ticket
+  again, with a second `pull_request_conflicted` event, and flagged three other pull requests that
+  the same change on `master` had put in conflict. Each matched GitHub's own answer.
+- **The dashboard.** Seen in headless Chrome: the badge sits beside the repo chip on a board card,
+  in the stage cell of the table (where it wraps onto its own line under the stage pill) and
+  beside the stage pill on the ticket page.
+- **Cost.** The worker spent nothing on the check itself; the only spend was four queued retries it
+  claimed at start ($0.12).
+- **A hand-made commit makes the branch foreign.** Merging `master` into a factory branch by hand
+  means a later "Try again" on that ticket refuses the branch ("The branch has commits the factory
+  didn't make"). Use a branch you do not mean to retry.
 
 ### What only the real thing can show
 
