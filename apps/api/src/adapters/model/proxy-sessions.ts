@@ -6,8 +6,10 @@ import {
   type ModelUsage,
   EMPTY_USAGE,
 } from '../../entities/model-usage.ts';
+import type { MeteredCall } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 import { STAND_IN_BYTES } from './proxy-constants.ts';
+import { meteredCall } from './proxy-metered-call.ts';
 import type { CredentialKind } from './proxy-types.ts';
 
 const DISABLE_FLAG = '1';
@@ -15,6 +17,7 @@ const DISABLE_FLAG = '1';
 type Session = {
   standIn: string;
   onUsage: (usage: ModelUsage) => void;
+  onCall: (call: MeteredCall) => void;
   usage: ModelUsage;
   inFlight: number;
   idleWaiters: (() => void)[];
@@ -48,9 +51,11 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
   const open = ({
     runId,
     onUsage,
+    onCall,
   }: {
     runId: number;
     onUsage: (usage: ModelUsage) => void;
+    onCall: (call: MeteredCall) => void;
   }): string => {
     if (sessions.has(runId)) {
       throw new Error(`A session for run ${runId} is already open`);
@@ -61,6 +66,7 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     sessions.set(runId, {
       standIn,
       onUsage,
+      onCall,
       usage: EMPTY_USAGE,
       inFlight: 0,
       idleWaiters: [],
@@ -114,12 +120,24 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     }
   };
 
-  const record = ({ runId, call }: { runId: number; call: CallUsage | null }): void => {
+  // `startedAt` is when the proxy began forwarding the call. The end is taken before either
+  // callback runs, so a slow one cannot stretch the call.
+  const record = ({
+    runId,
+    call,
+    startedAt,
+  }: {
+    runId: number;
+    call: CallUsage | null;
+    startedAt: Date;
+  }): void => {
     const session = sessions.get(runId);
 
     if (session === undefined) {
       return;
     }
+
+    const endedAt = new Date();
 
     session.usage = addCall({ usage: session.usage, call });
 
@@ -128,6 +146,12 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     } catch {
       // The error text could carry anything the sink saw, so only the fact is logged.
       logger.warn({ runId }, 'model proxy usage callback threw');
+    }
+
+    try {
+      session.onCall(meteredCall({ call, startedAt, endedAt }));
+    } catch {
+      logger.warn({ runId }, 'model proxy call callback threw');
     }
   };
 

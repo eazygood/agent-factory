@@ -39,7 +39,11 @@ const openAccess = ({
   onUsage: (usage: ModelUsage) => void;
 }): ModelAccess | null => {
   try {
-    return ctx.ports.modelAccess.open({ runId: ctx.claim.run.id, onUsage });
+    return ctx.ports.modelAccess.open({
+      runId: ctx.claim.run.id,
+      onUsage,
+      onCall: () => undefined,
+    });
   } catch (error: unknown) {
     reportError({ ctx, what: 'model access', error });
 

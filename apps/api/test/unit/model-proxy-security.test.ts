@@ -168,7 +168,9 @@ describe('model proxy credentials', () => {
 
         try {
           await expect(proxy.start(), JSON.stringify(bindHost)).rejects.toThrow(/wildcard/i);
-          expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn() })).toThrow(/not started/i);
+          expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() })).toThrow(
+            /not started/i,
+          );
         } finally {
           await proxy.stop();
         }

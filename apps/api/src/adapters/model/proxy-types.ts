@@ -1,4 +1,5 @@
 import type { ModelUsage } from '../../entities/model-usage.ts';
+import type { MeteredCall } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 
 export type CredentialKind = 'api_key' | 'openrouter';
@@ -13,7 +14,11 @@ export type ProxySession = {
 
 export type ModelProxy = {
   start: () => Promise<void>;
-  openSession: (input: { runId: number; onUsage: (usage: ModelUsage) => void }) => ProxySession;
+  openSession: (input: {
+    runId: number;
+    onUsage: (usage: ModelUsage) => void;
+    onCall: (call: MeteredCall) => void;
+  }) => ProxySession;
   closeSession: (input: { runId: number }) => Promise<ModelUsage>;
   stop: () => Promise<void>;
 };

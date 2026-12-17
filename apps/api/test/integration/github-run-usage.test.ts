@@ -63,7 +63,11 @@ describe('the agent phase saves usage', () => {
     const runId = claim.run.id;
 
     expect(fake.inputsOf('modelAccess.open')).toEqual([
-      { runId, onUsage: expect.any(Function) as () => void },
+      {
+        runId,
+        onUsage: expect.any(Function) as () => void,
+        onCall: expect.any(Function) as () => void,
+      },
     ]);
     expect(workTicket).toHaveBeenCalledWith(
       expect.objectContaining({
