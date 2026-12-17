@@ -1017,6 +1017,14 @@ commands, so the design assumes the agent's output is hostile.
   factory never opens a second pull request for a branch that has a merged one, and pushes
   nothing onto it. A merge that lands between that lookup and the push still gets the push; the
   ticket stays `done` all the same.
+- **The lease sweep can pull a settled ticket back.** The sweep sets the ticket's stage without
+  looking at it, unlike a run's own end, which moves only a ticket still `in_progress`. If a worker
+  dies during a retry run while its pull request is merged, the ticket goes `done` → `queued` (or
+  straight to `failed` when the run has no session left), and the next claim spends a session
+  before it finds the merge and ends `failed`. Nothing is pushed, but the ticket is left `failed`
+  with a merged pull request, and a later "Try again" repeats it.
+- **A pull request closed before a retry's reopen is reopened.** The retry is the owner's own
+  request, so the ticket stays `failed` with an open pull request, and it can be retried again.
 - **The daily limit is counted before the insert**, for a retry as for a label, so two clicks that
   race can go one past it.
 - **`runs.pull_request_number` has no index**; the outcome lookup scans it. Fine at this scale.
