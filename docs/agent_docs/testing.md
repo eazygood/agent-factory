@@ -417,8 +417,8 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
   an expired run of another worker that has no session left as soon as it starts, stops its agent
   when the heartbeat finds the lease lost, keeps working through renewals that throw, fails the run
   in flight as stopped by the operator when told to stop and resolves only after the renewal in
-  flight settles, and removes the ticket's earlier workspaces before a run and the ones past the
-  retention once, when it starts.
+  flight settles, and removes the checkouts (never the logs) of the ticket's earlier runs before a
+  run and the workspaces past the retention once, when it starts.
 - `github-outcome.test.ts`: a merged pull request on a `factory/issue-` branch moves the ticket to
   Done and a closed one to Failed, each with one event and the run left as it was; the event goes on
   the ticket's latest run when a retry shared the pull request, and never on a later run of another
@@ -709,18 +709,20 @@ mount, a throwaway GitHub repo) covered the old versions of checks 1 and 2 and o
 half of check 3 (all three have since been rewritten), and checks 6, 7, 8 and 9 as they stand.
 Each run made 3 model calls, none unknown, all on Sonnet, and the factory's cost matched
 Claude Code's own `total_cost_usd`. Those runs predate the repair loop: one agent session per run,
-a branch named for the run and the old checkout layout. The checks below describe what the code now
-does, and the repair loop and retry have not been run for real (see
-[Repair loop and retry](#repair-loop-and-retry-not-yet-run)). Not yet done:
+a branch named for the run and the old checkout layout.
+
+The repair loop and retry then ran for real, all seven checks in
+[Repair loop and retry](#repair-loop-and-retry), against the private test repo with
+`claude-sonnet-5-5`: seven runs, 29 model calls, $0.21 in all, every call on Sonnet. That run also
+killed a worker mid-agent, so both halves of check 3 happened to one run. Not yet done:
 
 - **Check 4 and check 5.** Two workers with long checks, and Ctrl-C, have not been run.
-- **Check 3 end to end.** Its two halves ran apart: the old real runs covered the sweep (a dead
-  worker's run requeued after the lease), and the watchdog ended an isolated container of the real
-  image 61 s after its counter stopped. Killing a worker mid-agent, so that both happen to one
-  run, has not been done: every real run was over within about a minute and a half.
 - **The provider's bill.** The cost is arithmetic against our own price table. Nobody has compared
   it with the figure on the provider's usage page, which is the only check on the table itself.
-- **OpenRouter, native Linux, and a dashboard look.** None has been tried.
+- **OpenRouter and native Linux.** Neither has been tried.
+- **A click on "Try again".** The dashboard was rendered in a browser and looked right, but the
+  button was never pressed there: its pending and error states are unseen. The route behind it was
+  exercised with `curl`.
 
 Treat everything not listed as done as unverified, and expect to fix something.
 
@@ -790,8 +792,10 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
 `~/.agent-factory/workspaces`.
 
 1. **A labelled issue becomes a pull request.** Label a small issue (a one-line change) `factory`
-   as the owner. The card goes Queued, In progress, then Review. The timeline shows the claim, the
-   files the agent read and edited, one `check_ran` per stored check, `Pull request #<n> opened`
+   as the owner. The card goes Queued, In progress, then Review. The timeline shows the claim, a step
+   for each file the agent read or edited with its `Read`, `Glob`, `Grep`, `Edit` or `Write` tools
+   (an edit made through `Bash` leaves no step, and most of a real session's work is `Bash`), one
+   `check_ran` per stored check, `Pull request #<n> opened`
    and `The pull request is ready for review`, none of it SIMULATED. On GitHub there is a branch
    `factory/issue-<n>` and a pull request (not a draft) with the issue's title, a body with each
    check's exit code and `Closes #<n>`, the owner as a requested reviewer, and a commit authored by
@@ -859,33 +863,78 @@ merging`.
    401 (with an OpenRouter key send `Authorization: Bearer <stand-in>` instead). A `GET` to any
    other path answers 403. Neither reaches the provider, so neither spends anything.
 
-### Repair loop and retry (not yet run)
+### Repair loop and retry
 
-None of this has run against the real image, GitHub or a model. The tests stand in for all three.
+All seven ran against the real image, GitHub and `claude-sonnet-5-5`, on the private test repo, with
+two workers (`accept-a`, `accept-b`): seven runs, 29 model calls, $0.21 in all, every call on
+Sonnet, no container left behind. Each says what to do and what was seen.
 
 **Before the first run.** Colima needs a host mount that covers `FACTORY_WORKSPACES_DIR`, or the
-worker stops at start with `SENTINEL_NOT_VISIBLE` ([Docker mounts](#docker-mounts)). The first real
-run must also confirm that the agent container, at uid 1000, can write into the `claim-<n>/session/`
-directory the worker recreates for each session; no test covers that.
+worker stops at start with `SENTINEL_NOT_VISIBLE` ([Docker mounts](#docker-mounts)). The first
+attempt hit exactly that, because the VM had no mount; with one added, the agent container, at
+uid 1000, wrote into the `claim-<n>/session/` directory the worker recreates (mode 0700) for every
+session. Start the worker with only one model key set: both a `FACTORY_ANTHROPIC_API_KEY` and a
+`FACTORY_OPENROUTER_API_KEY` in the environment stop it.
 
-Run them against the private test repo, with `claude-sonnet-5-5`:
+1. **A clear issue is one session. Passed.** Label a small, clear issue. One session, the checks
+   pass, and the pull request is ready for review on `factory/issue-<n>`. Seen: 1 session, 1 claim,
+   about 17 s end to end, 3 calls, $0.0569 (the same as `run.log`'s `total_cost_usd`). The pull
+   request was not a draft, changed only the two source files, had a commit by the App's bot and
+   the owner as reviewer, and its body held the check's exit code and `Closes #<n>`. `claim-1/` was
+   removed, `run.log` kept, and it held no `sk-ant`.
+2. **A failed check is repaired. Passed.** Use an issue whose first session fails a check. A repair
+   session follows with the check's output in its prompt, and the same run publishes. Seen: a
+   stored check that wanted a `CHANGELOG.md` mentioning the new function failed in session 1 (exit
+   1, the issue never mentioned it). Session 2, "repair after a failed check", wrote the file, and
+   the agent called it "what the 'changelog' check asked for", which shows the output reached the
+   prompt. One claim, 2 sessions, 6 calls, $0.0414, and the pull request body lists both checks at
+   exit 0.
+3. **An impossible issue gives up. Passed.** Label an issue no change can satisfy. Three sessions
+   run, the run fails with `Gave up after 3 agent sessions`, and nothing is pushed. Seen with a
+   stored check that always fails: 3 sessions (2 repairs), the ticket Failed, no pull request, no
+   branch on GitHub and `pushed_commits` empty. 8 calls, $0.0498. The failed run keeps its
+   `claim-1/` checkout until the ticket's next run.
+4. **A killed worker's run is requeued. Passed.** `kill -9` the worker mid-agent, as in check 3 of
+   [The checks](#the-checks). The sweep requeues the run, a worker restarts it, and the new session
+   is counted. Seen: the agent container, orphaned by the kill, ended itself 57 to 68 s later. The
+   lease sweep on the second worker, about 2 minutes after the kill, wrote `Agent session 1 ended:
+The worker stopped before the run finished` and `run_requeued`, and that worker claimed the run
+   (2 claims, 2 sessions). Session 2 ("restart after the worker stopped") passed and opened the pull
+   request. The killed session made no model call, so the card showed `at least` for usage.
+5. **Try again reuses the branch and the pull request. Passed.** Close the pull request: the ticket
+   is Failed. Press "Try again" on the board. The same branch gets a merge commit, the pull request
+   is reopened, the history is kept and nothing is force-pushed. Seen with `POST
+/api/tickets/<id>/retry` and the API token (202 with a new run id): the pull request was
+   reopened, not a second one, and the new tip is a merge commit whose parents are the old tip and
+   master. GitHub's compare of old tip to new tip says ahead by 1, behind by 0, so no force push.
+   The retry had a fresh 3-session budget.
+6. **Foreign commits are refused. Passed.** Push a commit to the branch by hand, then retry. The
+   run fails with `The branch has commits the factory didn't make`. Seen: after the hand-pushed
+   commit, the retry ran a full session and its check passed, then halted at publish. The run
+   failed, `pushed_commits` stayed empty, the branch tip was still the hand-pushed commit and the
+   closed pull request stayed closed. The halt comes after the session, so a retry against a
+   foreign branch costs one session ($0.0104 here).
+7. **A relabel is a retry. Passed.** Label a Failed ticket again. It behaves as "Try again" does in
+   check 5. Seen: removing the label alone left the ticket Failed; adding it back queued a run with
+   `Run queued again after a failure` and a fresh budget, and a pull request opened on the issue's
+   branch. The route's own event reads `Run queued again from the dashboard`.
 
-1. **NOT YET RUN: a clear issue is one session.** Label a small, clear issue. One session, the
-   checks pass, and the pull request is ready for review on `factory/issue-<n>`.
-2. **NOT YET RUN: a failed check is repaired.** Use an issue whose first session fails a check. A
-   repair session follows with the check's output in its prompt, and the same run publishes.
-3. **NOT YET RUN: an impossible issue gives up.** Label an issue no change can satisfy. Three
-   sessions run, the run fails with `Gave up after 3 agent sessions`, and nothing is pushed.
-4. **NOT YET RUN: a killed worker's run is requeued.** `kill -9` the worker mid-agent, as in
-   check 3 of [The checks](#the-checks). The sweep requeues the run, a worker restarts it, and the
-   new session is counted.
-5. **NOT YET RUN: Try again reuses the branch and the pull request.** Close the pull request: the
-   ticket is Failed. Press "Try again" on the board. The same branch gets a merge commit, the pull
-   request is reopened, the history is kept and nothing is force-pushed.
-6. **NOT YET RUN: foreign commits are refused.** Push a commit to the branch by hand, then retry.
-   The run fails with `The branch has commits the factory didn't make`.
-7. **NOT YET RUN: a relabel is a retry.** Label a Failed ticket again. It behaves as "Try again"
-   does in check 5.
+The route also refused what it should, live: a ticket in review gave 409 `Only a failed ticket can
+be retried`, a simulated Done ticket the same 409, no credentials 401, an unknown ticket 404.
+
+**Found while running them.** The first is fixed; the rest are not.
+
+- **A retry deleted the earlier runs' logs. Fixed.** When a ticket's next run started, the worker
+  removed each earlier `run-<id>/` directory whole, `run.log` included. Three of the runs above lost
+  their logs this way, yet the API still reported `hasLog` for them and `GET /api/runs/<id>/log`
+  answered 404. The worker now removes only the earlier runs' checkouts, through the same `remove`
+  that ends a run, and the retention sweep is the only thing that deletes a log. This was not
+  re-run against the real stack.
+- **The card's `workspacePath` can name a directory that is gone.** After a successful run it still
+  names `claim-<n>/session`, which the cleanup removed.
+- **A failed retry loses the card's PR chip**, because the pull request number is on an earlier run.
+- **Some events sit under the wrong session divider.** `Run queued again…` and `Claimed by…` render
+  under the previous session's divider on the timeline.
 
 ### What only the real thing can show
 
@@ -901,17 +950,18 @@ time or turn limit`); each now ends its session and starts a retry.
   The first pull request also carried a `pnpm-lock.yaml` nobody asked for; the second changed only
   the two files the agent edited. The cause of the stray file has not been found, so look at the
   file list of each pull request.
-- **Who owns the mount.** Worked on Colima with a host mount, before the checkout moved: the agent
-  at uid and gid 1000:1000 wrote to `<run>/repo`. The checkout is now `<run>/claim-<n>/session`,
-  which the worker recreates (mode 0700) for every session. That uid 1000 can write into the
-  recreated directory has not been seen. A native Linux host, where the worker's uid is not 1000,
-  is untried.
+- **Who owns the mount.** Worked on Colima with a host mount: the agent at uid and gid 1000:1000
+  wrote into `<run>/claim-<n>/session`, which the worker recreates (mode 0700) for every session,
+  in all seven repair-loop runs. A native Linux host, where the worker's uid is not 1000, is
+  untried.
 - **The control mount and the watchdog.** The worker writes a counter to
   `<run>/claim-<n>/control/alive` every 5 s and the container sees it read-only at `/run/factory`. The live runs lasted 12 s to
-  about 80 s from queue to last event, and the watchdog never fired in them. Longer runs have not
-  been watched, so the counter's lag and the rare empty read (a file just renamed over can show as
-  missing for a moment) are still unmeasured. With the counter fed for 15 s and then stopped, an
-  isolated container of the real image ended 61 s later and removed itself. A mount the VM does not
+  about 80 s from queue to last event, and the watchdog never fired in a run that ended on its own.
+  Longer runs have not been watched, so the counter's lag and the rare empty read (a file just
+  renamed over can show as missing for a moment) are still unmeasured. With the counter fed for 15 s
+  and then stopped, an isolated container of the real image ended 61 s later and removed itself. A
+  real `kill -9` of the worker did the same to its agent container, 57 to 68 s later (repair check
+  4). A mount the VM does not
   share at all stops the worker at start ([Docker mounts](#docker-mounts)); a mount that is shared
   but slow or flaky would still show as agents ending after about 60 s with `The agent stopped with
 an error`. Only the agent container has a watchdog. A check or export container of a killed
@@ -924,15 +974,19 @@ an error`. Only the agent container has a watchdog. A check or export container 
   bridge's own address (it takes any one interface, never a wildcard). That setup has not been
   tried.
 - **The model pin.** `FACTORY_AGENT_MODEL` sets `ANTHROPIC_MODEL`, which Claude Code may not apply
-  to every call: it can send some to Haiku. In four runs the "Models" column showed only
-  `claude-sonnet-5-5`, so the pin held there. The proxy counts and prices whatever arrives. A path
+  to every call: it can send some to Haiku. In the four earlier runs and the seven repair-loop runs
+  (29 calls) the "Models" column showed only `claude-sonnet-5-5`, so the pin held there. The proxy
+  counts and prices whatever arrives. A path
   outside `POST /v1/messages` and `/v1/messages/count_tokens` answers 403: the worker log's four
   `model proxy refused a request` lines were all the requests made by hand in check 9, so no real
   session was refused.
-- **The usage line in a browser.** Nobody has looked at the dashboard with these changes. Eyeball a
-  card that is `live`, `at least` and `cost unknown` at once, and the runs table at a narrow
-  width. The sessions line, the session dividers on the timeline and the "Try again" button have
-  not been looked at either.
+- **The usage line in a browser.** Rendered in headless Chrome after the repair-loop runs: the
+  board showed `N of 3 sessions`, the ticket-wide usage with `≥` where it was incomplete, and a
+  "Try again" button under each failed card. The ticket page showed the runs table (`at least` for
+  the killed run) and the session dividers on the timeline, and at 500 px (the narrowest that
+  Chrome's headless mode allows) the table scrolled inside its box. Not seen: a card that is
+  `live`, `at least` and `cost unknown` at once, or a press of "Try again" and its pending and error
+  states.
 - **Pinned versions.** The Dockerfile pins Claude Code, corepack and pnpm, but the base image is
   `node:26-slim` by major version with no digest, so a rebuilt image can differ.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`**, and killing git does not kill what it
