@@ -31,7 +31,7 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
     expect(briefs[1]).toMatchObject({
       kind: 'repair',
       previousFailure: 'Check "tests" failed (exit 1)',
-      failedCheck: { name: 'tests', outputTail: expect.stringContaining('boom') as string },
+      failedCheck: { name: 'tests', redactedOutputTail: expect.stringContaining('boom') as string },
     });
     expect(run?.status).toBe('succeeded');
     expect(messagesOf({ events, type: 'agent_session_started' })).toEqual([
@@ -81,7 +81,7 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
       },
     });
 
-    const outputTail = briefs[1]?.failedCheck?.outputTail ?? '';
+    const outputTail = briefs[1]?.failedCheck?.redactedOutputTail ?? '';
 
     expect(outputTail).toContain(REDACTED_PLACEHOLDER);
     expect(outputTail).not.toContain(ANTHROPIC_KEY);

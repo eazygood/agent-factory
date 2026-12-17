@@ -1,11 +1,11 @@
 import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
-import { failRun } from './records.ts';
+import { endRun } from './records.ts';
 import { recordSessionEnded, recordSessionStarted, startNextSession } from './session-records.ts';
-import { runSession, stopped, type SessionInput, type TestedChange } from './session-run.ts';
+import { runSession, stopped, type SessionInput, type TestedChange } from './agent-session.ts';
 
-export type { TestedChange } from './session-run.ts';
+export type { TestedChange } from './agent-session.ts';
 
 type NextSession = { sessionNumber: number; brief: SessionBrief; previousPatch: string | null };
 
@@ -16,12 +16,12 @@ const firstBrief = ({ ctx }: { ctx: RunContext }): SessionBrief =>
     ? { kind: 'restart', previousFailure: null, failedCheck: null }
     : { kind: 'first', previousFailure: null, failedCheck: null };
 
-// `failure` is a fixed RUN_FAILURES text, so it may sit in the trusted part of the prompt.
+// A RunFailureText is a fixed text, so it may sit in the trusted part of the prompt.
 const briefAfter = ({
   failure,
   failedCheck,
 }: {
-  failure: string;
+  failure: RunFailureText;
   failedCheck: FailedCheck | null;
 }): SessionBrief =>
   failedCheck === null
@@ -50,7 +50,7 @@ const runSessionsFrom = async ({
     return session;
   }
 
-  if (session.value.passed) {
+  if (session.value.kind === 'tested') {
     return proceed(session.value.change);
   }
 
@@ -62,9 +62,9 @@ const runSessionsFrom = async ({
 
   const nextNumber = await startNextSession({ ctx });
 
-  // failRun is fenced too, so a lost lease writes nothing here either.
+  // endRun is fenced too, so a lost lease writes nothing here either.
   if (nextNumber === null) {
-    return halted({ run: await failRun({ ctx, message: RUN_FAILURES.gaveUp }) });
+    return endRun({ ctx, message: RUN_FAILURES.gaveUp });
   }
 
   // A session that exported nothing leaves the last patch as it was.

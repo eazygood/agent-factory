@@ -52,8 +52,8 @@ const costOf = ({ row }: { row: RunRow }): number | null =>
   row.cost_usd === null ? null : Number(row.cost_usd);
 
 // recordAgentStart sets both in one statement, so one without the other is not a started run.
-// It also keeps the counters at zero or above, so for a started run the null fallbacks below are
-// only for a row edited by hand: the columns stay nullable.
+// It also writes every counter, so for a started run the null fallbacks below only cover a row
+// edited by hand: the columns stay nullable.
 const usageOf = ({ row }: { row: RunRow }): RunUsageFacts | null => {
   if (row.agent_started_at === null || row.billing === null) {
     return null;

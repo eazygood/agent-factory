@@ -1,5 +1,6 @@
 import { MAX_AGENT_SESSIONS } from '../../../entities/run-constants.ts';
 import type { Run } from '../../../entities/run.ts';
+import type { RunFailureText } from '../../../entities/run-failures.ts';
 import {
   sessionEndedMessage,
   sessionStartedMessage,
@@ -39,7 +40,7 @@ export const recordSessionStarted = ({
     payload: { sessionNumber, kind },
   });
 
-// `failure` is one of the fixed RUN_FAILURES texts, so it is safe on the timeline.
+// A RunFailureText is a fixed text, so it is safe on the timeline.
 export const recordSessionEnded = ({
   ctx,
   sessionNumber,
@@ -47,7 +48,7 @@ export const recordSessionEnded = ({
 }: {
   ctx: RunContext;
   sessionNumber: number;
-  failure: string;
+  failure: RunFailureText;
 }): Promise<Run | null> =>
   recordEventWhileOwned({
     ctx,

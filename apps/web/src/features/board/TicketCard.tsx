@@ -4,11 +4,11 @@ import type { CSSProperties } from 'react';
 
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
+import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
 import { PullRequestLink } from './PullRequestLink.tsx';
 import styles from './TicketCard.module.css';
-import { TryAgainButton } from './TryAgainButton.tsx';
 import { boardCopy } from './board-copy.ts';
 import { repoColour } from './repo-colour.ts';
 

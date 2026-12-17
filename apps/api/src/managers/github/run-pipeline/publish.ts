@@ -1,7 +1,6 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Run } from '../../../entities/run.ts';
 import { attempt, type Prepared, type RunContext } from './context.ts';
-import { refuse } from './commit.ts';
 import { mintToken } from './prepare.ts';
 import {
   publishDone,
@@ -13,11 +12,17 @@ import { clearToPublish } from './publish-clearance.ts';
 import { buildPublishCommit } from './publish-commit.ts';
 import { upsertPullRequest, type PublishedPullRequest } from './publish-pull-request.ts';
 import { withPublishRetries } from './publish-retry.ts';
-import { recordOpenedPullRequest, succeedRun } from './records-success.ts';
+import { endRun } from './records.ts';
+import { recordPullRequestNumber, succeedRun } from './records-success.ts';
 import { repoSlug } from './repo-address.ts';
-import type { TestedChange } from './session-run.ts';
+import type { TestedChange } from './agent-session.ts';
 
-type PublishInput = { ctx: RunContext; prepared: Prepared; change: TestedChange; token: string };
+type PublishAttemptInput = {
+  ctx: RunContext;
+  prepared: Prepared;
+  change: TestedChange;
+  token: string;
+};
 
 const requestReview = ({
   ctx,
@@ -54,12 +59,12 @@ const removeWorkspace = async ({ ctx }: { ctx: RunContext }): Promise<void> => {
 // One try at everything that reaches GitHub: the commit, the push, the pull request and the review
 // request. A retry starts over from a fresh clone; a push that landed on an earlier try is
 // recognised there and not repeated as a second commit.
-const publishOnce = async ({
+const publishAttempt = async ({
   ctx,
   prepared,
   change,
   token,
-}: PublishInput): Promise<PublishAttemptResult<PublishedPullRequest>> => {
+}: PublishAttemptInput): Promise<PublishAttemptResult<PublishedPullRequest>> => {
   const commit = await buildPublishCommit({ ctx, prepared, change, token });
 
   if (commit.outcome !== 'done') {
@@ -101,13 +106,13 @@ const publishOnce = async ({
     return publishRetryable;
   }
 
-  const published = upserted.value;
+  const upsertStep = upserted.value;
 
-  if (!published.ok) {
-    return publishEnded({ run: published.run });
+  if (!upsertStep.ok) {
+    return publishEnded({ run: upsertStep.run });
   }
 
-  if (!(await recordOpenedPullRequest({ ctx, pullRequest: published.value }))) {
+  if (!(await recordPullRequestNumber({ ctx, pullRequest: upsertStep.value }))) {
     return publishEnded({ run: null });
   }
 
@@ -117,9 +122,9 @@ const publishOnce = async ({
     return publishEnded({ run: beforeReview.run });
   }
 
-  const reviewed = await requestReview({ ctx, number: published.value.number, token });
+  const reviewed = await requestReview({ ctx, number: upsertStep.value.number, token });
 
-  return reviewed.ok ? publishDone(published.value) : publishRetryable;
+  return reviewed.ok ? publishDone(upsertStep.value) : publishRetryable;
 };
 
 // Null means the lease was lost at one of the ownership checks, or in a fenced write. The branch
@@ -136,19 +141,19 @@ export const publishRun = async ({
   const minted = await attempt({ ctx, what: 'token', action: () => mintToken({ ctx }) });
 
   if (!minted.ok) {
-    return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;
+    return (await endRun({ ctx, message: RUN_FAILURES.publishFailed })).run;
   }
 
-  const published = await withPublishRetries({
+  const publishStep = await withPublishRetries({
     ctx,
-    attemptPublish: () => publishOnce({ ctx, prepared, change, token: minted.value }),
+    attemptPublish: () => publishAttempt({ ctx, prepared, change, token: minted.value }),
   });
 
-  if (!published.ok) {
-    return published.run;
+  if (!publishStep.ok) {
+    return publishStep.run;
   }
 
-  const run = await succeedRun({ ctx, pullRequest: published.value });
+  const run = await succeedRun({ ctx, pullRequest: publishStep.value });
 
   if (run) {
     await removeWorkspace({ ctx });

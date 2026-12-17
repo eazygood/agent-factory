@@ -42,6 +42,7 @@ const retryInTransaction = async ({
     throw new TicketNotFoundError({ ticketId });
   }
 
+  // isTicketRetryable below checks the stage too; this guard is what gives the specific refusal.
   if (ticket.stage !== 'failed') {
     return refuse({ refusal: 'not_failed' });
   }
@@ -64,6 +65,7 @@ const retryInTransaction = async ({
 
   const runsToday = await runManager.countCreatedInLastDayForRepo({ db, repoId: repo.id });
 
+  // A soft cap: two retries on different tickets can both pass it and overshoot by one.
   if (runsToday >= MAX_RUNS_PER_REPO_PER_DAY) {
     return refuse({ refusal: 'daily_limit' });
   }

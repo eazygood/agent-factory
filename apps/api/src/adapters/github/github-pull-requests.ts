@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { GithubPort } from '../../entities/run-ports.ts';
-import { splitRepository } from './github-repository.ts';
+import { splitRepoSlug } from './github-repo-slug.ts';
 import { discardBody } from './github-request.ts';
 import type { GithubRequester } from './github-request.ts';
 
@@ -31,7 +31,7 @@ export const createPullRequestCalls = ({
   requester: GithubRequester;
 }): PullRequestCalls => ({
   openPullRequest: async ({ token, repo, head, base, title, body, ...limits }) => {
-    const { owner, name } = splitRepository({ repo });
+    const { owner, name } = splitRepoSlug({ repo });
     const pullRequest = await requester.sendForJson({
       method: 'POST',
       path: `/repos/${owner}/${name}/pulls`,
@@ -44,7 +44,7 @@ export const createPullRequestCalls = ({
     return { number: pullRequest.number, url: pullRequest.html_url };
   },
   requestReview: async ({ token, repo, number, reviewer, ...limits }) => {
-    const { owner, name } = splitRepository({ repo });
+    const { owner, name } = splitRepoSlug({ repo });
     const response = await requester.send({
       method: 'POST',
       path: `/repos/${owner}/${name}/pulls/${number}/requested_reviewers`,
@@ -56,7 +56,7 @@ export const createPullRequestCalls = ({
     await discardBody({ response });
   },
   findPullRequestByBranch: async ({ token, repo, branch, ...limits }) => {
-    const { owner, name } = splitRepository({ repo });
+    const { owner, name } = splitRepoSlug({ repo });
     const query = new URLSearchParams({ head: `${owner}:${branch}`, state: 'all' });
     const listed = await requester.sendForJson({
       method: 'GET',
@@ -79,7 +79,7 @@ export const createPullRequestCalls = ({
     };
   },
   updatePullRequest: async ({ token, repo, number, body, reopen, ...limits }) => {
-    const { owner, name } = splitRepository({ repo });
+    const { owner, name } = splitRepoSlug({ repo });
     const response = await requester.send({
       method: 'PATCH',
       path: `/repos/${owner}/${name}/pulls/${number}`,

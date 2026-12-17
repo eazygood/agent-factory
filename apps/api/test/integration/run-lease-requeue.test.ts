@@ -17,7 +17,7 @@ import {
 } from '../support/run-lease-fixtures.ts';
 
 const SWEEPER = 'sweeper-1';
-const REQUEUE_EVENT_TYPES = ['agent_session_ended', 'run_requeued', 'run_finished'];
+const SWEEP_EVENT_TYPES = ['agent_session_ended', 'run_requeued', 'run_finished'];
 
 type Row = Record<string, unknown>;
 
@@ -34,7 +34,7 @@ describe('sweepExpiredRuns: a run whose worker died', () => {
   const sweepEventsOf = async ({ runId }: { runId: number }) => {
     const events = await db<Row>(DbTables.Events)
       .where({ run_id: runId })
-      .whereIn('type', REQUEUE_EVENT_TYPES)
+      .whereIn('type', SWEEP_EVENT_TYPES)
       .orderBy('id');
 
     return events.map(({ type, message, actor, simulated, payload }) => ({

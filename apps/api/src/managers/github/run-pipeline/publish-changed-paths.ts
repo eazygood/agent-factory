@@ -1,6 +1,5 @@
 import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { refuse } from './commit.ts';
 import { attempt } from './context.ts';
 import {
   publishDone,
@@ -8,7 +7,8 @@ import {
   publishRetryable,
   type PublishAttemptResult,
 } from './publish-attempt.ts';
-import type { PublishInput } from './publish-clone.ts';
+import type { PublishTarget } from './publish-clone.ts';
+import { endRun } from './records.ts';
 
 // Gate two reads what the commit changes against the base, exactly, and runs before the push
 // whatever gate one said.
@@ -16,7 +16,7 @@ export const checkChangedPaths = async ({
   ctx,
   prepared,
   commit,
-}: Omit<PublishInput, 'token'> & { commit: string }): Promise<PublishAttemptResult<'checked'>> => {
+}: PublishTarget & { commit: string }): Promise<PublishAttemptResult<'checked'>> => {
   const changed = await attempt({
     ctx,
     what: 'changed paths',
@@ -34,13 +34,13 @@ export const checkChangedPaths = async ({
   }
 
   if (changed.value.length === 0) {
-    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.nothingChanged }));
+    return publishEnded(await endRun({ ctx, message: RUN_FAILURES.nothingChanged }));
   }
 
   if (touchesGithubDir({ paths: changed.value })) {
     ctx.runLog.write('Refused: the commit changes a path under .github/');
 
-    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.githubDirChanged }));
+    return publishEnded(await endRun({ ctx, message: RUN_FAILURES.githubDirChanged }));
   }
 
   return publishDone('checked');

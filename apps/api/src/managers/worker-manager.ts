@@ -58,7 +58,7 @@ export const claimNextRun = ({
 
 // The simulated agent has no checkout, cannot be stopped, writes no log and is always on its
 // first session, so it gets inert stand-ins.
-const INERT_AGENT_INPUT = {
+const SIMULATED_AGENT_INPUT = {
   brief: FIRST_SESSION_BRIEF,
   workspacePath: null,
   signal: new AbortController().signal,
@@ -118,7 +118,7 @@ const runAgent = async ({
 }): Promise<AgentOutcome> => {
   try {
     return await agent.workTicket({
-      ...INERT_AGENT_INPUT,
+      ...SIMULATED_AGENT_INPUT,
       ticket: claim.ticket,
       runId: claim.run.id,
       // A step that cannot be recorded fails the run as an agent error: the agent must not

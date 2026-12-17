@@ -9,7 +9,7 @@ import {
 import { createCheckoutOperations } from './git-checkout-operations.ts';
 import { exportPatchPaths } from './git-patch-paths.ts';
 import { createRemoteOperations } from './git-remote-operations.ts';
-import { runGit, type GitRun } from './git-runner.ts';
+import { runGit, type GitRunner } from './git-runner.ts';
 
 const NUL = '\0';
 
@@ -18,7 +18,7 @@ export type GitAdapter = GitPort;
 export const createGitAdapter = ({
   gitBinary = 'git',
 }: { gitBinary?: string } = {}): GitAdapter => {
-  const git = (run: GitRun): Promise<string> => runGit({ gitBinary, ...run });
+  const git: GitRunner = (run) => runGit({ gitBinary, ...run });
 
   return {
     cloneBranch: async ({ url, branch, dir, token, ...limits }) => {

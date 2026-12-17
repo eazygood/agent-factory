@@ -90,7 +90,7 @@ describe('requireSameOriginOrApiToken', () => {
   it.each([
     ['the word null as the token', { authorization: 'Bearer null' }],
     ['an empty token', { authorization: 'Bearer ' }],
-    ['an Origin that is not a URL', { origin: 'null' }],
+    ['the literal null Origin', { origin: 'null' }],
   ])(
     'lets nothing through but its own Origin when no token is configured: %s',
     async (_name, headers) => {

@@ -150,7 +150,8 @@ export const requeueExpired = async ({
 };
 
 // A run has no repo of its own, so the repo comes through its ticket. The repo's status is not
-// filtered: the outcome of a pull request on a disconnected repo is still a fact.
+// filtered: the outcome of a pull request on a disconnected repo is still a fact. The latest run
+// wins because a ticket's runs share one pull request.
 export const findOneByPullRequest = async ({
   db,
   repoGithubId,

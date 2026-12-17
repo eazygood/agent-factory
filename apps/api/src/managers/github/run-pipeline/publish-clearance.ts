@@ -1,6 +1,6 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { refuse } from './commit.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
+import { endRun } from './records.ts';
 import * as runManager from '../../run-manager.ts';
 
 // A renewal that matches no row means the sweep took the run: nothing more may be published.
@@ -18,7 +18,7 @@ export const clearToPublish = async ({ ctx }: { ctx: RunContext }): Promise<Step
   }
 
   if (ctx.signal.aborted) {
-    return refuse({ ctx, message: RUN_FAILURES.stoppedByOperator });
+    return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
   }
 
   return proceed('clear');

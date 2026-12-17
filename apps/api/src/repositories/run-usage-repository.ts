@@ -25,7 +25,7 @@ const usageChanges = ({ db, usage }: { db: DbExecutor; usage: ModelUsage }) => (
   usage_updated_at: db.raw('clock_timestamp()'),
 });
 
-const SESSION_COUNTER_COLUMNS = [
+const USAGE_COUNTER_COLUMNS = [
   'input_tokens',
   'output_tokens',
   'cache_write_5m_tokens',
@@ -37,9 +37,9 @@ const SESSION_COUNTER_COLUMNS = [
 
 // A start keeps what earlier sessions summed to and zeroes only the columns no session has
 // written yet. A null cost after the first start is a model with no price, so it must stay null.
-const startCounters = ({ db }: { db: DbExecutor }) => ({
+const countersAtSessionStart = ({ db }: { db: DbExecutor }) => ({
   ...Object.fromEntries(
-    SESSION_COUNTER_COLUMNS.map((column) => [column, db.raw('COALESCE(??, 0)', [column])]),
+    USAGE_COUNTER_COLUMNS.map((column) => [column, db.raw('COALESCE(??, 0)', [column])]),
   ),
   models: db.raw(`COALESCE(models, '{}')`),
   cost_usd: db.raw('CASE WHEN agent_started_at IS NULL THEN 0 ELSE cost_usd END'),
@@ -60,7 +60,7 @@ export const recordAgentStart = ({
     runId,
     workerId,
     changes: {
-      ...startCounters({ db }),
+      ...countersAtSessionStart({ db }),
       billing,
       agent_started_at: db.raw('COALESCE(agent_started_at, clock_timestamp())'),
       usage_final_at: null,

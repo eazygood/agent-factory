@@ -4,23 +4,24 @@ import type { RetryResult } from '../../src/entities/ticket-retry.ts';
 import { retryFailedTicket } from '../../src/managers/ticket-retry-manager.ts';
 
 const POLL_INTERVAL_MS = 10;
-const BLOCKED_GUARD_MS = 5_000;
-const CALLS = 2;
+const BLOCKED_TIMEOUT_MS = 5_000;
+const CONCURRENT_RETRIES = 2;
 
+// The statement they wait on is `createOneIfNoneActive` in run-repository.ts.
 const countBlockedRunInserts = async ({ db }: { db: Knex }): Promise<number> => {
   const result = await db.raw<{ rows: { blocked: number }[] }>(
     `SELECT count(*)::int AS blocked FROM pg_stat_activity
      WHERE datname = current_database() AND wait_event_type = 'Lock'
-       AND query LIKE '%INSERT INTO runs%'`,
+       AND query ILIKE '%INSERT INTO runs%'`,
   );
 
   return result.rows[0]?.blocked ?? 0;
 };
 
 const waitUntilBothBlocked = async ({ db }: { db: Knex }): Promise<void> => {
-  const deadline = Date.now() + BLOCKED_GUARD_MS;
+  const deadline = Date.now() + BLOCKED_TIMEOUT_MS;
 
-  while ((await countBlockedRunInserts({ db })) < CALLS) {
+  while ((await countBlockedRunInserts({ db })) < CONCURRENT_RETRIES) {
     if (Date.now() > deadline) {
       throw new Error('The retries never both reached the run insert');
     }
@@ -42,15 +43,14 @@ export const retryTwiceAfterBothReadTheTicket = async ({
 
   try {
     await lock.raw('LOCK TABLE runs IN SHARE ROW EXCLUSIVE MODE');
-    const calls = Promise.all([
-      retryFailedTicket({ db, ticketId }),
-      retryFailedTicket({ db, ticketId }),
-    ]);
+    const retries = Promise.all(
+      Array.from({ length: CONCURRENT_RETRIES }, () => retryFailedTicket({ db, ticketId })),
+    );
 
     await waitUntilBothBlocked({ db });
     await lock.commit();
 
-    return await calls;
+    return await retries;
   } finally {
     if (!lock.isCompleted()) {
       await lock.rollback();

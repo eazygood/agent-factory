@@ -16,8 +16,9 @@ import { runSessionLoop } from './session-loop.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 
-// A failure before the workspace names the log's path has no log to write to.
-const INERT_LOG: RunLog = {
+// A failure before the workspace names the log's path has no log to write to. Its redact is the
+// identity: nothing that runs before the workspace produces output that needs scrubbing.
+const UNREDACTED_LOG: RunLog = {
   addSecret: () => undefined,
   write: () => undefined,
   redact: (text) => text,
@@ -107,7 +108,7 @@ export const workClaimedHeadlessRun = async ({
     signal,
     limits: { signal },
     logger,
-    runLog: INERT_LOG,
+    runLog: UNREDACTED_LOG,
     waitBeforeNextAttempt,
   };
 

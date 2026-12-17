@@ -21,7 +21,7 @@ const PULL_REQUEST_EVENTS: Record<
 
 // Stored the moment the pull request exists, so a later failure still leaves the link and lets
 // the merge webhook find the run. Null means the lease is lost.
-export const recordOpenedPullRequest = ({
+export const recordPullRequestNumber = ({
   ctx,
   pullRequest,
 }: {

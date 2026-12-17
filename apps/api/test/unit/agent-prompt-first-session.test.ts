@@ -42,7 +42,7 @@ describe('buildAgentPrompt for a first session', () => {
       const brief = sessionBrief({
         kind,
         previousFailure: 'The agent changed nothing',
-        failedCheck: { name: 'test', outputTail: 'boom' },
+        failedCheck: { name: 'test', redactedOutputTail: 'boom' },
       });
 
       expect(promptFor({ brief })).toBe(PROMPT_BEFORE_SESSION_BRIEFS);

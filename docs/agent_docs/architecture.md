@@ -109,7 +109,7 @@ boundary, opens it, and hands the executor down.
   its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager` and
   `outcome-manager`. `run-pipeline/pipeline-manager` is the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
-  session), `session-loop`, `session-run`, `session-checkouts`, `session-records`, `stage-patch`,
+  session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
   `agent-phase`, `agent-call`, `usage-saver` and `checks` (the sessions), `publish` and the
   `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
   `repo-address`. `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`.
@@ -580,10 +580,10 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   5. Request the review.
 
   The whole of it is tried `PUBLISH_ATTEMPTS` (3) times, waiting `PUBLISH_BACKOFF_MS` (5 s, then
-  20 s) between tries; the wait ends at once on a stop. Only a failure that another try may not
-  repeat is tried again: the clone, the fetch, the commit, the push, the GitHub calls. A tree
-  mismatch, foreign commits, a gate-2 refusal, a stop or a lost lease end the run on the first try.
-  Only the last try's failure reaches the timeline, as the fixed message.
+  20 s) between tries; the wait ends at once on a stop. A transient failure is tried again: the
+  clone, the fetch, the commit, the push, the GitHub calls. A final one is not: a tree mismatch,
+  foreign commits, a gate-2 refusal, a stop or a lost lease end the run on the first try. Only the
+  last try's failure reaches the timeline, as the fixed message.
 
 - **Publish is fenced.** Each try renews the lease and checks the signal first
   (`clearToPublish`), and so does every write to GitHub: the push, each pull request write

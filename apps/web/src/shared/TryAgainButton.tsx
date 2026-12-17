@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 
-import { useRetryTicket } from '../../api/ticket-mutations.ts';
-import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
-import { sessionsCopy } from '../../shared/sessions-copy.ts';
+import { useRetryTicket } from '../api/ticket-mutations.ts';
+import { ErrorNotice } from './ErrorNotice.tsx';
+import { retryCopy } from './retry-copy.ts';
 import styles from './TryAgainButton.module.css';
 
 export const TryAgainButton = ({ ticketId }: { ticketId: number }) => {
@@ -29,7 +29,7 @@ export const TryAgainButton = ({ ticketId }: { ticketId: number }) => {
   return (
     <div className={styles.tryAgain}>
       <button type="button" disabled={retry.isPending} onClick={sendRetry}>
-        {sessionsCopy.tryAgain}
+        {retryCopy.tryAgain}
       </button>
       {retry.isError && <ErrorNotice error={retry.error} />}
     </div>

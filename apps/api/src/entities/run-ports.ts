@@ -96,6 +96,8 @@ export type GithubPort = {
   ) => Promise<string>;
   // Needed because nothing stores a repo's default branch yet.
   fetchDefaultBranch: (input: { token: string; repo: string } & CallLimits) => Promise<string>;
+  // The author of the bot's commits. The adapter keeps one successful answer for the process,
+  // so asking for it again costs no request.
   botIdentity: (limits?: CallLimits) => Promise<CommitAuthor>;
   openPullRequest: (
     input: {

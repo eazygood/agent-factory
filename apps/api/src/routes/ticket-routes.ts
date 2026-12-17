@@ -36,12 +36,12 @@ export const registerTicketRoutes = (
       schema: { params: TicketParamsSchema },
     },
     async ({ params }, reply) => {
-      const queued = await ticketRetryMediator.retryTicket({
+      const retried = await ticketRetryMediator.retryTicket({
         db: app.db,
         ticketId: params.ticketId,
       });
 
-      return reply.status(HTTP_ACCEPTED).send(queued);
+      return reply.status(HTTP_ACCEPTED).send(retried);
     },
   );
 };

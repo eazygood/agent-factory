@@ -1,15 +1,16 @@
 import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { refuse } from './commit.ts';
 import { attempt, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-
-// A blank export is the session's failure, which the next session retries, not the run's.
-export const NOTHING_CHANGED = 'nothing-changed';
+import { endRun } from './records.ts';
 
 // What the export container found in the session checkout. Only a stop halts the export, so a
 // caller that can live without the patch decides for itself what a failure costs.
 type PatchExport =
   { kind: 'patch'; patch: string } | { kind: 'nothing-changed' } | { kind: 'export-failed' };
+
+// A blank export is the session's failure, which the next session retries, not the run's, so it is
+// a result of its own, and no patch text can be mistaken for it.
+type StagedPatch = Exclude<PatchExport, { kind: 'export-failed' }>;
 
 // The export runs `git add -A` in its own container, so host git never runs in the session
 // checkout.
@@ -34,7 +35,7 @@ const exportSessionPatch = async ({
 
   // A stop during the export ends the run here, before the clone, the token and the apply.
   if (ctx.signal.aborted) {
-    return refuse({ ctx, message: RUN_FAILURES.stoppedByOperator });
+    return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
   }
 
   if (!exported.ok) {
@@ -63,27 +64,27 @@ const gatePatch = async ({
   });
 
   if (!named.ok) {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+    return endRun({ ctx, message: RUN_FAILURES.publishFailed });
   }
 
   if (touchesGithubDir({ paths: named.value })) {
     ctx.runLog.write('Refused: the patch names a path under .github/');
 
-    return refuse({ ctx, message: RUN_FAILURES.githubDirChanged });
+    return endRun({ ctx, message: RUN_FAILURES.githubDirChanged });
   }
 
   return proceed(patch);
 };
 
-// The session's patch, past gate one, for the checks and the publish. It resolves with
-// NOTHING_CHANGED, which no git patch can equal, for a blank export. A failed export ends the run.
+// The session's patch, past gate one, for the checks and the publish; a blank export comes back
+// as `nothing-changed`. A failed export ends the run.
 export const stagePatch = async ({
   ctx,
   prepared,
 }: {
   ctx: RunContext;
   prepared: Prepared;
-}): Promise<Step<string>> => {
+}): Promise<Step<StagedPatch>> => {
   const exported = await exportSessionPatch({ ctx, prepared });
 
   if (!exported.ok) {
@@ -91,14 +92,16 @@ export const stagePatch = async ({
   }
 
   if (exported.value.kind === 'export-failed') {
-    return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+    return endRun({ ctx, message: RUN_FAILURES.publishFailed });
   }
 
   if (exported.value.kind === 'nothing-changed') {
-    return proceed(NOTHING_CHANGED);
+    return proceed({ kind: 'nothing-changed' });
   }
 
-  return gatePatch({ ctx, patch: exported.value.patch });
+  const gated = await gatePatch({ ctx, patch: exported.value.patch });
+
+  return gated.ok ? proceed({ kind: 'patch', patch: gated.value }) : gated;
 };
 
 // What a session that hit its time limit left, for the next session to build on. The export is

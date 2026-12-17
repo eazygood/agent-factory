@@ -1,7 +1,6 @@
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { CheckoutKind } from '../../../entities/workspace-port.ts';
-import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { failRun } from './records.ts';
+import { attempt, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { couldNotClone } from './records.ts';
 
 // Both checkouts are emptied and cloned afresh from the host-only base clone, so host git never
 // runs in a directory a container has written to, and nothing a session or a check left behind
@@ -32,10 +31,6 @@ const freshCheckout = async ({
   });
 };
 
-// failRun turns an aborted signal into the operator's stop.
-const couldNotPrepare = async ({ ctx }: { ctx: RunContext }) =>
-  halted({ run: await failRun({ ctx, message: RUN_FAILURES.cloneFailed }) });
-
 // Base plus the latest patch a session produced, and nothing else from earlier sessions.
 export const prepareSessionCheckout = async ({
   ctx,
@@ -59,7 +54,7 @@ export const prepareSessionCheckout = async ({
     },
   });
 
-  return ready.ok ? proceed('ready') : couldNotPrepare({ ctx });
+  return ready.ok ? proceed('ready') : couldNotClone({ ctx });
 };
 
 // Base plus exactly the exported patch, so the checks test what would be published. Resolves with
@@ -84,5 +79,5 @@ export const prepareCheckCheckout = async ({
     },
   });
 
-  return tree.ok ? proceed(tree.value) : couldNotPrepare({ ctx });
+  return tree.ok ? proceed(tree.value) : couldNotClone({ ctx });
 };

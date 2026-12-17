@@ -3,7 +3,7 @@ import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
 import type { Run } from '../../../entities/run.ts';
 import { reportError, type Prepared, type RunContext } from './context.ts';
-import { AGENT_ERROR_OUTCOME, callAgent, type Access } from './agent-call.ts';
+import { AGENT_ERROR_OUTCOME, callAgent, type ModelAccess } from './agent-call.ts';
 import { createUsageSaver } from './usage-saver.ts';
 import * as runManager from '../../run-manager.ts';
 
@@ -37,7 +37,7 @@ const openAccess = ({
 }: {
   ctx: RunContext;
   onUsage: (usage: ModelUsage) => void;
-}): Access | null => {
+}): ModelAccess | null => {
   try {
     return ctx.ports.modelAccess.open({ runId: ctx.claim.run.id, onUsage });
   } catch (error: unknown) {
@@ -67,7 +67,7 @@ const markStarted = async ({
   access,
 }: {
   ctx: RunContext;
-  access: Access;
+  access: ModelAccess;
 }): Promise<Run | null> => {
   let startedRun: Run | null = null;
 

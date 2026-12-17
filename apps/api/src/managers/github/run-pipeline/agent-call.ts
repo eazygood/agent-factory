@@ -4,7 +4,7 @@ import type { ModelAccessPort } from '../../../entities/run-ports.ts';
 import { reportError, type Prepared, type RunContext } from './context.ts';
 import { recordStep } from './records.ts';
 
-export type Access = ReturnType<ModelAccessPort['open']>;
+export type ModelAccess = ReturnType<ModelAccessPort['open']>;
 
 export const AGENT_ERROR_OUTCOME: AgentOutcome = {
   status: 'failed',
@@ -23,7 +23,7 @@ export const callAgent = async ({
   ctx: RunContext;
   agent: CodingAgent;
   prepared: Prepared;
-  access: Access;
+  access: ModelAccess;
   brief: SessionBrief;
 }): Promise<AgentOutcome> => {
   try {

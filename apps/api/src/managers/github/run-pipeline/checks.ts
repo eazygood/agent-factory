@@ -1,21 +1,23 @@
 import type { FailedCheck } from '../../../entities/coding-agent.ts';
 import { CHECK_TIMEOUT_MS } from '../../../entities/run-constants.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import type { CheckResult } from '../../../entities/run-ports.ts';
 import type { Run } from '../../../entities/run.ts';
 import { attempt, halted, proceed, type RunContext, type Step } from './context.ts';
-import { WORKER_SOURCE, failRun, recordEventWhileOwned } from './records.ts';
+import { WORKER_SOURCE, endRun, recordEventWhileOwned } from './records.ts';
 
 export type CheckReport = { name: string; exitCode: number };
 
 // A failed round is the session's failure, which the next session repairs; it never ends the run.
 export type CheckRound =
   | { passed: true; reports: CheckReport[] }
-  | { passed: false; failure: string; failedCheck: FailedCheck };
+  | { passed: false; failure: RunFailureText; failedCheck: FailedCheck };
 
 // 'failed' is the agent's to repair: its code failed or ran too long. 'not-run' is the sandbox's:
 // no exit code means the check never ran, so another session could not fix it.
-type Verdict = { message: string; outcome: 'passed' | 'failed' | 'not-run' };
+type Verdict =
+  | { message: string; outcome: 'passed' }
+  | { message: RunFailureText; outcome: 'failed' | 'not-run' };
 
 const verdict = ({
   name,
@@ -38,9 +40,6 @@ const verdict = ({
 
   return { message: `Check "${name}" passed`, outcome: 'passed' };
 };
-
-const ended = async ({ ctx, message }: { ctx: RunContext; message: string }) =>
-  halted({ run: await failRun({ ctx, message }) });
 
 const recordCheck = ({
   ctx,
@@ -73,7 +72,7 @@ export const runChecks = async ({
 
   for (const { name, command } of ctx.repo.checks) {
     if (ctx.signal.aborted) {
-      return ended({ ctx, message: RUN_FAILURES.stoppedByOperator });
+      return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
     const result = await attempt({
@@ -91,11 +90,11 @@ export const runChecks = async ({
     });
 
     if (ctx.signal.aborted) {
-      return ended({ ctx, message: RUN_FAILURES.stoppedByOperator });
+      return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
     if (!result.ok) {
-      return ended({ ctx, message: RUN_FAILURES.checkNotRun({ name }) });
+      return endRun({ ctx, message: RUN_FAILURES.checkNotRun({ name }) });
     }
 
     const { exitCode, outputTail } = result.value;
@@ -106,11 +105,11 @@ export const runChecks = async ({
     }
 
     if (outcome === 'not-run') {
-      return ended({ ctx, message });
+      return endRun({ ctx, message });
     }
 
     if (outcome === 'failed') {
-      const failedCheck = { name, outputTail: ctx.runLog.redact(outputTail) };
+      const failedCheck = { name, redactedOutputTail: ctx.runLog.redact(outputTail) };
 
       return proceed({ passed: false, failure: message, failedCheck });
     }

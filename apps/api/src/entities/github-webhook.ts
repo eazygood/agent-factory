@@ -1,7 +1,7 @@
 export const FACTORY_LABEL = 'factory';
 export const GITHUB_WEBHOOK_ACTOR = 'github-webhook';
 export const ISSUE_BODY_SNAPSHOT_MAX_LENGTH = 60_000;
-// The branches the factory pushes are named `factory/issue-<n>-run-<id>`.
+// The branch the factory pushes for an issue is named `factory/issue-<n>`, whatever the run.
 export const FACTORY_BRANCH_PREFIX = 'factory/issue-';
 // GitHub's own limit on a branch name, so a longer one is not a real ref.
 export const PULL_REQUEST_HEAD_REF_MAX_LENGTH = 255;

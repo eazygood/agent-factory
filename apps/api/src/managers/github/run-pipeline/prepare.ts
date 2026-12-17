@@ -1,10 +1,9 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { refreshIssue } from './issue-refresh.ts';
-import { failRun } from './records.ts';
+import { couldNotClone } from './records.ts';
 import { cloneUrl, repoSlug } from './repo-address.ts';
 import * as runManager from '../../run-manager.ts';
 
@@ -18,11 +17,6 @@ const branchName = ({ ctx }: { ctx: RunContext }): string =>
   `${FACTORY_BRANCH_PREFIX}${ctx.claim.ticket.issueNumber}`;
 
 const lost = (): Step<PreparedClaim> => halted({ run: null });
-
-// A token, an issue fetch or a clone that fails, a missing installation included, is one class:
-// the repository could not be cloned.
-const couldNotClone = async ({ ctx }: { ctx: RunContext }): Promise<Step<PreparedClaim>> =>
-  halted({ run: await failRun({ ctx, message: RUN_FAILURES.cloneFailed }) });
 
 // The token is registered as a secret the moment it exists, before anything can use or log it.
 export const mintToken = async ({ ctx }: { ctx: RunContext }): Promise<string> => {

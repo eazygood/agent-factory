@@ -2,7 +2,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PUBLISH_ATTEMPTS, PUBLISH_BACKOFF_MS } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { refuse } from './commit.ts';
 import {
   halted,
   proceed,
@@ -12,6 +11,7 @@ import {
 } from './context.ts';
 import type { PublishAttemptResult } from './publish-attempt.ts';
 import { clearToPublish } from './publish-clearance.ts';
+import { endRun } from './records.ts';
 
 export const abortableSleep: WaitBeforeNextAttempt = async ({ delayMs, signal }) => {
   await sleep(delayMs, undefined, { signal }).catch(() => undefined);
@@ -52,5 +52,5 @@ export const withPublishRetries = async <T>({
     }
   }
 
-  return refuse({ ctx, message: RUN_FAILURES.publishFailed });
+  return endRun({ ctx, message: RUN_FAILURES.publishFailed });
 };

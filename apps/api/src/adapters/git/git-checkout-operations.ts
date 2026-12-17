@@ -15,7 +15,8 @@ type CheckoutOperations = Pick<
   'cloneLocal' | 'applyPatch' | 'createCommitFromTree' | 'treeOfCommit'
 >;
 
-// Work inside a checkout that needs no network, so none of these takes a token.
+// The local half of git: cloneLocal creates a checkout and the rest work inside one, none of it
+// over the network, so none of these takes a token.
 export const createCheckoutOperations = ({ git }: { git: GitRunner }): CheckoutOperations => ({
   cloneLocal: async ({ sourceDir, dir, commit, ...limits }) => {
     assertObjectId({ objectId: commit });

@@ -113,7 +113,7 @@ describe('createHeadlessAgent session brief', () => {
   const repairBrief: SessionBrief = {
     kind: 'repair',
     previousFailure: 'Check "test" failed (exit 1)',
-    failedCheck: { name: 'test', outputTail: 'FAIL src/map-limit.test.ts' },
+    failedCheck: { name: 'test', redactedOutputTail: 'FAIL src/map-limit.test.ts' },
   };
 
   const promptGiven = ({ command }: { command: string[] }) => command[command.indexOf('-p') + 1];

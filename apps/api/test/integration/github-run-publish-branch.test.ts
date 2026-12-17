@@ -132,7 +132,12 @@ describe('workClaimedHeadlessRun: one branch per issue, never forced', () => {
       },
     });
     const ctx = await publishContext({ db, claim, fake });
-    const input = { ctx, prepared: preparedFor({ claim }), change: changeOf(), token: 'ghs_x' };
+    const input = {
+      ctx,
+      prepared: preparedFor({ claim }),
+      change: changeOf(),
+      token: PUBLISH_TOKEN,
+    };
     const first = await buildPublishCommit(input);
 
     await expect(
@@ -140,7 +145,7 @@ describe('workClaimedHeadlessRun: one branch per issue, never forced', () => {
         dir: input.prepared.publishPath,
         commit: first.outcome === 'done' ? first.value : '',
         branch: BRANCH,
-        token: 'ghs_x',
+        token: PUBLISH_TOKEN,
       }),
     ).rejects.toThrow('timed out');
 

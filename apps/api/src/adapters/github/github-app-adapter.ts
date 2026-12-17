@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { CallLimits, GithubPort } from '../../entities/run-ports.ts';
 import { createAppJwt } from './github-app-jwt.ts';
 import { createPullRequestCalls } from './github-pull-requests.ts';
-import { splitRepository } from './github-repository.ts';
+import { splitRepoSlug } from './github-repo-slug.ts';
 import { createGithubRequester } from './github-request.ts';
 import type { GithubFetch } from './github-request.ts';
 
@@ -70,7 +70,7 @@ export const createGithubApp = ({
 
   return {
     mintInstallationToken: async ({ installationId, repo, ...limits }) => {
-      const { name } = splitRepository({ repo });
+      const { name } = splitRepoSlug({ repo });
       const { token } = await sendForJson({
         method: 'POST',
         path: `/app/installations/${installationId}/access_tokens`,
@@ -83,7 +83,7 @@ export const createGithubApp = ({
       return token;
     },
     fetchDefaultBranch: async ({ token, repo, ...limits }) => {
-      const { owner, name } = splitRepository({ repo });
+      const { owner, name } = splitRepoSlug({ repo });
       const { default_branch: defaultBranch } = await sendForJson({
         method: 'GET',
         path: `/repos/${owner}/${name}`,
@@ -105,7 +105,7 @@ export const createGithubApp = ({
       return identity;
     },
     fetchIssue: async ({ token, repo, number, ...limits }) => {
-      const { owner, name } = splitRepository({ repo });
+      const { owner, name } = splitRepoSlug({ repo });
       const { title, body, state } = await sendForJson({
         method: 'GET',
         path: `/repos/${owner}/${name}/issues/${number}`,

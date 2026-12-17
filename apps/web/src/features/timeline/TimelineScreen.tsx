@@ -2,7 +2,7 @@ import { isApiError } from '../../api/api-error.ts';
 import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
 import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
-import { TryAgainButton } from '../board/TryAgainButton.tsx';
+import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { AttemptList } from './AttemptList.tsx';
 import { TimelineEvent } from './TimelineEvent.tsx';
 import { TimelineHeader } from './TimelineHeader.tsx';

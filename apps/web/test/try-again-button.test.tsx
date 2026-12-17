@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { boardQueryKey } from '../src/api/board-queries.ts';
 import { ticketTimelineQueryKey } from '../src/api/ticket-queries.ts';
-import { TryAgainButton } from '../src/features/board/TryAgainButton.tsx';
+import { TryAgainButton } from '../src/shared/TryAgainButton.tsx';
 import { respondWith, stubApi } from './fetch-stub.ts';
 import { renderWithQuery } from './render.tsx';
 

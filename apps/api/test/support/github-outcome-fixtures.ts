@@ -12,11 +12,12 @@ import {
 import { TEST_OWNER, deliver } from './github-webhook-fixtures.ts';
 
 export const PULL_NUMBER = 7;
-export const FACTORY_HEAD_REF = `factory/issue-${TRIGGER_ISSUE_NUMBER}-run-1`;
+export const FACTORY_HEAD_REF = `factory/issue-${TRIGGER_ISSUE_NUMBER}`;
 export const OTHER_REPO = { id: 502, fullName: `${TEST_OWNER}/beta` };
 
 const INSTALLATION_ID = 7001;
 const PULL_REQUEST_URL = `https://github.com/${TRIGGER_REPO.fullName}/pull/${PULL_NUMBER}`;
+const OTHER_REPO_PULL_REQUEST_URL = `https://github.com/${OTHER_REPO.fullName}/pull/${PULL_NUMBER}`;
 
 export type ClosedOptions = {
   repoId?: number;
@@ -128,6 +129,6 @@ export const seedOtherRepoRun = async ({ app }: { app: FastifyInstance }): Promi
     status: 'succeeded',
     agent: 'claude-headless',
     pull_request_number: PULL_NUMBER,
-    pull_request_url: PULL_REQUEST_URL,
+    pull_request_url: OTHER_REPO_PULL_REQUEST_URL,
   });
 };

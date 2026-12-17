@@ -11,9 +11,10 @@ const REPO_IS_CONNECTED_SQL = `EXISTS (
       WHERE t.id = runs.ticket_id AND r.status = 'connected')`;
 
 // SKIP LOCKED lets concurrent claimers each take a different queued run instead of waiting
-// on the same row; the status guard keeps a run from being claimed twice. The agent filter lives
-// inside the locking subquery: an unreserved run (agent NULL) is the simulated agent's alone, and
-// so does the session cap, so a run that used up its sessions is skipped and stays queued.
+// on the same row; the status guard keeps a run from being claimed twice. The agent filter and the
+// session cap live inside the locking subquery, so a run that is not this worker's, or that used
+// up its sessions, is skipped and stays queued. An unreserved run (agent NULL) is the simulated
+// agent's alone.
 const CLAIM_NEXT_QUEUED_SQL = `
   UPDATE runs SET status = 'running', worker_id = ?, agent = ?,
     claimed_at = clock_timestamp(), heartbeat_at = clock_timestamp(),

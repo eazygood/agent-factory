@@ -1,6 +1,6 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import * as runManager from '../../run-manager.ts';
-import { commitSubject, refuse } from './commit.ts';
+import { commitSubject } from './commit.ts';
 import { attempt } from './context.ts';
 import {
   publishDone,
@@ -9,17 +9,19 @@ import {
   type PublishAttemptResult,
 } from './publish-attempt.ts';
 import { checkChangedPaths } from './publish-changed-paths.ts';
-import { checkoutPatchedTree, type PublishInput } from './publish-clone.ts';
-import type { TestedChange } from './session-run.ts';
+import { checkoutPatchedTree, type PublishTarget } from './publish-clone.ts';
+import { endRun } from './records.ts';
+import type { TestedChange } from './agent-session.ts';
 
 // Every commit the factory pushes is recorded first, so a tip that no run of this ticket recorded
-// came from someone else, and the factory never builds on it or pushes over it. The read comes
-// after the fetch: a commit another worker pushed in between would look foreign.
-const findBranchTip = async ({
+// came from someone else, and the factory never builds on it or pushes over it. The recorded
+// commits are read after the fetch because a commit is recorded before it is pushed: whatever
+// the fetch returned is already recorded, while a list read earlier could miss it.
+const findTrustedBranchTip = async ({
   ctx,
   prepared,
   token,
-}: PublishInput): Promise<PublishAttemptResult<string | null>> => {
+}: PublishTarget & { token: string }): Promise<PublishAttemptResult<string | null>> => {
   const fetched = await attempt({
     ctx,
     what: 'branch fetch',
@@ -50,7 +52,7 @@ const findBranchTip = async ({
   if (!recorded.includes(tip)) {
     ctx.runLog.write(`Refused: ${prepared.branch} is at ${tip}, which the factory did not make`);
 
-    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.foreignCommits }));
+    return publishEnded(await endRun({ ctx, message: RUN_FAILURES.foreignCommits }));
   }
 
   return publishDone(tip);
@@ -64,7 +66,7 @@ const reusableTip = async ({
   change,
   tip,
   ownCommits,
-}: Omit<PublishInput, 'token'> & {
+}: PublishTarget & {
   change: TestedChange;
   tip: string | null;
   ownCommits: string[];
@@ -84,12 +86,12 @@ const reusableTip = async ({
 
 // The tested tree on top of the branch's tip, with the base the tree was tested on as the second
 // parent, so a push of it fast-forwards and the history says what the tree was cut from.
-const mergeCommit = async ({
+const commitTestedTree = async ({
   ctx,
   prepared,
   change,
   tip,
-}: Omit<PublishInput, 'token'> & { change: TestedChange; tip: string | null }): Promise<string> =>
+}: PublishTarget & { change: TestedChange; tip: string | null }): Promise<string> =>
   ctx.ports.git.createCommitFromTree({
     dir: prepared.publishPath,
     tree: change.testedTree,
@@ -99,14 +101,17 @@ const mergeCommit = async ({
     ...ctx.limits,
   });
 
-// The commit to push: built, gated and recorded, but not pushed. A failure that another attempt
-// may not repeat is retryable and writes nothing; the rest end the run.
+// The commit to push: built, gated and recorded, but not pushed. A transient failure is retryable
+// and writes nothing; one that every attempt would repeat ends the run.
 export const buildPublishCommit = async ({
   ctx,
   prepared,
   change,
   token,
-}: PublishInput & { change: TestedChange }): Promise<PublishAttemptResult<string>> => {
+}: PublishTarget & {
+  change: TestedChange;
+  token: string;
+}): Promise<PublishAttemptResult<string>> => {
   const patchedTree = await attempt({
     ctx,
     what: 'publish clone',
@@ -123,10 +128,10 @@ export const buildPublishCommit = async ({
       `tree mismatch: the checks ran on ${change.testedTree}, the patch makes ${patchedTree.value}`,
     );
 
-    return publishEnded(await refuse({ ctx, message: RUN_FAILURES.publishFailed }));
+    return publishEnded(await endRun({ ctx, message: RUN_FAILURES.publishFailed }));
   }
 
-  const tip = await findBranchTip({ ctx, prepared, token });
+  const tip = await findTrustedBranchTip({ ctx, prepared, token });
 
   if (tip.outcome !== 'done') {
     return tip;
@@ -140,7 +145,7 @@ export const buildPublishCommit = async ({
     what: 'commit',
     action: async () =>
       (await reusableTip({ ctx, prepared, change, tip: tip.value, ownCommits })) ??
-      mergeCommit({ ctx, prepared, change, tip: tip.value }),
+      commitTestedTree({ ctx, prepared, change, tip: tip.value }),
   });
 
   if (!built.ok) {

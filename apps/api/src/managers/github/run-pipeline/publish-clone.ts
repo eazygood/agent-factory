@@ -1,17 +1,24 @@
 import type { Prepared, RunContext } from './context.ts';
 import { cloneUrl } from './repo-address.ts';
-import type { TestedChange } from './session-run.ts';
+import type { TestedChange } from './agent-session.ts';
 
-export type PublishInput = { ctx: RunContext; prepared: Prepared; token: string };
+// Where a publish works: the run's context and the workspace and branch prepared for it.
+export type PublishTarget = { ctx: RunContext; prepared: Prepared };
 
 // A fresh clone, so nothing the agent left in `.git` or a hook can run on the host. An earlier
 // attempt of this claim left its clone behind, and git refuses to clone into a directory that is
 // not empty, so the directory is emptied first. The default branch may have moved since the
 // checkout, so the branch is cut from the commit the checks ran against: the clone keeps full
 // history, so that commit is in it. Publishing any other base would publish untested code.
-const freshClone = async ({ ctx, prepared, token }: PublishInput): Promise<void> => {
+const freshClone = async ({
+  ctx,
+  prepared,
+  token,
+}: PublishTarget & { token: string }): Promise<void> => {
   const { git, workspace } = ctx.ports;
 
+  // The port finds the directory from the run and the claim; `prepared.publishPath` came from the
+  // same pair when the workspace was prepared, so both name one directory.
   await workspace.resetCheckout({
     runId: ctx.claim.run.id,
     claimNumber: ctx.claim.run.claimCount,
@@ -48,7 +55,7 @@ export const checkoutPatchedTree = async ({
   prepared,
   change,
   token,
-}: PublishInput & { change: TestedChange }): Promise<string> => {
+}: PublishTarget & { change: TestedChange; token: string }): Promise<string> => {
   await freshClone({ ctx, prepared, token });
 
   return ctx.ports.git.applyPatch({

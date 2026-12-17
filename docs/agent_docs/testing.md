@@ -288,7 +288,7 @@ Unit tests, no database:
   log redacts every registered secret and token shape before it writes (a secret registered later
   applies to later lines only) and `redact` does the same to a text without touching the disk, and
   the reader serves only an absolute path inside the workspaces directory.
-- `session-policy.test.ts`, `publish-retry.test.ts`, `model-usage-total.test.ts`: the fixed
+- `session-policy.test.ts`, `publish-retry.test.ts`, `add-model-usage.test.ts`: the fixed
   messages that open and end a session, the failure texts, and which agent failures another session
   may retry (a check failure is never recognised from its text); the publish backoff, one wait
   between each pair of tries, and `abortableSleep` ending at once or early when its signal aborts;
@@ -671,9 +671,10 @@ does, and the repair loop and retry have not been run for real (see
 [Repair loop and retry](#repair-loop-and-retry-not-yet-run)). Not yet done:
 
 - **Check 4 and check 5.** Two workers with long checks, and Ctrl-C, have not been run.
-- **Check 3 end to end.** The watchdog ended an isolated container of the real image 61 s after its
-  counter stopped, but no worker has been killed while a live agent was working: every real run
-  was over within about a minute and a half.
+- **Check 3 end to end.** Its two halves ran apart: the old real runs covered the sweep (a dead
+  worker's run requeued after the lease), and the watchdog ended an isolated container of the real
+  image 61 s after its counter stopped. Killing a worker mid-agent, so that both happen to one
+  run, has not been done: every real run was over within about a minute and a half.
 - **The provider's bill.** The cost is arithmetic against our own price table. Nobody has compared
   it with the figure on the provider's usage page, which is the only check on the table itself.
 - **OpenRouter, native Linux, and a dashboard look.** None has been tried.
@@ -819,7 +820,7 @@ merging`.
 
 None of this has run against the real image, GitHub or a model. The tests stand in for all three.
 
-**Before the first run.** The Colima host mount has been removed and has to be put back, or the
+**Before the first run.** Colima needs a host mount that covers `FACTORY_WORKSPACES_DIR`, or the
 worker stops at start with `SENTINEL_NOT_VISIBLE` ([Docker mounts](#docker-mounts)). The first real
 run must also confirm that the agent container, at uid 1000, can write into the `claim-<n>/session/`
 directory the worker recreates for each session; no test covers that.
