@@ -29,6 +29,17 @@ export const FIRST_SESSION_BRIEF: SessionBrief = {
   failedCheck: null,
 };
 
+// The simulated agent has no checkout, cannot be stopped, writes no log and is always on its
+// first session, so it gets inert stand-ins.
+export const SIMULATED_AGENT_INPUT = {
+  brief: FIRST_SESSION_BRIEF,
+  workspacePath: null,
+  signal: new AbortController().signal,
+  env: {},
+  controlPath: null,
+  writeLog: (): void => undefined,
+};
+
 export type CodingAgent = {
   name: string;
   simulated: boolean;

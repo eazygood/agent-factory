@@ -124,6 +124,7 @@ describe('sweepExpiredRuns: a run whose worker died', () => {
       db,
       workerId: OTHER_WORKER,
       agent: HEADLESS_AGENT_NAME,
+      traceId: null,
     });
 
     expect(claimed).toMatchObject({
@@ -138,7 +139,12 @@ describe('sweepExpiredRuns: a run whose worker died', () => {
   it('gives up after the third dead worker and never claims a fourth session', async () => {
     const { runId, ticketId } = await startExpiredRun({ db });
     const claimAgain = () =>
-      runManager.claimNextQueued({ db, workerId: OTHER_WORKER, agent: HEADLESS_AGENT_NAME });
+      runManager.claimNextQueued({
+        db,
+        workerId: OTHER_WORKER,
+        agent: HEADLESS_AGENT_NAME,
+        traceId: null,
+      });
 
     await sweep();
     expect(await claimAgain()).toMatchObject({ sessionsStarted: 2 });

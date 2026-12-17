@@ -30,6 +30,9 @@ export type Run = {
   pullRequestUrl: string | null;
   workspacePath: string | null;
   logPath: string | null;
+  // Set by the first claim that has tracing on and kept by every later one, so a requeued run's
+  // claims share one trace. Null when no claim traced it.
+  traceId: string | null;
   // claimCount is how many times a worker took the run, requeues included. sessionsStarted is how
   // many agent sessions began: a claim adds one to both, a later session in the same claim only to
   // sessionsStarted. The claim stops handing the run out once sessionsStarted reaches
