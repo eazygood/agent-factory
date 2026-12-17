@@ -33,6 +33,4 @@ export type WorkspacePort = {
   // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
   // with how many it removed.
   removeOlderThan: (input: { days: number }) => Promise<number>;
-  // A ticket's earlier runs: their whole directories, log included.
-  removeForTicketRuns: (input: { runIds: number[] }) => Promise<void>;
 };

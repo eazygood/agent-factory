@@ -186,13 +186,5 @@ export const createWorkspaceAdapter = ({
 
       return removed;
     },
-    removeForTicketRuns: async ({ runIds }) => {
-      // Every id is checked before the first delete, so a bad one leaves nothing half-done.
-      const directories = runIds.map((runId) => runDirectory({ runId }));
-
-      for (const path of directories) {
-        await removeTree({ path });
-      }
-    },
   };
 };

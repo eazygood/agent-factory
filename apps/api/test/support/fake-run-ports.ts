@@ -94,7 +94,6 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         resetCheckout: () => Promise.resolve(),
         remove: () => Promise.resolve(),
         removeOlderThan: () => Promise.resolve(0),
-        removeForTicketRuns: () => Promise.resolve(),
         ...overrides.workspace,
       },
     }),

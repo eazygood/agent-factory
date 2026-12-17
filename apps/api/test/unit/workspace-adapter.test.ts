@@ -113,7 +113,6 @@ describe('createWorkspaceAdapter', () => {
     expect(Object.keys(port).sort()).toEqual([
       'prepare',
       'remove',
-      'removeForTicketRuns',
       'removeOlderThan',
       'resetCheckout',
     ]);

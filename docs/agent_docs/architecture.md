@@ -455,7 +455,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
 
 - **One run, in order.** `headless-worker.ts` claims through `claimNextRun`, `headless-run.ts`
   starts the heartbeat and `pipeline-manager.workClaimedHeadlessRun` does the work:
-  1. Remove the workspaces of the ticket's earlier runs, log included (best effort).
+  1. Remove the checkouts of the ticket's earlier runs, their logs stay (best effort).
   2. A repo with no checks fails here, "No checks configured for this repo", before anything is
      cloned or spent.
   3. Prepare this claim's directories (`run-<id>/claim-<n>/`) and open the run log. Record
@@ -490,7 +490,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      `pull_request_reopened` (stage `review`, unless a pull request outcome moved the ticket
      while the run was in flight) then `run_finished`, and remove every `claim-<n>/`
      directory. The log stays. A run that fails keeps its checkouts for a post-mortem (the ticket
-     page shows the path) until the ticket's next run removes them, or the retention does. A try
+     page shows the path) until the ticket's next run removes them, or the retention does. The
+     next run never removes the log: only the retention, with the rest of the run directory. A try
      that follows one which made the pull request finds it open; the event still says what the
      first try of this claim did, so a pull request this claim opened is recorded as opened, once.
      If the claim dies after opening it, the run's next claim finds it open and records an update.

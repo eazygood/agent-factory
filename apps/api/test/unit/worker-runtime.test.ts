@@ -93,7 +93,7 @@ describe('createWorkerRuntime', () => {
     expect(runtime.headless?.ports.workspace).toMatchObject({
       prepare: expect.any(Function) as unknown,
       removeOlderThan: expect.any(Function) as unknown,
-      removeForTicketRuns: expect.any(Function) as unknown,
+      remove: expect.any(Function) as unknown,
     });
   });
 

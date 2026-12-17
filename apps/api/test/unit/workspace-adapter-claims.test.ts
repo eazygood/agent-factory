@@ -177,11 +177,12 @@ describe('createWorkspaceAdapter removal with claims', () => {
     expect(await exists({ path: join(fresh, 'claim-2', 'session') })).toBe(true);
   });
 
-  it('removes the claims of a ticket run along with its log', async () => {
+  // A retry removes an earlier run's checkouts this way, and its log is what a post-mortem reads.
+  it('removes every claim of a run and keeps its log', async () => {
     const dir = await workspace.seedRun({ name: 'run-3', claims: 2 });
 
-    await workspace.adapter().removeForTicketRuns({ runIds: [3] });
+    await workspace.adapter().remove({ runId: 3 });
 
-    expect(await exists({ path: dir })).toBe(false);
+    expect(await readdir(dir)).toEqual([RUN_LOG]);
   });
 });

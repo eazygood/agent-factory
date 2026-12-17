@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -126,51 +126,5 @@ describe('createWorkspaceAdapter.removeOlderThan', () => {
     expect(removed).toBe(1);
     expect(await exists({ path: stuck })).toBe(true);
     expect(await exists({ path: next })).toBe(false);
-  });
-});
-
-describe('createWorkspaceAdapter.removeForTicketRuns', () => {
-  it('removes the named run directories whole, log included, and no other', async () => {
-    const first = await workspace.seedRun({ name: 'run-1' });
-    const second = await workspace.seedRun({ name: 'run-2' });
-    const third = await workspace.seedRun({ name: 'run-3' });
-
-    await workspace.adapter().removeForTicketRuns({ runIds: [1, 3] });
-
-    expect(await exists({ path: first })).toBe(false);
-    expect(await exists({ path: third })).toBe(false);
-    expect(await exists({ path: second })).toBe(true);
-  });
-
-  it('is not an error for a run with no directory, or for an empty list', async () => {
-    await workspace.seedRun({ name: 'run-2' });
-
-    await expect(
-      workspace.adapter().removeForTicketRuns({ runIds: [99] }),
-    ).resolves.toBeUndefined();
-    await expect(workspace.adapter().removeForTicketRuns({ runIds: [] })).resolves.toBeUndefined();
-  });
-
-  it.each([0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
-    'refuses the id %s and deletes nothing, not even the valid ids before it',
-    async (bad) => {
-      const valid = await workspace.seedRun({ name: 'run-1' });
-
-      await expect(workspace.adapter().removeForTicketRuns({ runIds: [1, bad] })).rejects.toThrow();
-      expect(await exists({ path: valid })).toBe(true);
-    },
-  );
-
-  it('keeps a path-traversal id away from rm', async () => {
-    // Unchecked, this id climbs out of the workspace root and lands on `outside`.
-    const outside = join(workspace.sandbox, 'outside');
-    const hostile = 'x/../../outside' as unknown as number;
-
-    await mkdir(outside);
-    await writeFile(join(outside, 'precious'), 'data');
-    await workspace.seedRun({ name: 'run-1' });
-
-    await expect(workspace.adapter().removeForTicketRuns({ runIds: [hostile] })).rejects.toThrow();
-    expect(await readFile(join(outside, 'precious'), 'utf8')).toBe('data');
   });
 });
