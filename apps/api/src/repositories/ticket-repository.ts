@@ -87,23 +87,47 @@ export const findOneByIssue = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
+// With `onlyFromStage` the move is decided in the same statement that bumps the ticket, so a
+// stage someone else set in between is never overwritten, and the bump still lands.
+const stageChange = ({
+  db,
+  stage,
+  onlyFromStage,
+}: {
+  db: DbExecutor;
+  stage?: TicketStage;
+  onlyFromStage?: TicketStage;
+}) => {
+  if (!stage) {
+    return {};
+  }
+
+  if (!onlyFromStage) {
+    return { stage };
+  }
+
+  return { stage: db.raw('CASE WHEN stage = ? THEN ? ELSE stage END', [onlyFromStage, stage]) };
+};
+
 // clock_timestamp(), not now(): inside a transaction now() is frozen at its start, which
 // would leave updated_at behind the events written after it.
 export const updateOne = async ({
   db,
   ticketId,
   stage,
+  onlyFromStage,
   snapshot,
 }: {
   db: DbExecutor;
   ticketId: number;
   stage?: TicketStage;
+  onlyFromStage?: TicketStage;
   snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
 }): Promise<void> => {
   await db(DbTables.Tickets)
     .where({ id: ticketId })
     .update({
-      ...(stage && { stage }),
+      ...stageChange({ db, stage, onlyFromStage }),
       ...(snapshot && { title: snapshot.title, body: snapshot.body, labels: snapshot.labels }),
       updated_at: db.raw('clock_timestamp()'),
     });

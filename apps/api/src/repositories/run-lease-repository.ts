@@ -166,9 +166,9 @@ export const failExpired = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
-// A run has no repo of its own, so the repo comes through its ticket. The repo's status is not
-// filtered: the outcome of a pull request on a disconnected repo is still a fact. The latest run
-// wins because a ticket's runs share one pull request.
+// The repo comes through the ticket, its status unfiltered: an outcome on a disconnected repo is
+// still a fact. The newest run with the number wins, as a ticket's runs share one pull request; a
+// retry in flight may not hold it yet, and that retry's end leaves the outcome's stage alone.
 export const findOneByPullRequest = async ({
   db,
   repoGithubId,

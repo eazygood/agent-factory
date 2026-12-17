@@ -35,14 +35,43 @@ const expectEndedFor = ({ cause, outcome }: { cause: Cause; outcome: Outcome }) 
 describe('workClaimedHeadlessRun: every pull request write is cleared right before it', () => {
   const db = useMigratedDatabase();
 
-  describe.each(CAUSES)('when $name lands while the lookup is awaited', (cause) => {
+  it.each(CAUSES)(
+    'pushes nothing when $name lands while the lookup before the push is awaited',
+    async (cause) => {
+      const pullRequests = fakePullRequests();
+      const outcome = await runInterrupted({
+        db,
+        cause,
+        github: (interrupt) => ({
+          ...pullRequests.github,
+          findPullRequestByBranch: interruptedAfter({
+            call: pullRequests.github.findPullRequestByBranch!,
+            interrupt,
+          }),
+        }),
+      });
+
+      expect(outcome.run?.status).toBe(cause.runStatus);
+      expect(finishedMessages({ events: outcome.events })).toEqual(cause.finishedMessages);
+      expect(outcome.fake.inputsOf('git.pushCommit')).toEqual([]);
+      expect(pullRequests.stored).toEqual([]);
+    },
+  );
+
+  describe.each(CAUSES)('when $name lands while the lookup after the push is awaited', (cause) => {
     const lookup = ({ existing }: { existing: StoredPullRequest[] }) => {
       const pullRequests = fakePullRequests({ existing });
+      let lookups = 0;
+      // The first lookup is the merge check before the push; the cause lands on the second.
       const github = (interrupt: () => Promise<void>) => ({
         ...pullRequests.github,
         findPullRequestByBranch: interruptedAfter({
           call: pullRequests.github.findPullRequestByBranch!,
-          interrupt,
+          interrupt: () => {
+            lookups += 1;
+
+            return lookups > 1 ? interrupt() : Promise.resolve();
+          },
         }),
       });
 

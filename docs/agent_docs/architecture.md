@@ -100,7 +100,8 @@ boundary, opens it, and hands the executor down.
   `runManager.recordUsage`.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
-  lags the timeline.
+  lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
+  the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
   `run-lease-manager` and the six in `managers/github/`) own no table. They call entity managers,
   and open the transaction where several writes must land together. `ticket-retry-manager` is the
@@ -353,7 +354,9 @@ sequenceDiagram
   ticket moved to `done`, or `pull_request_closed` (closed without merging) with it moved to
   `failed`. The messages carry the PR number and nothing else. Events carry the actor
   `github-webhook`, `simulated: false` and `payload { source: 'webhook', deliveryId }`. A relabel on
-  a failed ticket retries it, as the dashboard's "Try again" does.
+  a failed ticket retries it, as the dashboard's "Try again" does. The outcome is final: a retry
+  that was running when it landed (and may not hold the number yet, so the outcome lands on an
+  older run) still writes its own run and events, but leaves the stage the outcome set.
 - **Managers.** `webhook-manager`, `installation-manager`, `trigger-manager`,
   `trigger-queue-manager` and `outcome-manager` are orchestrating: they own no table
   and import only managers and `withTransaction`. `delivery-manager` is an entity manager for `deliveries`, pinned to
@@ -484,7 +487,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      review request that fails on every attempt fails the run "Publishing to GitHub failed", but
      the run keeps the pull request, so closing it still moves the ticket.
   9. Finish the run `succeeded`, write `pull_request_opened`, `pull_request_updated` or
-     `pull_request_reopened` (stage `review`) then `run_finished`, and remove every `claim-<n>/`
+     `pull_request_reopened` (stage `review`, unless a pull request outcome moved the ticket
+     while the run was in flight) then `run_finished`, and remove every `claim-<n>/`
      directory. The log stays. A run that fails keeps its checkouts for a post-mortem (the ticket
      page shows the path) until the ticket's next run removes them, or the retention does. A try
      that follows one which made the pull request finds it open; the event still says what the
@@ -573,13 +577,16 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      making a commit: a tip this run itself recorded, whose tree is already the tested tree. An
      earlier push of this run landed and its answer never came back, so that commit is pushed
      again as it is.
-  3. Gate 2 on the commit, then record it in `pushed_commits` under the fence, then push it
-     (`git push origin <sha>:refs/heads/<branch>`). The commit is recorded first so a push that
+  3. Gate 2 on the commit, then record it in `pushed_commits` under the fence. Look up the
+     branch's pull request: a merged one fails the publish here, before the push, since a push
+     onto a merged branch cannot be taken back (and recreates it if GitHub deleted it). Then push
+     it (`git push origin <sha>:refs/heads/<branch>`). The commit is recorded first so a push that
      reached GitHub but not the worker is still known on the next attempt. Nothing here is forced,
      so a branch that moved in the meantime makes the push fail instead of losing a commit.
   4. Find the newest pull request whose head is the branch, in any state. None: open one. Open:
      replace its description. Closed: replace the description and reopen it; if GitHub refuses
-     (HTTP 422, the branch was deleted), open a new one. A merged one fails the publish.
+     (HTTP 422, the branch was deleted), open a new one. One merged since the push fails the
+     publish.
   5. Request the review.
 
   The whole of it is tried `PUBLISH_ATTEMPTS` (3) times, waiting `PUBLISH_BACKOFF_MS` (5 s, then
@@ -1007,7 +1014,9 @@ commands, so the design assumes the agent's output is hostile.
   didn't make" and pushes nothing; nothing in the factory clears that, so the commit has to be
   removed or the branch deleted by hand first.
 - **A merged pull request on the branch fails the publish** ("Publishing to GitHub failed"): the
-  factory never opens a second pull request for a branch that has a merged one.
+  factory never opens a second pull request for a branch that has a merged one, and pushes
+  nothing onto it. A merge that lands between that lookup and the push still gets the push; the
+  ticket stays `done` all the same.
 - **The daily limit is counted before the insert**, for a retry as for a label, so two clicks that
   race can go one past it.
 - **`runs.pull_request_number` has no index**; the outcome lookup scans it. Fine at this scale.

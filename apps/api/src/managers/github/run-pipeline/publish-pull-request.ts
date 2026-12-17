@@ -137,29 +137,48 @@ const reopenPullRequest = async ({
   return proceed({ number, url, change: 'reopened' });
 };
 
-// One pull request per issue, found by its branch: an open one gets the new description, a closed
-// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure,
-// which a retry may get past. A stop, a lost lease or a merged pull request comes back as a
-// halted step: no retry changes any of them.
-export const upsertPullRequest = async (
-  input: PullRequestInput,
-): Promise<Step<PublishedPullRequest>> => {
-  const { ctx, prepared, token } = input;
-  const existing = await ctx.ports.github.findPullRequestByBranch({
+type BranchInput = Omit<PullRequestInput, 'reports'>;
+
+const findBranchPullRequest = ({ ctx, prepared, token }: BranchInput) =>
+  ctx.ports.github.findPullRequestByBranch({
     token,
     repo: repoSlug({ ctx }),
     branch: prepared.branch,
     ...ctx.limits,
   });
 
+// A merged pull request is final, so no retry would get past it.
+const endMerged = ({ ctx, prepared, number }: BranchInput & { number: number }) => {
+  ctx.runLog.write(`Pull request #${number} on ${prepared.branch} is already merged`);
+
+  return endRun({ ctx, message: RUN_FAILURES.publishFailed });
+};
+
+// Asked before the push: a push onto a merged branch cannot be taken back, and recreates the
+// branch when GitHub deleted it. Throws on a GitHub failure, which a retry may get past.
+export const refuseMergedPullRequest = async (input: BranchInput): Promise<Step<'not_merged'>> => {
+  const existing = await findBranchPullRequest(input);
+
+  return existing?.merged
+    ? endMerged({ ...input, number: existing.number })
+    : proceed('not_merged');
+};
+
+// One pull request per issue, found by its branch: an open one gets the new description, a closed
+// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure,
+// which a retry may get past. A stop, a lost lease or a pull request merged since the push comes
+// back as a halted step: no retry changes any of them.
+export const upsertPullRequest = async (
+  input: PullRequestInput,
+): Promise<Step<PublishedPullRequest>> => {
+  const existing = await findBranchPullRequest(input);
+
   if (existing === null) {
     return openNewPullRequest(input);
   }
 
   if (existing.merged) {
-    ctx.runLog.write(`Pull request #${existing.number} on ${prepared.branch} is already merged`);
-
-    return endRun({ ctx, message: RUN_FAILURES.publishFailed });
+    return endMerged({ ...input, number: existing.number });
   }
 
   if (existing.state === 'closed') {
@@ -172,7 +191,7 @@ export const upsertPullRequest = async (
     return updated;
   }
 
-  ctx.runLog.write(`Updated pull request ${existing.url}`);
+  input.ctx.runLog.write(`Updated pull request ${existing.url}`);
 
   return proceed({ number: existing.number, url: existing.url, change: 'updated' });
 };

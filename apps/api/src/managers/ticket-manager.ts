@@ -31,13 +31,15 @@ export const updateOne = ({
   db,
   ticketId,
   stage,
+  onlyFromStage,
   snapshot,
 }: {
   db: Knex;
   ticketId: number;
   stage?: TicketStage;
+  onlyFromStage?: TicketStage;
   snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
-}): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage, snapshot });
+}): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage, onlyFromStage, snapshot });
 
 export const findMany = ({ db, repoId }: { db: Knex; repoId: number | null }): Promise<Ticket[]> =>
   ticketRepository.findMany({ db, repoId });

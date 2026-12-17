@@ -20,6 +20,8 @@ import { readRunRow } from '../support/run-lease-fixtures.ts';
 
 const OLD_BRANCH = 'factory/issue-12-run-3';
 const OLD_NUMBER = 7;
+// The branch's pull request is looked up before the push, for a merge, and after it, to write it.
+const BEFORE_AND_AFTER_PUSH = [{ branch: BRANCH }, { branch: BRANCH }];
 
 const earlier = ({
   state,
@@ -44,7 +46,7 @@ describe('workClaimedHeadlessRun: one pull request per issue', () => {
 
     expect(run).toMatchObject({ status: 'succeeded', pullRequestNumber: 42 });
     expect(github.stored).toMatchObject([{ number: 42, head: BRANCH, state: 'open' }]);
-    expect(fake.inputsOf('github.findPullRequestByBranch')).toMatchObject([{ branch: BRANCH }]);
+    expect(fake.inputsOf('github.findPullRequestByBranch')).toMatchObject(BEFORE_AND_AFTER_PUSH);
     expect(typesOf(events)).toEqual(['pull_request_opened']);
     expect(events.find(({ type }) => type === 'pull_request_opened')?.message).toBe(
       'Pull request #42 opened',
@@ -112,7 +114,7 @@ describe('workClaimedHeadlessRun: one pull request per issue', () => {
     expect(typesOf(events)).toEqual(['pull_request_opened']);
   });
 
-  it('fails when the pull request was merged, without a wait or a second try', async () => {
+  it('fails when the pull request was merged, without a push, a wait or a second try', async () => {
     const waits = recordingWaits();
     const github = fakePullRequests({ existing: [earlier({ state: 'closed', merged: true })] });
     const { events, fake } = await runScenario({
@@ -123,7 +125,7 @@ describe('workClaimedHeadlessRun: one pull request per issue', () => {
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
     expect(waits.delays).toEqual([]);
-    expect(fake.inputsOf('git.pushCommit')).toHaveLength(1);
+    expect(fake.inputsOf('git.pushCommit')).toEqual([]);
     expect(fake.namesOf()).not.toContain('github.openPullRequest');
     expect(fake.inputsOf('github.updatePullRequest')).toEqual([]);
   });
@@ -161,7 +163,7 @@ describe('workClaimedHeadlessRun: one pull request per issue', () => {
     const run = await runHeadless({ db, claim: next, fake });
 
     expect(run).toMatchObject({ status: 'succeeded', branch: BRANCH, pullRequestNumber: 42 });
-    expect(fake.inputsOf('github.findPullRequestByBranch')).toMatchObject([{ branch: BRANCH }]);
+    expect(fake.inputsOf('github.findPullRequestByBranch')).toMatchObject(BEFORE_AND_AFTER_PUSH);
     expect(github.stored).toMatchObject([
       { number: OLD_NUMBER, head: OLD_BRANCH, body: 'older description' },
       { number: 42, head: BRANCH },

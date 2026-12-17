@@ -366,11 +366,18 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 - `github-run-pull-request.test.ts`, `-publish-clearance`, with `fake-pull-requests.ts`: the first
   publish opens a pull request, a later run updates the open one and reopens a closed one (opening a
   new one when GitHub refuses the reopen; any other reopen failure is retried and opens no second
-  pull request, `-pull-request-reopen`), a merged one fails the run at once, with no reopen, no
-  wait and no second try, a pull request opened before a crash is found by its branch, and a ticket
-  whose earlier pull request used a run-id branch gets a new one; every pull request write is cleared against a stop and a
-  lost lease right before it, so neither lands while the lookup or a refused reopen is awaited, and
-  no review is requested when a stop lands while the pull request is opened.
+  pull request, `-pull-request-reopen`), a merged one fails the run at once, with no push, no
+  reopen, no wait and no second try, a pull request opened before a crash is found by its branch,
+  and a ticket whose earlier pull request used a run-id branch gets a new one; every pull request
+  write is cleared against a stop and a lost lease right before it, so nothing is pushed when one
+  lands while the lookup before the push is awaited, neither lands while the lookup after the push
+  or a refused reopen is awaited, and no review is requested when a stop lands while the pull
+  request is opened.
+- `github-run-outcome-during-retry.test.ts`, with `outcome-during-retry-fixtures.ts`: a pull
+  request merged by hand while a retry runs leaves the ticket `done`, and the retry pushes nothing
+  and fails with the fixed publish message; one closed between the retry's reopen and its success
+  leaves the ticket `failed` and retryable, not in review. `run-end-stage.test.ts`: a run's failure
+  and its success move the ticket only out of `in_progress`, and still write the run and events.
 - `github-run-stop.test.ts`, `github-run-lease.test.ts`: a stop (operator) or a lost lease at each
   phase (first clone, agent, check, export, publish clone, commit, push, pull request) ends the run
   without the next side effect: nothing is pushed or opened after it.

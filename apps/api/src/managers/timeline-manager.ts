@@ -6,19 +6,22 @@ import * as eventManager from './event-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 
 // The only way events are written: every event also bumps the ticket's updated_at, and
-// moves its stage when the event changes it, so the board never lags the timeline.
+// moves its stage when the event changes it, so the board never lags the timeline. With
+// `onlyFromStage` the stage moves only out of that one; the event is written either way.
 export const recordEvent = async ({
   db,
   event,
   stage,
+  onlyFromStage,
 }: {
   db: Knex;
   event: NewTicketEvent;
   stage?: TicketStage;
+  onlyFromStage?: TicketStage;
 }): Promise<TicketEvent> => {
   const recorded = await eventManager.createOne({ db, event });
 
-  await ticketManager.updateOne({ db, ticketId: event.ticketId, stage });
+  await ticketManager.updateOne({ db, ticketId: event.ticketId, stage, onlyFromStage });
 
   return recorded;
 };

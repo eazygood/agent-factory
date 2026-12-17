@@ -10,6 +10,10 @@ import * as timelineManager from '../../timeline-manager.ts';
 
 export const WORKER_SOURCE = 'worker';
 
+// The stage a claim leaves the ticket in. A run's end moves the ticket only out of it: any other
+// stage was set while the run was in flight by a merged or closed pull request, and stands.
+export const CLAIMED_STAGE = 'in_progress';
+
 export const eventOf = ({
   ctx,
   type,
@@ -121,6 +125,7 @@ const failRun = ({ ctx, message }: { ctx: RunContext; message: string }): Promis
           payload: null,
         }),
         stage: 'failed',
+        onlyFromStage: CLAIMED_STAGE,
       });
 
       return run;

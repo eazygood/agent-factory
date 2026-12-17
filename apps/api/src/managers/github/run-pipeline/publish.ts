@@ -12,6 +12,7 @@ import { clearToPublish } from './publish-clearance.ts';
 import { buildPublishCommit } from './publish-commit.ts';
 import {
   carryFirstChange,
+  refuseMergedPullRequest,
   upsertPullRequest,
   type FirstPullRequest,
   type PublishedPullRequest,
@@ -63,8 +64,8 @@ const removeWorkspace = async ({ ctx }: { ctx: RunContext }): Promise<void> => {
 };
 
 // One try at everything that reaches GitHub: the commit, the push, the pull request and the review
-// request. A retry starts over from a fresh clone; a push that landed on an earlier try is
-// recognised there and not repeated as a second commit.
+// request, a merged pull request refused before the push. A retry starts over from a fresh clone;
+// a push that landed on an earlier try is recognised there and not repeated as a second commit.
 const publishAttempt = async ({
   ctx,
   prepared,
@@ -76,6 +77,20 @@ const publishAttempt = async ({
 
   if (commit.outcome !== 'done') {
     return commit;
+  }
+
+  const mergeCheck = await settle({
+    ctx,
+    what: 'pull request lookup',
+    action: () => refuseMergedPullRequest({ ctx, prepared, token }),
+  });
+
+  if (!mergeCheck.ok) {
+    return publishRetryable;
+  }
+
+  if (!mergeCheck.value.ok) {
+    return publishEnded({ run: mergeCheck.value.run });
   }
 
   const beforePush = await clearToPublish({ ctx });

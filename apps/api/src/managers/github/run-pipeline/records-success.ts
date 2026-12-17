@@ -4,7 +4,7 @@ import { withTransaction } from '../../../adapters/postgres-adapter.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { RunContext } from './context.ts';
 import type { PublishedPullRequest } from './publish-pull-request.ts';
-import { WORKER_SOURCE, eventOf, leaseOf } from './records.ts';
+import { CLAIMED_STAGE, WORKER_SOURCE, eventOf, leaseOf } from './records.ts';
 import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
 
@@ -68,6 +68,7 @@ export const succeedRun = ({
           payload: { number, url, source: WORKER_SOURCE },
         }),
         stage: 'review',
+        onlyFromStage: CLAIMED_STAGE,
       });
       await timelineManager.recordEvent({
         db: trx,
