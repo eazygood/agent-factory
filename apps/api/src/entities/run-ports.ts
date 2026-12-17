@@ -1,5 +1,6 @@
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
+import type { RunTracingPort } from './run-tracing.ts';
 import type { WorkspacePort } from './workspace-port.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
@@ -187,4 +188,5 @@ export type RunPorts = {
   janitor: ContainerJanitorPort;
   mountCheck: MountCheckPort;
   log: RunLogPort;
+  tracing: RunTracingPort;
 };

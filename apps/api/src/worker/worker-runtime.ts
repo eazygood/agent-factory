@@ -16,11 +16,15 @@ import { createDatabase } from '../adapters/postgres-adapter.ts';
 import { createRunLog } from '../adapters/run-log-adapter.ts';
 import { createSandbox } from '../adapters/sandbox-adapter.ts';
 import { createSimulatedAgent } from '../adapters/simulated-agent-adapter.ts';
+import { createLangfuseTracing } from '../adapters/tracing/langfuse-tracing-adapter.ts';
+import { createNoTracing } from '../adapters/tracing/no-tracing-adapter.ts';
 import { createWorkspaceAdapter } from '../adapters/workspace-adapter.ts';
+import { API_PREFIX } from '../api-prefix.ts';
 import { loadConfig } from '../config/index.ts';
 import type { AppConfig } from '../config/index.ts';
 import type { CodingAgent } from '../entities/coding-agent.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
+import type { RunTracingPort } from '../entities/run-tracing.ts';
 import type { Logger } from '../types.ts';
 
 const WORKER_ID_RANDOM_BYTES = 2;
@@ -30,6 +34,8 @@ const DATABASE_URL_UNREADABLE = 'DATABASE_URL is not a URL with a database name'
 const AGENT_ADD_HOSTS = ['host.docker.internal:host-gateway'];
 // Fixed on purpose: the OS error can quote the path, and the file holds a secret.
 const PRIVATE_KEY_UNREADABLE = 'Could not read the file named by GITHUB_APP_PRIVATE_KEY_PATH';
+// The API's host guard accepts loopback names only, whatever address the API binds.
+const RUN_LOG_LINK_HOST = 'localhost';
 
 const consoleLogger: Logger = {
   info: (details, message) => console.log(message, JSON.stringify(details)),
@@ -89,6 +95,19 @@ const readPrivateKey = ({ path }: { path: string }): string => {
   }
 };
 
+const tracingOf = ({ config }: { config: AppConfig }): RunTracingPort => {
+  if (!config.tracing) {
+    return createNoTracing();
+  }
+
+  return createLangfuseTracing({
+    settings: config.tracing,
+    logger: consoleLogger,
+    runLogUrlOf: ({ runId }) =>
+      `http://${RUN_LOG_LINK_HOST}:${config.apiPort}${API_PREFIX}/runs/${runId}/log`,
+  });
+};
+
 // Everything here only builds objects: no container is started and no request is made until a
 // run needs one.
 const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => {
@@ -134,6 +153,7 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
           workerId,
         }),
         log: { open: ({ path }) => createRunLog({ path }) },
+        tracing: tracingOf({ config }),
       },
       proxy,
       owner: github.owner,
@@ -144,6 +164,8 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
         github.webhookSecret,
         privateKeyPem,
         ...(config.apiToken ? [config.apiToken] : []),
+        // The public key is an identifier, not a secret.
+        ...(config.tracing ? [config.tracing.secretKey] : []),
       ],
     },
   };
