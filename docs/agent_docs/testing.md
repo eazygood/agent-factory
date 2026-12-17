@@ -7,7 +7,7 @@
 | Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` flag, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
 | Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the repair loop and its session cap (`github-run-session*`), one branch and pull request per issue and the publish retries (`github-run-publish*`, `github-run-pull-request`), the lease and its sweep, which requeues or fails a run (`run-lease*`, `headless-worker*`), the retry route (`ticket-retry*`), the recorded pushed commits, the pull request outcome (`github-outcome`), the run log route, the usage writes and the board's usage totals, orphan-container cleanup, the worker's model proxy                               |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the attempts list on the timeline, the sessions line, the session dividers and the Try again button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers and the Try again button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -606,7 +606,7 @@ been answered; a queued retry marks every board and only that ticket's timeline 
 an unexpected server error stays off the screen, an unreachable API is named, and an answer that
 breaks the contract counts as a failure and invalidates nothing. `sessions-line.test.tsx`: the
 `<n> of 3 sessions` line, and nothing before the first session or for a simulated run.
-`timeline-sessions.test.tsx`: "Try again" sits right after the Attempts table when the ticket is
+`timeline-sessions.test.tsx`: "Try again" sits right after the Runs table when the ticket is
 retryable and is absent otherwise, queueing reloads the ticket and drops it, the sessions show in
 the header, and each session start is a divider that shows only its message and keeps SIMULATED
 when the server marked it. `ticket-card.test.tsx` adds the button beside the card link and never
@@ -776,7 +776,7 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    shows `1 of 3 sessions`. The run's `claim-<n>/` directory is gone and `run.log` is there;
    `grep -c sk-ant run.log` prints 0. The card has a usage line, for example `210K tokens · $0.52`: while the agent works it grows and ends with
    `running`, and once the card is in Review the `running` is gone and, normally, there is no `≥`. The ticket
-   page lists the run under "Attempts" with its state `exact` and the model ids it used. The
+   page lists the run under "Runs" with its state `exact` and the model ids it used. The
    ids are `claude-sonnet-5-5`, with at most a Haiku beside it; an Opus or Fable entry means the pin
    did not hold. Compare the cost with the figure on the provider's usage page for the key: the
    factory's number comes from its own price table, and this is the first time it meets a real
@@ -799,7 +799,7 @@ Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default und
    `RUN_LEASE_MS` (2 minutes) after the last heartbeat, the next sweep (at the new worker's start,
    then every minute) requeues it with `The worker stopped; the run was queued again`: the card
    goes back to Queued, and a worker claims the run again and starts a `restart` session, counted as
-   `2 of 3 sessions`. Its usage line starts with `≥` and its row under "Attempts" reads `at least`,
+   `2 of 3 sessions`. Its usage line starts with `≥` and its row under "Runs" reads `at least`,
    because the first session's final usage was never written. A container the watchdog did not stop
    shows in `docker ps -a --filter label=agent-factory.managed=1`. The cleanup runs when a worker
    starts and right after a sweep that requeued or failed a run, so one that is still listed after
@@ -907,7 +907,7 @@ an error`. Only the agent container has a watchdog. A check or export container 
   `model proxy refused a request` lines were all the requests made by hand in check 9, so no real
   session was refused.
 - **The usage line in a browser.** Nobody has looked at the dashboard with these changes. Eyeball a
-  card that is `live`, `at least` and `cost unknown` at once, and the attempts table at a narrow
+  card that is `live`, `at least` and `cost unknown` at once, and the runs table at a narrow
   width. The sessions line, the session dividers on the timeline and the "Try again" button have
   not been looked at either.
 - **Pinned versions.** The Dockerfile pins Claude Code, corepack and pnpm, but the base image is

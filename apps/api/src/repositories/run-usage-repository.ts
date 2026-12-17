@@ -124,7 +124,7 @@ const toTicketUsageTotal = ({ row }: { row: UsageTotalRow }): TicketUsageTotal =
     outputTokens,
     cacheWriteTokens,
     cacheReadTokens,
-    // sum() skips a null, so a sum over an unpriced attempt would look like a real total.
+    // sum() skips a null, so a sum over an unpriced run would look like a real total.
     costUsd: row.cost_unknown || row.cost_total === null ? null : Number(row.cost_total),
     costUnknown: row.cost_unknown,
     atLeast: row.at_least,

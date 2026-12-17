@@ -625,7 +625,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
 
 A passing check records `Check "<name>" passed`.
 
-- **Errors go to the log.** Each attempt that fails passes its error to `reportError`, which
+- **Errors go to the log.** Every step that fails passes its error to `reportError`, which
   writes it to the redacted run log and the logger, never to the timeline.
 - **The run log.** `<FACTORY_WORKSPACES_DIR>/run-<id>/run.log`, mode 0600 in a 0700 directory. It
   records the agent's stream lines, container stderr (prefixed `[stderr] `) and the errors above.
@@ -912,7 +912,7 @@ the lease sweep.
 - **One state, one function.** `usageStateOf` (`entities/model-usage.ts`) gives `live`, `exact` or
   `at_least` from the run's status, `usage_incomplete`, `usage_final_at` and `unknown_calls`
   (`usage_incomplete` first). The board mediator uses it for each run; the board's SQL aggregate
-  mirrors it for `atLeast` (`AT_LEAST_SQL`), so a card and a row of the Attempts table cannot
+  mirrors it for `atLeast` (`AT_LEAST_SQL`), so a card and a row of the Runs table cannot
   disagree. `live` (`LIVE_SQL`) is read on its own: some run is running without a final write, so a
   running run with incomplete usage is both `atLeast` and `live`.
 - **The board costs one more query, not one per ticket.** `sumUsageByTicketIds`
@@ -927,15 +927,15 @@ the lease sweep.
 - **The dashboard.** `shared/UsageLine.tsx` renders a `UsageTotal` as one line, for example
   `≥ 12K tokens · ≥ $0.42 · running`: the `≥` for `atLeast` (on the tokens, and on the cost when
   it is known), "cost unknown" for `costUnknown`, "running" for `live`, each read on its own. It sits on the board card, in the table's Usage
-  column and in the timeline header. `features/timeline/AttemptList.tsx` is the Attempts table on
-  the timeline, one row per run (`AttemptRow.tsx`): tokens by kind, calls (with the unknown ones),
+  column and in the timeline header. `features/timeline/RunList.tsx` is the Runs table on
+  the timeline, one row per run (`RunRow.tsx`): tokens by kind, calls (with the unknown ones),
   the models, cost, billing and state, or "No usage yet" for a run that never started the
   agent. Its State column says `running`, `at least` or `exact`.
 
 ### Deferred
 
 - **The model pin is advisory.** `FACTORY_AGENT_MODEL` becomes `ANTHROPIC_MODEL`; Claude Code may
-  still send a Haiku request for background work. The Models column of the Attempts table shows
+  still send a Haiku request for background work. The Models column of the Runs table shows
   what was really called.
 - **No spend limits.** The proxy meters and never refuses a call for cost; a run is bounded only by
   its turns, its time and the key's own spend limit.

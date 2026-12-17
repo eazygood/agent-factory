@@ -102,7 +102,7 @@ describe('createGithubApp.updatePullRequest', () => {
     token: INSTALLATION_TOKEN,
     repo: 'acme/widgets',
     number: 42,
-    body: 'Closes #12, second attempt',
+    body: 'Closes #12, second try',
     reopen: false,
   };
 
@@ -118,7 +118,7 @@ describe('createGithubApp.updatePullRequest', () => {
       ...COMMON_HEADERS,
       Authorization: `Bearer ${INSTALLATION_TOKEN}`,
     });
-    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second attempt' });
+    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second try' });
   });
 
   it('also sets the state to open when it reopens the pull request', async () => {
@@ -126,7 +126,7 @@ describe('createGithubApp.updatePullRequest', () => {
 
     await app.updatePullRequest({ ...input, reopen: true });
 
-    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second attempt', state: 'open' });
+    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second try', state: 'open' });
   });
 
   it('refuses a repository that is not owner/name before any request is made', async () => {

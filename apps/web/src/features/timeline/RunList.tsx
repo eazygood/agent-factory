@@ -1,23 +1,23 @@
 import type { RunSummary } from '@agent-factory/contracts';
 
 import { usageCopy } from '../../shared/usage-copy.ts';
-import styles from './AttemptList.module.css';
-import { AttemptRow } from './AttemptRow.tsx';
+import styles from './RunList.module.css';
+import { RunRow } from './RunRow.tsx';
 
-const { attempts } = usageCopy;
+const { runs: copy } = usageCopy;
 
 // The API sends the runs newest first, so the order is kept as it comes.
-export const AttemptList = ({ runs }: { runs: RunSummary[] }) => (
-  <section className={styles.attempts}>
-    <h2 className={styles.title}>{attempts.title}</h2>
+export const RunList = ({ runs }: { runs: RunSummary[] }) => (
+  <section className={styles.runs}>
+    <h2 className={styles.title}>{copy.title}</h2>
     {runs.length === 0 ? (
-      <p className={styles.empty}>{attempts.empty}</p>
+      <p className={styles.empty}>{copy.empty}</p>
     ) : (
       <div className={styles.wrapper}>
-        <table aria-label={attempts.title} className={styles.table}>
+        <table aria-label={copy.title} className={styles.table}>
           <thead>
             <tr>
-              {attempts.columns.map((label) => (
+              {copy.columns.map((label) => (
                 <th key={label} scope="col">
                   {label}
                 </th>
@@ -26,7 +26,7 @@ export const AttemptList = ({ runs }: { runs: RunSummary[] }) => (
           </thead>
           <tbody>
             {runs.map((run) => (
-              <AttemptRow key={run.id} run={run} />
+              <RunRow key={run.id} run={run} />
             ))}
           </tbody>
         </table>

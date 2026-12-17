@@ -39,15 +39,15 @@ const timelineItems = async () =>
   within(await screen.findByRole('list', { name: 'Timeline' })).getAllByRole('listitem');
 
 describe('Try again on the ticket page', () => {
-  it('sits right after the attempt list when the ticket is retryable', async () => {
+  it('sits right after the run list when the ticket is retryable', async () => {
     stubApi({ [TICKET_ROUTE]: respondOk({ body: buildTimeline({ retryable: true }) }) });
     renderTimeline();
 
-    const attempts = await screen.findByRole('table', { name: 'Attempts' });
+    const runs = await screen.findByRole('table', { name: 'Runs' });
     const button = screen.getByRole('button', { name: 'Try again' });
     const timeline = screen.getByRole('list', { name: 'Timeline' });
 
-    expect(attempts.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(runs.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(button.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -55,7 +55,7 @@ describe('Try again on the ticket page', () => {
     stubApi({ [TICKET_ROUTE]: respondOk({ body: buildTimeline({ retryable: false }) }) });
     renderTimeline();
 
-    await screen.findByRole('table', { name: 'Attempts' });
+    await screen.findByRole('table', { name: 'Runs' });
 
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });

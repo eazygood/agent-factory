@@ -28,8 +28,8 @@ const renderTimeline = ({ timeline }: { timeline: TicketTimeline }) => {
   return renderInRouter(<TimelineScreen ticketId={TICKET_ID} />);
 };
 
-describe('the attempts on the timeline screen', () => {
-  it('lists every attempt, newest first, below the header', async () => {
+describe('the runs on the timeline screen', () => {
+  it('lists every run, newest first, below the header', async () => {
     const runs = [
       buildRun({ id: 5, usage: buildRunUsage({ state: 'live' }) }),
       buildRun({ id: 3, status: 'failed', usage: null }),
@@ -39,7 +39,7 @@ describe('the attempts on the timeline screen', () => {
       timeline: buildTimeline({ runs, usageTotal: buildUsageTotal({ live: true }) }),
     });
 
-    const table = await screen.findByRole('table', { name: 'Attempts' });
+    const table = await screen.findByRole('table', { name: 'Runs' });
     const [, ...rows] = within(table).getAllByRole('row');
 
     expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
@@ -67,10 +67,10 @@ describe('the attempts on the timeline screen', () => {
     expect(within(header!).queryByText(/tokens/)).toBeNull();
   });
 
-  it('shows the empty state when the ticket has no attempts', async () => {
+  it('shows the empty state when the ticket has no runs', async () => {
     renderTimeline({ timeline: buildTimeline({ runs: [], usageTotal: null }) });
 
-    expect(await screen.findByText('No attempts yet.')).toBeVisible();
+    expect(await screen.findByText('No runs yet.')).toBeVisible();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

@@ -24,7 +24,7 @@ const COMBINATIONS = (['running', 'succeeded', 'failed'] as const).flatMap((stat
   ),
 );
 
-describe('the state of an attempt on the board', () => {
+describe('the state of a run on the board', () => {
   const { app } = useApiApp();
   const db = () => app().db;
 
@@ -33,7 +33,7 @@ describe('the state of an attempt on the board', () => {
     async ({ status, finalWritten, unknownCalls, usageIncomplete }) => {
       const { ticketId, runIds } = await seedTicket({
         db: db(),
-        attempts: [
+        runs: [
           {
             usage: usageOf({ unknownCalls }),
             write: finalWritten ? 'final' : 'live',
@@ -68,7 +68,7 @@ describe('the state of an attempt on the board', () => {
   it('an incomplete run is at least for good', async () => {
     const { ticketId, runIds } = await seedTicket({
       db: db(),
-      attempts: [{ usage: usageOf(), write: 'final', end: 'succeeded' }],
+      runs: [{ usage: usageOf(), write: 'final', end: 'succeeded' }],
     });
 
     await db()(DbTables.Runs).where({ id: runIds[0] }).update({ usage_incomplete: true });
@@ -84,7 +84,7 @@ describe('the state of an attempt on the board', () => {
   it('treats a run with agent_started_at but no billing as one that never started', async () => {
     const { ticketId, runIds } = await seedTicket({
       db: db(),
-      attempts: [{ usage: usageOf() }],
+      runs: [{ usage: usageOf() }],
     });
 
     await db()(DbTables.Runs).where({ id: runIds[0] }).update({ billing: null });

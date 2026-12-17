@@ -90,7 +90,7 @@ export const findTimeline = async ({
     throw new TicketNotFoundError({ ticketId });
   }
 
-  // Every attempt, newest first: the card shows the latest, the timeline all of them.
+  // Every run, newest first: the card shows the latest, the timeline all of them.
   const [[entry], events, runs] = await Promise.all([
     toEntries({ db, tickets: [ticket] }),
     eventManager.findMany({ db, ticketId }),

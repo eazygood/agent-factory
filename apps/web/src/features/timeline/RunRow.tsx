@@ -2,21 +2,21 @@ import type { RunSummary, RunUsage } from '@agent-factory/contracts';
 
 import { usageCopy } from '../../shared/usage-copy.ts';
 import { formatTokens, formatUsd } from '../../shared/usage-format.ts';
-import styles from './AttemptList.module.css';
+import styles from './RunList.module.css';
 
-const { attempts } = usageCopy;
+const { runs: copy } = usageCopy;
 const RUN_COLUMN_COUNT = 1;
-const USAGE_COLUMN_COUNT = attempts.columns.length - RUN_COLUMN_COUNT;
+const USAGE_COLUMN_COUNT = copy.columns.length - RUN_COLUMN_COUNT;
 
 const callsText = ({ usage }: { usage: RunUsage }) =>
   usage.unknownCalls > 0
-    ? attempts.callsWithUnknown({
+    ? copy.callsWithUnknown({
         modelCalls: usage.modelCalls,
         unknownCalls: usage.unknownCalls,
       })
     : String(usage.modelCalls);
 
-const AttemptCells = ({ usage }: { usage: RunUsage }) => (
+const UsageCells = ({ usage }: { usage: RunUsage }) => (
   <>
     <td>{formatTokens({ tokens: usage.inputTokens })}</td>
     <td>{formatTokens({ tokens: usage.outputTokens })}</td>
@@ -32,15 +32,15 @@ const AttemptCells = ({ usage }: { usage: RunUsage }) => (
   </>
 );
 
-export const AttemptRow = ({ run }: { run: RunSummary }) => (
+export const RunRow = ({ run }: { run: RunSummary }) => (
   <tr>
-    <th scope="row">{attempts.run({ id: run.id })}</th>
+    <th scope="row">{copy.run({ id: run.id })}</th>
     {run.usage === null ? (
       <td colSpan={USAGE_COLUMN_COUNT} className={styles.noUsage}>
         {usageCopy.noUsage}
       </td>
     ) : (
-      <AttemptCells usage={run.usage} />
+      <UsageCells usage={run.usage} />
     )}
   </tr>
 );

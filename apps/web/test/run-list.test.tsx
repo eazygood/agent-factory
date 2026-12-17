@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { AttemptList } from '../src/features/timeline/AttemptList.tsx';
+import { RunList } from '../src/features/timeline/RunList.tsx';
 import { buildRun } from './run-fixtures.ts';
 import { buildRunUsage } from './usage-fixtures.ts';
 
@@ -13,7 +13,7 @@ const cellTexts = ({ row }: { row: HTMLElement }) =>
     .getAllByRole('cell')
     .map((cell) => cell.textContent);
 
-describe('AttemptList', () => {
+describe('RunList', () => {
   it('one row per run with input, output, cache write, cache read, calls, models, cost, billing, state', () => {
     const newest = buildRun({ id: 5, usage: buildRunUsage() });
     const oldest = buildRun({
@@ -32,7 +32,7 @@ describe('AttemptList', () => {
       }),
     });
 
-    render(<AttemptList runs={[newest, oldest]} />);
+    render(<RunList runs={[newest, oldest]} />);
 
     const [, ...rows] = screen.getAllByRole('row');
 
@@ -65,7 +65,7 @@ describe('AttemptList', () => {
   });
 
   it('labels every column', () => {
-    render(<AttemptList runs={[buildRun({ usage: buildRunUsage() })]} />);
+    render(<RunList runs={[buildRun({ usage: buildRunUsage() })]} />);
 
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
       'Run',
@@ -79,11 +79,11 @@ describe('AttemptList', () => {
       'Billing',
       'State',
     ]);
-    expect(screen.getByRole('heading', { level: 2, name: 'Attempts' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Runs' })).toBeVisible();
   });
 
   it('a run with usage null shows No usage', () => {
-    render(<AttemptList runs={[buildRun({ id: 4, usage: null })]} />);
+    render(<RunList runs={[buildRun({ id: 4, usage: null })]} />);
 
     const row = rowOf({ run: 4 });
 
@@ -94,7 +94,7 @@ describe('AttemptList', () => {
 
   it('reads the unknown calls only when there are any', () => {
     render(
-      <AttemptList
+      <RunList
         runs={[
           buildRun({ id: 5, usage: buildRunUsage({ modelCalls: 14, unknownCalls: 2 }) }),
           buildRun({ id: 3, usage: buildRunUsage({ modelCalls: 9, unknownCalls: 0 }) }),
@@ -111,13 +111,13 @@ describe('AttemptList', () => {
     ['at_least', 'at least'],
     ['exact', 'exact'],
   ] as const)('reads the %s state as "%s"', (state, text) => {
-    render(<AttemptList runs={[buildRun({ id: 5, usage: buildRunUsage({ state }) })]} />);
+    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ state }) })]} />);
 
     expect(within(rowOf({ run: 5 })).getByText(text)).toBeVisible();
   });
 
   it('reads a null cost as cost unknown', () => {
-    render(<AttemptList runs={[buildRun({ id: 5, usage: buildRunUsage({ costUsd: null }) })]} />);
+    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ costUsd: null }) })]} />);
 
     const cells = cellTexts({ row: rowOf({ run: 5 }) });
 
@@ -126,7 +126,7 @@ describe('AttemptList', () => {
   });
 
   it('shows a dash for a run that called no model', () => {
-    render(<AttemptList runs={[buildRun({ id: 5, usage: buildRunUsage({ models: [] }) })]} />);
+    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ models: [] }) })]} />);
 
     expect(cellTexts({ row: rowOf({ run: 5 }) })[5]).toBe('—');
   });
@@ -134,19 +134,17 @@ describe('AttemptList', () => {
   it('renders a model id as plain text', () => {
     const hostile = '<img src=x onerror="alert(1)">';
 
-    render(
-      <AttemptList runs={[buildRun({ id: 5, usage: buildRunUsage({ models: [hostile] }) })]} />,
-    );
+    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ models: [hostile] }) })]} />);
 
     expect(within(rowOf({ run: 5 })).getByText(hostile)).toBeVisible();
     expect(document.querySelector('img')).toBeNull();
   });
 
-  it('shows an empty state and no table when the ticket has no attempts yet', () => {
-    render(<AttemptList runs={[]} />);
+  it('shows an empty state and no table when the ticket has no runs yet', () => {
+    render(<RunList runs={[]} />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Attempts' })).toBeVisible();
-    expect(screen.getByText('No attempts yet.')).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Runs' })).toBeVisible();
+    expect(screen.getByText('No runs yet.')).toBeVisible();
     expect(screen.queryByRole('table')).toBeNull();
   });
 });

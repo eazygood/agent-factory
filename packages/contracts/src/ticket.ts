@@ -69,7 +69,7 @@ export type TimelineEvent = z.infer<typeof TimelineEventSchema>;
 export const TicketTimelineSchema = z.object({
   ticket: TicketCardSchema.omit({ latestEvent: true }),
   events: z.array(TimelineEventSchema),
-  // Every attempt, newest first; the ticket's currentRun is the first.
+  // Every run, newest first; the ticket's currentRun is the first.
   runs: z.array(RunSummarySchema),
 });
 

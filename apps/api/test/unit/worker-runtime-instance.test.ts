@@ -43,10 +43,10 @@ describe('instanceIdOf', () => {
   });
 
   it('refuses a URL that does not parse, without quoting it', () => {
-    const attempt = () =>
+    const build = () =>
       instanceIdOf({ databaseUrl: 'agent_factory:hunter2@not a url', hostname: HOST });
 
-    expect(attempt).toThrow('DATABASE_URL is not a URL with a database name');
-    expect(attempt).not.toThrow(/hunter2/);
+    expect(build).toThrow('DATABASE_URL is not a URL with a database name');
+    expect(build).not.toThrow(/hunter2/);
   });
 });

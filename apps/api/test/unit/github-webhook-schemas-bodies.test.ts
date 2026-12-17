@@ -18,9 +18,9 @@ const parse = ({ event, payload }: { event: string; payload: unknown }) =>
 const parseText = ({ event, text }: { event: string; text: string }) =>
   parseGithubWebhook({ event, rawBody: Buffer.from(text) });
 
-const thrownBy = (attempt: () => unknown): unknown => {
+const thrownBy = (call: () => unknown): unknown => {
   try {
-    attempt();
+    call();
   } catch (error) {
     return error;
   }
@@ -70,15 +70,15 @@ describe('parseGithubWebhook bodies', () => {
   });
 
   it('puts neither payload text nor a parser message in the error', () => {
-    const attempts = [
+    const calls = [
       () => parseText({ event: 'push', text: 'SECRET-not-json' }),
       () => parseText({ event: 'push', text: '["SECRET-array"]' }),
       () =>
         parse({ event: 'installation', payload: { action: 'created', installation: 'SECRET' } }),
     ];
 
-    for (const attempt of attempts) {
-      const error = thrownBy(attempt);
+    for (const call of calls) {
+      const error = thrownBy(call);
 
       expect(error).toBeInstanceOf(InvalidWebhookPayloadError);
       expect(error).toMatchObject({ code: 'invalid_request', statusCode: 400, cause: undefined });

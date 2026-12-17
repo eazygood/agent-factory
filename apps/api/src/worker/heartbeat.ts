@@ -18,7 +18,7 @@ export const startHeartbeat = ({
   let stopped = false;
   let inFlight: Promise<void> | null = null;
 
-  const attemptRenewal = async (): Promise<RenewalOutcome> => {
+  const tryRenewal = async (): Promise<RenewalOutcome> => {
     try {
       return (await renew()) ? 'held' : 'lost';
     } catch (error) {
@@ -42,7 +42,7 @@ export const startHeartbeat = ({
   // inFlight is cleared whatever happens, or every later tick would be skipped for good.
   const renewOnce = async (): Promise<void> => {
     try {
-      const outcome = await attemptRenewal();
+      const outcome = await tryRenewal();
 
       inFlight = null;
 

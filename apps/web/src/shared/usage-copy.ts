@@ -18,9 +18,9 @@ export const usageCopy = {
     at_least: 'at least',
     exact: 'exact',
   } satisfies Record<UsageState, string>,
-  attempts: {
-    title: 'Attempts',
-    empty: 'No attempts yet.',
+  runs: {
+    title: 'Runs',
+    empty: 'No runs yet.',
     columns: [
       'Run',
       'Input',
