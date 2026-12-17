@@ -1,5 +1,51 @@
 name: agent-factory
 
+# Langfuse, for agent tracing (AF-12), is opt-in: every service below it has the `tracing` profile,
+# so `docker compose up -d --wait postgres` and the tests never start it. Start it with
+# `pnpm tracing:up`. It is based on Langfuse's official v3 docker-compose.yml and needs about 4 GB
+# of memory in total: see "Colima memory" in the README before the first start.
+#
+# Everything is for one local instance reachable from this machine only: only langfuse-web
+# publishes a port, on 127.0.0.1, and the passwords, salts and keys below are placeholders, not
+# secrets. Do not reuse this file's values anywhere that is reachable from a network. Langfuse's
+# own project, user and API keys are not here: create them in its UI (README, "Tracing").
+#
+# Each value that two services must agree on (a password, a bucket) is written out in both places
+# instead of interpolated, because compose also reads the factory's `.env` for interpolation and
+# a generic name such as REDIS_AUTH in it would silently change one side.
+
+x-langfuse-env: &langfuse-env
+  NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-3100}
+  DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
+  SALT: local-only-salt
+  ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+  # Langfuse sends anonymous usage statistics by default; a local instance has no reason to.
+  TELEMETRY_ENABLED: 'false'
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: clickhouse
+  CLICKHOUSE_CLUSTER_ENABLED: 'false'
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  # The media endpoint is the address a browser would upload to. MinIO publishes no port here, so
+  # browser-side media upload does not work; the worker exports no media, so nothing needs it.
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9090
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  REDIS_HOST: redis
+  REDIS_PORT: '6379'
+  REDIS_AUTH: myredissecret
+
 services:
   postgres:
     image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
@@ -22,5 +68,118 @@ services:
       retries: 20
       start_period: 10s
 
+  langfuse-web:
+    profiles: [tracing]
+    image: langfuse/langfuse:3.227.1@sha256:314f4d79d6761299e4299dc646943f01bfabbc1daff286ab818245549aa5e9d6
+    depends_on: &langfuse-depends-on
+      langfuse-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: local-only-nextauth-secret
+    ports:
+      # 3100, not 3000: the factory API is on 3000.
+      - '127.0.0.1:${LANGFUSE_PORT:-3100}:3000'
+    healthcheck:
+      # Official v3 compose has none. The first start runs the Postgres and ClickHouse migrations
+      # before the server listens, which takes minutes on a small VM, hence the long retry window.
+      # The probe uses $HOSTNAME because Next.js binds to it, not to 127.0.0.1.
+      test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3000/api/public/health']
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  langfuse-worker:
+    profiles: [tracing]
+    image: langfuse/langfuse-worker:3.227.1@sha256:02c87eda9a9c6be5b3bf9a78041db86f06bad568d9dd434be3b3c1159f8d0579
+    depends_on: *langfuse-depends-on
+    environment: *langfuse-env
+    healthcheck:
+      # Official v3 compose has none. The worker's health route is on its own port, 3030.
+      test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3030/api/health']
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  langfuse-postgres:
+    profiles: [tracing]
+    image: postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - langfuse-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U langfuse -d langfuse']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  clickhouse:
+    profiles: [tracing]
+    image: clickhouse/clickhouse-server:26.3.62.3@sha256:de3e47c64078aa196dae2349e048fc98ba81947f651f5c20e06e46baea8ae40a
+    user: '101:101'
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse-clickhouse-data:/var/lib/clickhouse
+      - langfuse-clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  minio:
+    profiles: [tracing]
+    image: cgr.dev/chainguard/minio:latest@sha256:2ef0154c31a4a98c80a338a39776e8797c13068bcfd9313fa77b8de95584fae5
+    entrypoint: sh
+    # Creates the `langfuse` bucket the event and media uploads name, then starts the server.
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes:
+      - langfuse-minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  redis:
+    profiles: [tracing]
+    image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    command: --requirepass myredissecret --maxmemory-policy noeviction
+    volumes:
+      - langfuse-redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   postgres-data:
+  langfuse-postgres-data:
+  langfuse-clickhouse-data:
+  langfuse-clickhouse-logs:
+  langfuse-minio-data:
+  langfuse-redis-data:

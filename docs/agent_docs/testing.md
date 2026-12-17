@@ -2,12 +2,12 @@
 
 ## Levels
 
-| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ----------- | --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` and `hasMergeConflicts` flags, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers, the Try again button and the merge conflicts badge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------- | --------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` and `hasMergeConflicts` flags, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor), and tracing (the span tree, its costs and guard, the Langfuse exporter, the tracing config) |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers, the Try again button and the merge conflicts badge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Integration covers:
 
@@ -26,7 +26,10 @@ Integration covers:
   and timeline output (`board-merge-conflicts`);
 - the recorded pushed commits, the pull request outcome (`github-outcome`) and the run log route;
 - the usage writes and the board's usage totals, orphan-container cleanup and the worker's model
-  proxy.
+  proxy;
+- tracing: the `runs.trace_id` column and its claim (`run-trace-id`), a traced run's spans and what
+  they may carry (`github-run-tracing*`), the worker's flush at shutdown (`headless-worker-tracing`)
+  and the trace link on the run summary (`run-summary-fields`).
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -556,6 +559,64 @@ Integration tests, over Postgres:
   is only logged; a container labelled with a worker that no longer owns its run is an orphan; the
   selection reads every run in one query and never writes.
 
+## Tracing tests
+
+Nothing here needs Docker, a Langfuse or a model key. The span tests keep spans in memory
+(`trace-capture.ts`: `captureTraces()` is the real OpenTelemetry adapter over an in-memory
+exporter); the adapter tests send the real OTLP request to `fake-langfuse.ts`, a local HTTP server
+that `accept`s, `refuse`s with a body nobody should log, or never answers (`hang`). That fake is
+the only stand-in for Langfuse, so it shows what the exporter sends, not what Langfuse does with it
+(see [Tracing (manual acceptance)](#tracing-manual-acceptance)).
+
+Unit tests, no database:
+
+- `claim-trace-tree.test.ts`: a run is claim, then session, then its model calls and checks, then
+  publish; a repair run has a second session of kind `repair`; two claims of one run are sibling
+  claim spans in one trace; ending the claim closes a session that is still open; a trace id is 32
+  lowercase hex digits, a new one each call.
+- `claim-trace-costs.test.ts`: a priced call carries its tokens, model and cost; an unknown-price
+  call carries no model name and no cost, and a call whose usage was not read carries neither usage
+  nor cost; the session, claim and trace totals are metadata, never a cost field; a session with an
+  unknown call or a lost final write, and a trace that is not `exact`, are marked cost incomplete.
+- `claim-trace-guard.test.ts`: a span processor that throws never reaches the caller; no exported
+  attribute is free text.
+- `otel-run-tracing-shutdown.test.ts`: a span processor that never finishes holds shutdown for its
+  bound and no longer, and one that finishes at once leaves no timer behind.
+- `langfuse-tracing-adapter.test.ts`: spans go to `/api/public/otel/v1/traces` with Basic auth; a
+  base URL with a trailing slash gives the same path; a refusing Langfuse logs a fixed message and
+  nothing it said; a hanging one cannot hold shutdown past its bound or slow the recording.
+- `config-tracing.test.ts`: no Langfuse variable means tracing and links are off, blank counts as
+  unset, the three worker variables are all or none, a project id needs a base URL, a base URL that
+  is not http or https is refused, and a headless worker with links but no keys refuses to start.
+- `worker-runtime-tracing.test.ts`: a headless worker without Langfuse hands out no trace id, and
+  with it does; the secret key is on the run log's redaction list; a simulated worker is not
+  stopped by links alone; the run log link in a trace uses `localhost` and the API port.
+- `model-proxy-call-handoff.test.ts`: each metered call reaches `onCall` with its times, model,
+  tokens and cost, after `onUsage` has it; a call whose usage cannot be read arrives as unknown;
+  an `onCall` that throws changes nothing the agent sees.
+
+Integration tests (Postgres):
+
+- `run-trace-id.test.ts`: the migration adds a nullable `trace_id` that takes only 32 hex digits; a
+  claim stores its trace id, a later claim keeps the first, and a claim without tracing neither sets
+  nor erases it.
+- `github-run-tracing.test.ts`: a passing run is one claim, one session with its calls and checks,
+  and publish; a run whose check fails once has a repair session; a run claimed without a trace id
+  records nothing; a lost lease ends the claim as `lease_lost`; a tracer whose every method throws
+  leaves the run's outcome and events unchanged.
+- `github-run-tracing-allowlist.test.ts`: a fake secret and the issue's title and body are planted
+  in the issue, the agent's log, its final message and errors and a failing check's output; none
+  of them is in any exported span.
+- `headless-worker-tracing.test.ts`: a worker's claim stores a trace id, and the worker flushes its
+  traces after the proxy has stopped, on the normal path and when its loop throws.
+- `run-summary-fields.test.ts`: `traceUrl` is null without Langfuse configuration or without a
+  trace id, and otherwise `<base>/project/<project id>/traces/<trace id>` with no doubled slash.
+
+The contract (`packages/contracts/test/ticket.test.ts`) takes `http` and `https` trace links and
+null, and refuses `javascript:` and anything that is not a URL. `run-links-trace.test.tsx` (web)
+shows "Open trace" in a new tab beside "View log", shows nothing without a trace, and never turns a
+`javascript:` URL into a link.
+
 ## Concurrency tests
 
 Dedupe and claiming are tested against real Postgres, because a mock cannot prove a constraint
@@ -1041,6 +1102,73 @@ an error`. Only the agent container has a watchdog. A check or export container 
   `node:26-slim` by major version with no digest, so a rebuilt image can differ.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`**, and killing git does not kill what it
   started.
+
+## Tracing (manual acceptance)
+
+The tracing tests stand in for Langfuse with a local server that records what it is sent. This
+list is what that cannot prove, so run it against a real Langfuse and the private test repo
+before trusting a trace. **It has not been run.** The compose profile started its infrastructure
+but never reached a healthy Langfuse on the 2 GiB Colima VM it was written on (see
+[Colima memory](../../README.md#colima-memory) in the README), so give Colima 8 GB first.
+
+Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test
+repo. Set up as in [Set up](#set-up) for the headless worker, then
+[Create a project and keys](../../README.md#create-a-project-and-keys) in the README.
+
+**If any step or item below fails, stop and bring it back.** Do not patch the exporter or the
+compose file to make it pass: a trace that looks right only after a workaround is the thing this
+acceptance exists to catch.
+
+### Procedure
+
+Each result stays "not yet run" until someone has run the step against a real Langfuse and written
+down what they saw.
+
+1. **Start Langfuse.** `pnpm tracing:up`, open `http://127.0.0.1:3100`, create a project and a key
+   pair, put the four `LANGFUSE_*` variables in `.env`, restart `pnpm dev` and the worker. Result:
+   not yet run.
+2. **A clear issue to a pull request.** Open the trace from the ticket page ("Open trace" beside
+   "View log"): the session, its model calls (as generations) and the checks are there, and the
+   claim span carries the pull request's number and URL. Result: not yet run.
+3. **The cost matches, and a killed worker is marked.** For that run, the cost in Langfuse (the
+   calls' costs summed, and the totals in the metadata) equals the dashboard's cost. Then `kill -9`
+   a worker while its agent is running: the requeued run's trace may be partial for the first
+   claim, carries the cost incomplete marker (`costIncomplete`), and the dashboard shows "at
+   least". Result: not yet run.
+4. **A check that fails once.** The trace shows the repair session, of kind `repair`, after the
+   session that ended with the failed check. Result: not yet run.
+5. **Nothing the issue wrote.** Put a fake secret in the issue's body, then search the trace's
+   exported data for the issue's title, its body and that secret, for example by fetching
+   `GET /api/public/traces/<trace id>` with the project's keys as Basic auth and looking in the
+   web page too: none of them appears anywhere. Result: not yet run.
+6. **Langfuse stopped mid-run.** `pnpm tracing:down` while a run is in its agent session: the run
+   finishes as it would have, and the worker's log has the fixed `trace export failed` line, with a
+   span count and nothing Langfuse said. Start Langfuse again afterwards. Result: not yet run.
+7. **Langfuse variables unset.** Remove them from `.env` and restart: no "Open trace" link on the
+   dashboard, a new run is claimed and finishes, and runs claimed before still show no link.
+   Result: not yet run.
+
+### What only a real Langfuse can show
+
+Look for these during the steps above. None is covered by a test, and until a real Langfuse has
+run, each is an assumption taken from Langfuse's documentation.
+
+1. **The trace link.** `<base>/project/<project id>/traces/<trace id>` opens the trace. The API
+   builds this URL itself; no test can know whether Langfuse routes it.
+2. **The claim at the root.** The claim span has a remote parent that does not exist (a made-up
+   span id, so every claim of a run joins one trace). Langfuse must show it at the root of the
+   trace, with the sessions under it, and not drop it or hide its children.
+3. **No invented cost.** A call whose price the factory does not know is sent with no model name
+   and no cost. Langfuse must show it with no cost, and not infer one from the tokens.
+4. **Numbers and booleans in metadata.** The cost totals (`costUsd`) and `costIncomplete` are
+   sent as a number and a boolean. Langfuse's documentation types metadata values as strings, so
+   check that they are kept and shown, and not dropped or turned into something else.
+5. **Basic auth on the OTLP endpoint.** The endpoint accepts the public key and the secret key as
+   Basic auth. The test server only checks that the header is sent.
+6. **The ingestion header.** The exporter sends `x-langfuse-ingestion-version: 4`, which only
+   Langfuse v4 needs to show a directly sent span at once. The compose pins v3.227.1, so on it the
+   header should be harmless; say whether it was, and if the compose is moved to v4, whether it
+   matters.
 
 ## Running
 

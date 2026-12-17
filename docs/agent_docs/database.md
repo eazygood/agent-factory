@@ -69,6 +69,7 @@ erDiagram
         int claim_count "default 0, how many times a worker claimed the run"
         text_array pushed_commits "default empty, append-only"
         boolean usage_incomplete "default false"
+        text trace_id "nullable, 32 hex digits, the first traced claim sets it"
     }
     events {
         bigserial id PK
@@ -102,7 +103,8 @@ headless run reads `default_branch` when it is set and asks GitHub when it is no
 columns `branch`, `pull_request_*`, `workspace_path` and `log_path` are written by the headless
 worker, each as a [fenced write](#fenced-writes-and-the-lease). The four session columns
 (`sessions_started`, `claim_count`, `pushed_commits`, `usage_incomplete`) are in
-[Sessions on runs](#sessions-on-runs), the usage columns in [their own section](#usage-on-runs).
+[Sessions on runs](#sessions-on-runs), the usage columns in [their own section](#usage-on-runs) and
+`trace_id` in [Trace id on runs](#trace-id-on-runs).
 
 `tickets.has_merge_conflicts` is a fact about the pull request the ticket is in review with, so
 only a ticket in `review` can have it. The worker sets and clears it with one conditional `UPDATE`
@@ -111,7 +113,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Seven migrations build the schema:
+Eight migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -131,6 +133,9 @@ Seven migrations build the schema:
   (`NOT NULL`, default `false`, so no backfill) and widens the `events.type` check with
   `pull_request_conflicted` and `pull_request_conflicts_cleared`. Its `down` refuses, naming the
   count, while any event of those two types exists.
+- `apps/api/migrations/20261217000002_run_trace_id.ts` adds the nullable `runs.trace_id` and its
+  format `CHECK` ([below](#trace-id-on-runs)). It adds no index, no event type and no table, and
+  needs no backfill.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -159,6 +164,7 @@ values in
 | `ON DELETE CASCADE` on every foreign key                                          | A ticket's runs and events go with it.                                                                                                                                                                                |
 | `runs.pushed_commits` append-only                                                 | The foreign-commit check treats a commit on the branch as the factory's only if some run of the ticket recorded it. See below.                                                                                        |
 | `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                                                      |
+| `runs_trace_id_format` `CHECK` on `trace_id`                                      | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).     |
 
 Every time column is `timestamptz`. `pg` parses it into a correct JS `Date`.
 
@@ -293,6 +299,31 @@ tickets). It counts only runs whose `agent_started_at` and `billing` are set. Th
 `atLeast` when any run is, `live` when any run is, and its cost is null when any run's
 cost is null, because a sum with a hole in it is not a lower bound. The SQL repeats `usageStateOf`
 (`AT_LEAST_SQL`, `LIVE_SQL`); a test holds the two together.
+
+## Trace id on runs
+
+`runs.trace_id` names the one trace that a run's claims, sessions, model calls and checks are
+exported into (see [Tracing](architecture.md#tracing)). The headless worker offers a fresh id with
+every claim, and the claim statement keeps the one the run already has:
+`trace_id = COALESCE(trace_id, ?)` in `CLAIM_NEXT_QUEUED_SQL`. It is written in the same statement
+that sets `status = 'running'` and `worker_id`, so a traced claim never returns a run without its id.
+
+- **Why `COALESCE`.** A requeued run (the sweep requeues one whose worker died or lost its lease) is
+  claimed again, possibly by another worker. Keeping the first id puts every claim of the run in one
+  trace, as sibling claim spans, instead of one trace per claim that nobody could stitch together.
+  It is written by the claim, not later, so a worker that dies straight after claiming still leaves
+  an id the next claim joins. "Try again" makes a new run, which gets its own trace.
+- **Why nullable.** A claim made with tracing off offers `null`, and `COALESCE(trace_id, NULL)`
+  neither sets nor erases anything. So the column is null for simulated and `/factory` runs, for
+  runs claimed before the migration and for runs of a worker with no Langfuse keys. The API builds
+  the dashboard's "Open trace" link only from a non-null id, so none of them shows a dead link. A
+  run first claimed untraced and later claimed by a traced worker gets its id at that later claim.
+- **Why a `CHECK`.** An OpenTelemetry trace id is 32 lowercase hex digits. A value of any other
+  shape would build a link that opens nothing, and the check makes a bug there fail at the claim,
+  where it is seen.
+
+The id never changes after the first traced claim, and no fenced write touches it: the claim is its
+only writer.
 
 ## Append-only events
 
