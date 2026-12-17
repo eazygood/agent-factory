@@ -247,6 +247,8 @@ pnpm tracing:up
 
 Langfuse is the `tracing` profile in `compose.yaml`: its web server and worker, ClickHouse, MinIO, Redis and a Postgres of its own, separate from the factory's. Only this command starts it. `docker compose up -d --wait postgres` and the tests never do. The first start pulls several GB of images and runs Langfuse's database migrations before the web server answers; the command waits for every service to be healthy, and allows the web server about 10 minutes. Then open http://localhost:3100.
 
+The profile has never been seen reaching healthy (on a 2 GiB Colima VM it ran out of memory first), so the `langfuse-web` and `langfuse-worker` healthchecks are untested against a live Langfuse. If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
+
 Only the web server publishes a port, on `127.0.0.1:3100`; `LANGFUSE_PORT` in `.env` changes it, and `LANGFUSE_BASE_URL` below must then match. The passwords and secrets in `compose.yaml` are placeholders for an instance reachable from this machine only. Do not point anything on a network at it.
 
 #### Colima memory
@@ -290,6 +292,7 @@ This stops Langfuse and keeps its data; `pnpm tracing:up` starts it again with t
 
 ### Known limits
 
+- The compose pins Langfuse v3.227.1, but Langfuse's own compose file is now v4, and the exporter's choices target v4: it repeats the trace-level attributes on every span, because v4 reads them from each span, and it sends the `x-langfuse-ingestion-version: 4` header. An acceptance run on this v3 stack therefore proves less than one on v4.
 - A worker killed with SIGKILL never exports the spans still open (the claim and the session it was in), nor the last couple of seconds of finished ones. The requeued run continues in the same trace, whose cost carries a cost-incomplete marker, and the dashboard shows `at least`.
 - Langfuse being down costs spans, not runs: a worker queues up to 2048 spans and drops any beyond that, gives up on an export after 5 seconds, and a stop waits at most 5 seconds for the last flush.
 - A trace carries the factory's own cost estimate, from the same price table as the dashboard, not a price Langfuse works out. A call whose model is not in the table is sent with no cost and no model name, so Langfuse has nothing to price it from; the acceptance checks that it shows none.

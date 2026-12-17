@@ -996,7 +996,6 @@ the lease sweep.
   records `api_key`, OpenRouter's included.
 - **OpenRouter's own reported cost is not used.** A model with no price-table entry has an unknown
   cost, even though the provider's reply may state one.
-- **Tracing the agent's work** is a later milestone.
 
 ## Tracing
 

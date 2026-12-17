@@ -1111,6 +1111,11 @@ before trusting a trace. **It has not been run.** The compose profile started it
 but never reached a healthy Langfuse on the 2 GiB Colima VM it was written on (see
 [Colima memory](../../README.md#colima-memory) in the README), so give Colima 8 GB first.
 
+For the same reason the `langfuse-web` and `langfuse-worker` healthchecks are untested against a
+live Langfuse: the profile has never been seen reaching healthy. If `pnpm tracing:up` times out or
+reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web
+probe uses `$$HOSTNAME`).
+
 Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test
 repo. Set up as in [Set up](#set-up) for the headless worker, then
 [Create a project and keys](../../README.md#create-a-project-and-keys) in the README.

@@ -5,6 +5,11 @@ name: agent-factory
 # `pnpm tracing:up`. It is based on Langfuse's official v3 docker-compose.yml and needs about 4 GB
 # of memory in total: see "Colima memory" in the README before the first start.
 #
+# The images are pinned to Langfuse v3.227.1, but Langfuse's own compose file is now v4, and the
+# exporter's choices target v4: it repeats the trace-level attributes on every span (v4 reads them
+# from each span) and sends the `x-langfuse-ingestion-version: 4` header. An acceptance run on this
+# v3 stack therefore proves less than one on v4.
+#
 # Everything is for one local instance reachable from this machine only: only langfuse-web
 # publishes a port, on 127.0.0.1, and the passwords, salts and keys below are placeholders, not
 # secrets. Do not reuse this file's values anywhere that is reachable from a network. Langfuse's
@@ -87,6 +92,7 @@ services:
       # 3100, not 3000: the factory API is on 3000.
       - '127.0.0.1:${LANGFUSE_PORT:-3100}:3000'
     healthcheck:
+      # Untested against a live Langfuse (it ran out of memory first on 2 GiB): suspect this probe first.
       # Official v3 compose has none. The first start runs the Postgres and ClickHouse migrations
       # before the server listens, which takes minutes on a small VM, hence the long retry window.
       # The probe uses $HOSTNAME because Next.js binds to it, not to 127.0.0.1.
@@ -102,6 +108,7 @@ services:
     depends_on: *langfuse-depends-on
     environment: *langfuse-env
     healthcheck:
+      # Untested against a live Langfuse (it ran out of memory first on 2 GiB): suspect this probe first.
       # Official v3 compose has none. The worker's health route is on its own port, 3030.
       test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3030/api/health']
       interval: 10s
