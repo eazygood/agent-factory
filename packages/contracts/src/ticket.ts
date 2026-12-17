@@ -8,6 +8,10 @@ import { EventTypeSchema, RunStatusSchema, TicketStageSchema } from './workflow.
 // is always https.
 const PullRequestUrlSchema = z.url({ protocol: /^https$/ });
 
+// An href as well, so `javascript:` is refused. It may be http: a local Langfuse is served on
+// http://localhost:3100.
+const TraceUrlSchema = z.url({ protocol: /^https?$/ });
+
 export const RunSummarySchema = z.object({
   id: z.number().int().positive(),
   status: RunStatusSchema,
@@ -18,6 +22,8 @@ export const RunSummarySchema = z.object({
   workspacePath: z.string().nullable(),
   // The log's path stays on the server; the dashboard only learns that the log route has one.
   hasLog: z.boolean(),
+  // Null without Langfuse configured on the API, or for a run no traced worker ever claimed.
+  traceUrl: TraceUrlSchema.nullable(),
   // Out of MAX_AGENT_SESSIONS: the repair loop's budget, which a retry starts over.
   sessionsStarted: z.number().int().nonnegative(),
   // Null for a run whose agent never started: it has no usage to show.

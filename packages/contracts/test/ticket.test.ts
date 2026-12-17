@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { RunSummarySchema, TicketCardSchema } from '../src/index.ts';
 
 const PULL_REQUEST_URL = 'https://github.com/demo/async-utils/pull/7';
+const TRACE_PATH = '/project/proj1/traces/0af7651916cd43dd8448eb211c80319c';
 
 const RUN = {
   id: 3,
@@ -13,6 +14,7 @@ const RUN = {
   pullRequestUrl: PULL_REQUEST_URL,
   workspacePath: '/var/factory/workspaces/run-3/repo',
   hasLog: true,
+  traceUrl: `https://langfuse.example.com${TRACE_PATH}`,
   sessionsStarted: 2,
   usage: null,
 };
@@ -23,7 +25,13 @@ describe('RunSummarySchema', () => {
   });
 
   it('accepts a run that has none of the three', () => {
-    const bare = { ...RUN, pullRequestUrl: null, workspacePath: null, hasLog: false };
+    const bare = {
+      ...RUN,
+      pullRequestUrl: null,
+      workspacePath: null,
+      hasLog: false,
+      traceUrl: null,
+    };
 
     expect(RunSummarySchema.parse(bare)).toEqual(bare);
   });
@@ -38,7 +46,7 @@ describe('RunSummarySchema', () => {
     expect(RunSummarySchema.safeParse({ ...RUN, pullRequestUrl }).success).toBe(false);
   });
 
-  it.each(['pullRequestUrl', 'workspacePath', 'hasLog', 'sessionsStarted'])(
+  it.each(['pullRequestUrl', 'workspacePath', 'hasLog', 'traceUrl', 'sessionsStarted'])(
     'rejects a run without %s',
     (field) => {
       const rest: Record<string, unknown> = { ...RUN };
@@ -59,6 +67,34 @@ describe('RunSummarySchema', () => {
 
   it('rejects a hasLog that is not a boolean', () => {
     expect(RunSummarySchema.safeParse({ ...RUN, hasLog: 'yes' }).success).toBe(false);
+  });
+
+  it('traceUrl accepts http and https and null', () => {
+    // http because a local Langfuse is served on it.
+    const accepted = [
+      `https://langfuse.example.com${TRACE_PATH}`,
+      `http://localhost:3100${TRACE_PATH}`,
+      null,
+    ];
+
+    for (const traceUrl of accepted) {
+      expect(RunSummarySchema.parse({ ...RUN, traceUrl }).traceUrl).toBe(traceUrl);
+    }
+  });
+
+  it('traceUrl refuses javascript:', () => {
+    const traceUrl = 'javascript:alert(document.cookie)';
+
+    expect(RunSummarySchema.safeParse({ ...RUN, traceUrl }).success).toBe(false);
+  });
+
+  it.each([
+    ['ftp:', `ftp://langfuse.example.com${TRACE_PATH}`],
+    ['data:', 'data:text/html,<script>alert(1)</script>'],
+    ['a relative path', TRACE_PATH],
+    ['not a url', 'open the trace'],
+  ])('traceUrl refuses %s', (_label, traceUrl) => {
+    expect(RunSummarySchema.safeParse({ ...RUN, traceUrl }).success).toBe(false);
   });
 });
 

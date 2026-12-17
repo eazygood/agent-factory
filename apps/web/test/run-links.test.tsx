@@ -5,7 +5,13 @@ import { RunLinks } from '../src/features/timeline/RunLinks.tsx';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
-import { PULL_REQUEST_URL, WORKSPACE_PATH, buildCard, buildRun } from './run-fixtures.ts';
+import {
+  PULL_REQUEST_URL,
+  TRACE_URL,
+  WORKSPACE_PATH,
+  buildCard,
+  buildRun,
+} from './run-fixtures.ts';
 
 const FAILED_WITH_EVERYTHING = buildRun({
   status: 'failed',
@@ -132,6 +138,7 @@ describe('RunLinks', () => {
       pullRequestUrl: PULL_REQUEST_URL,
       workspacePath: WORKSPACE_PATH,
       hasLog: true,
+      traceUrl: TRACE_URL,
     });
 
     const { container } = render(<RunLinks run={simulated} />);

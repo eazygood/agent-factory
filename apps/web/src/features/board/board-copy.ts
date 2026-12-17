@@ -15,6 +15,7 @@ export const boardCopy = {
   runLinks: {
     pullRequest: 'Pull request',
     viewLog: 'View log',
+    openTrace: 'Open trace',
     workspace: 'Workspace',
     copyPath: 'Copy path',
     copied: 'Copied',

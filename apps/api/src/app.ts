@@ -51,6 +51,7 @@ export const buildApp = async ({
     prefix: API_PREFIX,
     github: config.github,
     apiToken: config.apiToken,
+    traceLinks: config.traceLinks,
   });
 
   return app;

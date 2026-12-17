@@ -15,18 +15,23 @@ const HTTP_ACCEPTED = 202;
 
 export const registerTicketRoutes = (
   app: FastifyInstance,
-  { apiToken }: { apiToken: AppConfig['apiToken'] },
+  {
+    apiToken,
+    traceLinks,
+  }: { apiToken: AppConfig['apiToken']; traceLinks: AppConfig['traceLinks'] },
 ) => {
   app.get<{ Querystring: TicketListQuery }>(
     '/tickets',
     { schema: { querystring: TicketListQuerySchema } },
-    ({ query }) => boardMediator.listTicketCards({ db: app.db, repoId: query.repoId ?? null }),
+    ({ query }) =>
+      boardMediator.listTicketCards({ db: app.db, repoId: query.repoId ?? null, traceLinks }),
   );
 
   app.get<{ Params: TicketParams }>(
     '/tickets/:ticketId',
     { schema: { params: TicketParamsSchema } },
-    ({ params }) => boardMediator.getTicketTimeline({ db: app.db, ticketId: params.ticketId }),
+    ({ params }) =>
+      boardMediator.getTicketTimeline({ db: app.db, ticketId: params.ticketId, traceLinks }),
   );
 
   app.post<{ Params: TicketParams }>(

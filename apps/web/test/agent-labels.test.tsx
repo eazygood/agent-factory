@@ -23,6 +23,7 @@ const buildRun = (overrides: Partial<RunSummary>): RunSummary => ({
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  traceUrl: null,
   sessionsStarted: 0,
   usage: null,
   ...overrides,

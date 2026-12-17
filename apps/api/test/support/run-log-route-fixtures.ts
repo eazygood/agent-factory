@@ -72,6 +72,7 @@ type RunColumns = {
   logPath?: string | null;
   workspacePath?: string | null;
   pullRequestUrl?: string | null;
+  traceId?: string | null;
 };
 
 // A headless run as the worker leaves it: claimed, then given the paths and the pull request.
@@ -80,6 +81,7 @@ export const seedHeadlessRun = async ({
   logPath = null,
   workspacePath = null,
   pullRequestUrl = null,
+  traceId = null,
 }: RunColumns & { db: Knex }): Promise<{ ticketId: number; runId: number }> => {
   const { ticketId, runId } = await startHeadlessRun({ db });
 
@@ -87,6 +89,7 @@ export const seedHeadlessRun = async ({
     log_path: logPath,
     workspace_path: workspacePath,
     pull_request_url: pullRequestUrl,
+    trace_id: traceId,
   });
 
   return { ticketId, runId };

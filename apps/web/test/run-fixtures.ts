@@ -1,9 +1,11 @@
 import type { RunSummary, TicketCard, TimelineEvent } from '@agent-factory/contracts';
 
 export const PULL_REQUEST_URL = 'https://github.com/demo/async-utils/pull/7';
+export const TRACE_URL =
+  'http://localhost:3100/project/proj1/traces/0af7651916cd43dd8448eb211c80319c';
 export const WORKSPACE_PATH = '/Users/dev/.agent-factory/workspaces/run-3/repo';
 
-// A headless run that has produced nothing yet: no pull request, no workspace, no log.
+// A headless run that has produced nothing yet: no pull request, no workspace, no log, no trace.
 export const buildRun = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   id: 3,
   status: 'running',
@@ -13,6 +15,7 @@ export const buildRun = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  traceUrl: null,
   sessionsStarted: 0,
   usage: null,
   ...overrides,

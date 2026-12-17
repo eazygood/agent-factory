@@ -11,14 +11,22 @@ import { registerTicketRoutes } from './ticket-routes.ts';
 
 export const registerRoutes = async (
   app: FastifyInstance,
-  { github, apiToken }: { github: AppConfig['github']; apiToken: AppConfig['apiToken'] },
+  {
+    github,
+    apiToken,
+    traceLinks,
+  }: {
+    github: AppConfig['github'];
+    apiToken: AppConfig['apiToken'];
+    traceLinks: AppConfig['traceLinks'];
+  },
 ) => {
   registerHealthRoutes(app);
   registerExternalRunRoutes(app);
   registerIntakeRoutes(app);
   registerRepoRoutes(app, { apiToken });
   registerRunLogRoutes(app);
-  registerTicketRoutes(app, { apiToken });
+  registerTicketRoutes(app, { apiToken, traceLinks });
 
   // Without a secret there is nothing to verify a delivery against, so the route does not exist.
   if (github) {
