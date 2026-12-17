@@ -22,6 +22,7 @@ import { createWorkspaceAdapter } from '../adapters/workspace-adapter.ts';
 import { API_PREFIX } from '../api-prefix.ts';
 import { loadConfig } from '../config/index.ts';
 import type { AppConfig } from '../config/index.ts';
+import { assertWorkerCanTraceWhenTraceLinksAreSet } from '../config/tracing.ts';
 import type { CodingAgent } from '../entities/coding-agent.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
 import type { RunTracingPort } from '../entities/run-tracing.ts';
@@ -117,6 +118,7 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
   if (!headless || !github) {
     throw new Error('AGENT=claude-headless is missing its configuration');
   }
+  assertWorkerCanTraceWhenTraceLinksAreSet({ config });
 
   const privateKeyPem = readPrivateKey({ path: headless.privateKeyPath });
   const runContainer = createRunContainer();

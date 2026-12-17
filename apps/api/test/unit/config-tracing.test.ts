@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../../src/config/index.ts';
+import { assertWorkerCanTraceWhenTraceLinksAreSet } from '../../src/config/tracing.ts';
 
 const BASE_URL = 'http://localhost:3100';
 const PUBLIC_KEY = 'pk-lf-test-public';
@@ -14,6 +15,9 @@ const WORKER_VARIABLES = {
 const TOGETHER_MESSAGE =
   'LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY must be set together';
 const PROJECT_NEEDS_BASE_MESSAGE = 'LANGFUSE_BASE_URL is required when LANGFUSE_PROJECT_ID is set';
+const KEYS_NEEDED_FOR_LINKS_MESSAGE =
+  'LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required when LANGFUSE_BASE_URL and LANGFUSE_PROJECT_ID are set';
+const LINKS_ONLY = { LANGFUSE_BASE_URL: BASE_URL, LANGFUSE_PROJECT_ID: PROJECT_ID };
 
 const errorMessage = ({ env }: { env: NodeJS.ProcessEnv }) => {
   try {
@@ -121,5 +125,33 @@ describe('loadConfig, Langfuse', () => {
 
     expect(config.tracing?.baseUrl).toBe(BASE_URL);
     expect(config.traceLinks?.baseUrl).toBe(BASE_URL);
+  });
+});
+
+describe('assertWorkerCanTraceWhenTraceLinksAreSet', () => {
+  it('refuses trace links without the worker keys, with a fixed message', () => {
+    const config = loadConfig({ env: LINKS_ONLY });
+
+    expect(() => assertWorkerCanTraceWhenTraceLinksAreSet({ config })).toThrow(
+      new Error(KEYS_NEEDED_FOR_LINKS_MESSAGE),
+    );
+  });
+
+  it('accepts tracing with trace links', () => {
+    const config = loadConfig({ env: { ...WORKER_VARIABLES, LANGFUSE_PROJECT_ID: PROJECT_ID } });
+
+    expect(() => assertWorkerCanTraceWhenTraceLinksAreSet({ config })).not.toThrow();
+  });
+
+  it('accepts tracing without trace links', () => {
+    const config = loadConfig({ env: WORKER_VARIABLES });
+
+    expect(() => assertWorkerCanTraceWhenTraceLinksAreSet({ config })).not.toThrow();
+  });
+
+  it('accepts neither tracing nor trace links', () => {
+    const config = loadConfig({ env: {} });
+
+    expect(() => assertWorkerCanTraceWhenTraceLinksAreSet({ config })).not.toThrow();
   });
 });

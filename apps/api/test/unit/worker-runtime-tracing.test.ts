@@ -15,6 +15,12 @@ const SECRET_KEY = 'sk-lf-test-secret-do-not-echo';
 const TRACE_ID_FORMAT = /^[0-9a-f]{32}$/;
 const API_PORT = '4321';
 const RUN_ID = 42;
+const KEYS_NEEDED_FOR_LINKS_MESSAGE =
+  'LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required when LANGFUSE_BASE_URL and LANGFUSE_PROJECT_ID are set';
+const TRACE_LINKS_ONLY_ENV = {
+  LANGFUSE_BASE_URL: 'http://localhost:3100',
+  LANGFUSE_PROJECT_ID: 'project-1',
+};
 const LANGFUSE_ENV = {
   LANGFUSE_BASE_URL: 'http://localhost:3100',
   LANGFUSE_PUBLIC_KEY: 'pk-lf-test-public',
@@ -73,6 +79,23 @@ describe('createWorkerRuntime, tracing', () => {
   it('the Langfuse secret key is one of the secrets the run log scrubs', () => {
     expect(headlessOf({ env: LANGFUSE_ENV }).secrets).toContain(SECRET_KEY);
     expect(headlessOf({ env: {} }).secrets).not.toContain(SECRET_KEY);
+  });
+
+  it('a headless worker with trace links but no Langfuse keys refuses to start', () => {
+    expect(() => headlessOf({ env: TRACE_LINKS_ONLY_ENV })).toThrow(
+      new Error(KEYS_NEEDED_FOR_LINKS_MESSAGE),
+    );
+  });
+
+  it('a headless worker with trace links and the Langfuse keys starts', () => {
+    expect(() => headlessOf({ env: { ...LANGFUSE_ENV, ...TRACE_LINKS_ONLY_ENV } })).not.toThrow();
+  });
+
+  it('a simulated worker does not trace, so trace links alone do not stop it', () => {
+    const runtime = createWorkerRuntime({ env: { AGENT: 'simulated', ...TRACE_LINKS_ONLY_ENV } });
+
+    runtimes.push(runtime);
+    expect(runtime.headless).toBeNull();
   });
 
   it('a trace links its run log through localhost and the API port, whatever host the API binds', async () => {

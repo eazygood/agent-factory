@@ -116,7 +116,7 @@ describe('createLangfuseTracing', () => {
   });
 
   it('a hanging Langfuse cannot hold shutdown past its bound', async () => {
-    const { tracing } = await tracingFor({
+    const { tracing, server } = await tracingFor({
       behavior: 'hang',
       exportTimeoutMs: SHORT_EXPORT_TIMEOUT_MS,
     });
@@ -126,13 +126,14 @@ describe('createLangfuseTracing', () => {
     const startedAt = performance.now();
 
     await expect(tracing.shutdown()).resolves.toBeUndefined();
+    expect(server.seen.length).toBeGreaterThan(0);
     expect(performance.now() - startedAt).toBeLessThan(
       TRACE_SHUTDOWN_TIMEOUT_MS + SHUTDOWN_SLACK_MS,
     );
   });
 
   it('recording spans while Langfuse hangs returns at once', async () => {
-    const { tracing } = await tracingFor({
+    const { tracing, server } = await tracingFor({
       behavior: 'hang',
       exportTimeoutMs: SHORT_EXPORT_TIMEOUT_MS,
     });
@@ -152,5 +153,6 @@ describe('createLangfuseTracing', () => {
 
     expect(slowest.ms).toBeLessThan(MAX_RECORD_MS);
     await tracing.shutdown();
+    expect(server.seen.length).toBeGreaterThan(0);
   });
 });

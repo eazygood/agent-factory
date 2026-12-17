@@ -7,6 +7,8 @@ const TOGETHER_NAMES = ['LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SE
 const TOGETHER_MESSAGE =
   'LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY must be set together';
 const PROJECT_NEEDS_BASE_MESSAGE = 'LANGFUSE_BASE_URL is required when LANGFUSE_PROJECT_ID is set';
+const KEYS_NEEDED_FOR_LINKS_MESSAGE =
+  'LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required when LANGFUSE_BASE_URL and LANGFUSE_PROJECT_ID are set';
 
 // Read for every agent: the API builds trace links from the same variables, whichever agent it
 // serves, so a wrong value is refused rather than ignored.
@@ -78,4 +80,16 @@ export const traceLinksConfig = ({ env }: { env: TracingEnv }): TraceLinksConfig
   }
 
   return { baseUrl: withoutTrailingSlash({ url: baseUrl }), projectId };
+};
+
+// loadConfig accepts the API's two variables alone, so it cannot refuse them. A worker that has
+// links but no keys would run untraced without a word, so it stops here instead.
+export const assertWorkerCanTraceWhenTraceLinksAreSet = ({
+  config,
+}: {
+  config: { tracing: LangfuseSettings | null; traceLinks: TraceLinksConfig | null };
+}): void => {
+  if (config.traceLinks !== null && config.tracing === null) {
+    throw new Error(KEYS_NEEDED_FOR_LINKS_MESSAGE);
+  }
 };
