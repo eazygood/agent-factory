@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -162,14 +162,15 @@ describe('createWorkspaceAdapter.removeForTicketRuns', () => {
   );
 
   it('keeps a path-traversal id away from rm', async () => {
+    // Unchecked, this id climbs out of the workspace root and lands on `outside`.
     const outside = join(workspace.sandbox, 'outside');
+    const hostile = 'x/../../outside' as unknown as number;
 
     await mkdir(outside);
+    await writeFile(join(outside, 'precious'), 'data');
     await workspace.seedRun({ name: 'run-1' });
 
-    const hostile = '../../outside' as unknown as number;
-
     await expect(workspace.adapter().removeForTicketRuns({ runIds: [hostile] })).rejects.toThrow();
-    expect(await exists({ path: outside })).toBe(true);
+    expect(await readFile(join(outside, 'precious'), 'utf8')).toBe('data');
   });
 });

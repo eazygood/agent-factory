@@ -97,7 +97,7 @@ export const runChecks = async ({
       return endRun({ ctx, message: RUN_FAILURES.checkNotRun({ name }) });
     }
 
-    const { exitCode, outputTail } = result.value;
+    const { exitCode, rawOutputTail } = result.value;
     const { message, outcome } = verdict({ name, result: result.value });
 
     if (!(await recordCheck({ ctx, message, command, exitCode }))) {
@@ -109,7 +109,7 @@ export const runChecks = async ({
     }
 
     if (outcome === 'failed') {
-      const failedCheck = { name, redactedOutputTail: ctx.runLog.redact(outputTail) };
+      const failedCheck = { name, redactedOutputTail: ctx.runLog.redact(rawOutputTail) };
 
       return proceed({ passed: false, failure: message, failedCheck });
     }

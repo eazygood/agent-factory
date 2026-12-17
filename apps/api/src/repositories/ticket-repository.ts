@@ -2,7 +2,7 @@ import { TicketStageSchema } from '@agent-factory/contracts';
 import type { TicketStage } from '@agent-factory/contracts';
 
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
-import type { NewTicket, Ticket } from '../entities/ticket.ts';
+import type { NewTicket, Ticket, TicketSnapshot } from '../entities/ticket.ts';
 import { DbTables } from './db-tables.ts';
 
 type NewTicketRow = {
@@ -122,13 +122,14 @@ export const updateOne = async ({
   ticketId: number;
   stage?: TicketStage;
   onlyFromStage?: TicketStage;
-  snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
+  snapshot?: TicketSnapshot;
 }): Promise<void> => {
   await db(DbTables.Tickets)
     .where({ id: ticketId })
     .update({
       ...stageChange({ db, stage, onlyFromStage }),
-      ...(snapshot && { title: snapshot.title, body: snapshot.body, labels: snapshot.labels }),
+      ...(snapshot && { title: snapshot.title, body: snapshot.body }),
+      ...(snapshot?.labels && { labels: snapshot.labels }),
       updated_at: db.raw('clock_timestamp()'),
     });
 };

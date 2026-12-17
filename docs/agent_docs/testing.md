@@ -6,8 +6,23 @@
 | ----------- | --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` flag, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker processes, agent reservation, external claim, steps and finish, the signed webhook route, installation intake, the `factory` label trigger, `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`, the headless run (`github-run*`), the repair loop and its session cap (`github-run-session*`), one branch and pull request per issue and the publish retries (`github-run-publish*`, `github-run-pull-request`), the lease and its sweep, which requeues or fails a run (`run-lease*`, `headless-worker*`), the retry route (`ticket-retry*`), the recorded pushed commits, the pull request outcome (`github-outcome`), the run log route, the usage writes and the board's usage totals, orphan-container cleanup, the worker's model proxy                               |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers and the Try again button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+Integration covers:
+
+- migrations and constraints, intake and dedupe, claiming, the worker, the routes, two real worker
+  processes, agent reservation, external claim, steps and finish;
+- the signed webhook route, installation intake, the `factory` label trigger,
+  `PATCH /api/repos/:repoId/config` and `pnpm repo:configure`;
+- the headless run (`github-run*`), the repair loop and its session cap (`github-run-session*`),
+  one branch and pull request per issue and the publish retries (`github-run-publish*`,
+  `github-run-pull-request`);
+- the lease and its sweep, which requeues or fails a run (`run-lease*`, `headless-worker*`), and
+  the retry route (`ticket-retry*`);
+- the recorded pushed commits, the pull request outcome (`github-outcome`) and the run log route;
+- the usage writes and the board's usage totals, orphan-container cleanup and the worker's model
+  proxy.
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -334,10 +349,11 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
   checkout is recorded as the workspace and removed after success, and kept after every failure.
 - `github-run-prepare.test.ts`: the workspace is prepared for the claim number the run is on; the
   issue is fetched once, after the token is minted and before anything is cloned, and its current
-  title and body are stored and handed to the agent; a closed issue fails before any agent call or
-  model session, and one that cannot be fetched fails with the clone message, the cause in the log
-  only; the default branch is cloned into the host-only base clone, both checkouts are cut from the
-  commit taken there, and the branch is named after the issue alone and recorded.
+  title and body are stored and handed to the agent, leaving alone labels a webhook stored
+  meanwhile; a closed issue fails before any agent call or model session, and one that cannot be
+  fetched fails with the clone message, the cause in the log only; the default branch is cloned
+  into the host-only base clone, both checkouts are cut from the commit taken there, and the branch
+  is named after the issue alone and recorded.
 - `github-run-sessions.test.ts`, `-session-cap`, `-session-checkouts`, `-session-kept-work`: a failed
   check is repaired by a second session and an agent that changed nothing is retried; the check
   output reaches the prompt redacted and never the timeline; a change under `.github/` ends the run
@@ -601,7 +617,7 @@ components with a `<Link>`); route tests build the real router over a memory his
 reachable empty, loading and error state of every screen, the SIMULATED badge, the agent chip and
 the "reported by agent" label (`agent-labels.test.tsx`).
 
-The repair loop and retry add four files and extend two. `try-again-button.test.tsx`: one empty
+The repair loop and retry add and extend these files. `try-again-button.test.tsx`: one empty
 JSON `POST` to the ticket's retry path; the button is disabled while the request is pending, and
 two clicks before it can render disabled send one request; it is usable again once a refusal has
 been answered; a queued retry marks every board and only that ticket's timeline stale; the text of
@@ -613,7 +629,12 @@ retryable and is absent otherwise, queueing reloads the ticket and drops it, the
 the header, and each session start is a divider that shows only its message and keeps SIMULATED
 when the server marked it. `ticket-card.test.tsx` adds the button beside the card link and never
 inside it, on a failed retryable ticket only, and the sessions count on a card whose run started
-one. In `packages/contracts`, `workflow.test.ts` covers the event types and `ticket.test.ts` the
+one. `api-client.test.ts`: a read is a `GET` with no body, and `postJson` is a `POST` with a JSON
+body, even when the body is undefined. `error-notice-messages.test.tsx`: a refused board or ticket
+read shows the reason the server gave, with Retry, and the text of any other server error stays
+off the screen. `css-module-classes.test.ts`: every component uses only the classes its own CSS
+module defines, since the tests do not process CSS and a missing class would pass unnoticed. In
+`packages/contracts`, `workflow.test.ts` covers the event types and `ticket.test.ts` the
 `sessionsStarted` and `retryable` fields (`retryable` is a boolean: `null`, `0` and `1` are
 refused).
 

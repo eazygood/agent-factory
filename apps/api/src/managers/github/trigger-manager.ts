@@ -11,6 +11,8 @@ import * as triggerQueueManager from './trigger-queue-manager.ts';
 import * as repoManager from '../repo-manager.ts';
 import * as runManager from '../run-manager.ts';
 
+// A soft cap, here and on a retry: the run count and the insert are separate statements, so two
+// requests at once can both pass it.
 export const MAX_RUNS_PER_REPO_PER_DAY = 20;
 
 const IGNORED_REASONS = {

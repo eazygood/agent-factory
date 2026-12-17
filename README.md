@@ -106,7 +106,7 @@ On the account that will own the factory: Settings, Developer settings, GitHub A
 - **Where can this App be installed:** only on this account.
 - **Private key and App id:** only the headless worker needs them (see [The headless agent](#the-headless-agent)). The App id is on the App's page, and Generate a private key downloads a `.pem`.
 
-The headless worker uses the read and write permissions to clone the repo, push a branch, open the pull request and request a review. The webhook intake itself never calls GitHub.
+The headless worker uses these permissions to read the issue as it is when a run starts, clone the repo, push a branch, open, update or reopen the pull request and request a review. The webhook intake itself never calls GitHub.
 
 ### 2. Install it on a test repo
 

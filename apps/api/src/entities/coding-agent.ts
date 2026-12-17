@@ -13,7 +13,7 @@ export type AgentStep = {
 
 export type AgentOutcome = { status: 'succeeded' | 'failed'; message: string };
 
-// `redactedOutputTail` is the check's `outputTail`, redacted by the pipeline before it is put here.
+// `redactedOutputTail` is the check's `rawOutputTail`, redacted by the pipeline before it is put here.
 export type FailedCheck = { name: string; redactedOutputTail: string };
 
 // What a session is told besides the issue. `previousFailure` is a RunFailureText, never agent or

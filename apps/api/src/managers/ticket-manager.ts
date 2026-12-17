@@ -1,7 +1,7 @@
 import type { TicketStage } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
-import type { NewTicket, Ticket } from '../entities/ticket.ts';
+import type { NewTicket, Ticket, TicketSnapshot } from '../entities/ticket.ts';
 import * as ticketRepository from '../repositories/ticket-repository.ts';
 
 // The one way other managers reach tickets, so the table has a single owner even
@@ -38,7 +38,7 @@ export const updateOne = ({
   ticketId: number;
   stage?: TicketStage;
   onlyFromStage?: TicketStage;
-  snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
+  snapshot?: TicketSnapshot;
 }): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage, onlyFromStage, snapshot });
 
 export const findMany = ({ db, repoId }: { db: Knex; repoId: number | null }): Promise<Ticket[]> =>

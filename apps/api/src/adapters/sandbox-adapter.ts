@@ -90,7 +90,9 @@ export const createSandbox = ({
   workerId: string;
 }): SandboxPort => ({
   runCheck: async ({ runId, checkoutPath, command, timeoutMs, signal, writeLog }) => {
-    const outputTail = createOutputTailCollector({ maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS });
+    const tailCollector = createOutputTailCollector({
+      maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS,
+    });
     const { exitCode, timedOut } = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
@@ -104,11 +106,11 @@ export const createSandbox = ({
         const logLine = stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line;
 
         writeLog(logLine);
-        outputTail.add({ line: logLine });
+        tailCollector.add({ line: logLine });
       },
     });
 
-    return { exitCode, timedOut, outputTail: outputTail.text() };
+    return { exitCode, timedOut, rawOutputTail: tailCollector.text() };
   },
 
   exportPatch: async ({ runId, sessionCheckoutPath, baseCommit, signal }) => {

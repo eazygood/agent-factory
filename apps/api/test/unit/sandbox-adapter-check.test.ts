@@ -77,27 +77,27 @@ describe('createSandbox.runCheck output and result', { timeout: REAL_GIT_TEST_TI
     [
       '0',
       { exitCode: 0, timedOut: false, aborted: false },
-      { exitCode: 0, timedOut: false, outputTail: '' },
+      { exitCode: 0, timedOut: false, rawOutputTail: '' },
     ],
     [
       '1',
       { exitCode: 1, timedOut: false, aborted: false },
-      { exitCode: 1, timedOut: false, outputTail: '' },
+      { exitCode: 1, timedOut: false, rawOutputTail: '' },
     ],
     [
       'null',
       { exitCode: null, timedOut: false, aborted: false },
-      { exitCode: null, timedOut: false, outputTail: '' },
+      { exitCode: null, timedOut: false, rawOutputTail: '' },
     ],
     [
       'a timeout',
       { exitCode: null, timedOut: true, aborted: false },
-      { exitCode: null, timedOut: true, outputTail: '' },
+      { exitCode: null, timedOut: true, rawOutputTail: '' },
     ],
     [
       'a stop',
       { exitCode: null, timedOut: false, aborted: true },
-      { exitCode: null, timedOut: false, outputTail: '' },
+      { exitCode: null, timedOut: false, rawOutputTail: '' },
     ],
   ])(
     'maps a container that ended with %s to exitCode, timedOut and the output tail only',

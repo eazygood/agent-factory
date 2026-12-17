@@ -21,11 +21,11 @@ describe('createSandbox.runCheck output tail', { timeout: REAL_GIT_TEST_TIMEOUT_
     });
     const { input } = checkInput();
 
-    const { outputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
+    const { rawOutputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
       input,
     );
 
-    expect(outputTail).toBe('running tests\n[stderr] warning: slow\n\nFAIL');
+    expect(rawOutputTail).toBe('running tests\n[stderr] warning: slow\n\nFAIL');
   });
 
   it('returns the last characters of 12 000 printed on one line, and the log gets them all', async () => {
@@ -35,12 +35,12 @@ describe('createSandbox.runCheck output tail', { timeout: REAL_GIT_TEST_TIMEOUT_
     });
     const { input, written } = checkInput();
 
-    const { outputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
+    const { rawOutputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
       input,
     );
 
-    expect(outputTail).toHaveLength(CHECK_OUTPUT_TAIL_CHARACTERS);
-    expect(outputTail).toBe(printed.slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
+    expect(rawOutputTail).toHaveLength(CHECK_OUTPUT_TAIL_CHARACTERS);
+    expect(rawOutputTail).toBe(printed.slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
     expect(written).toStrictEqual([printed]);
   });
 
@@ -52,14 +52,14 @@ describe('createSandbox.runCheck output tail', { timeout: REAL_GIT_TEST_TIMEOUT_
     });
     const { input, written } = checkInput();
 
-    const { outputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
+    const { rawOutputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
       input,
     );
 
-    expect(outputTail).toHaveLength(CHECK_OUTPUT_TAIL_CHARACTERS);
-    expect(outputTail.endsWith(`\n${'l'.repeat(1_000)}`)).toBe(true);
-    expect(outputTail.startsWith('c')).toBe(true);
-    expect(outputTail).toBe(lines.join('\n').slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
+    expect(rawOutputTail).toHaveLength(CHECK_OUTPUT_TAIL_CHARACTERS);
+    expect(rawOutputTail.endsWith(`\n${'l'.repeat(1_000)}`)).toBe(true);
+    expect(rawOutputTail.startsWith('c')).toBe(true);
+    expect(rawOutputTail).toBe(lines.join('\n').slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
     expect(written).toStrictEqual(lines);
   });
 
@@ -70,20 +70,20 @@ describe('createSandbox.runCheck output tail', { timeout: REAL_GIT_TEST_TIMEOUT_
     });
     const { input } = checkInput();
 
-    const { outputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
+    const { rawOutputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
       input,
     );
 
-    expect(outputTail).toBe(lines.join('\n').slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
+    expect(rawOutputTail).toBe(lines.join('\n').slice(-CHECK_OUTPUT_TAIL_CHARACTERS));
   });
 
   it('is empty for a check that printed nothing', async () => {
     const { runContainer } = fakeRunContainer();
 
-    const { outputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
+    const { rawOutputTail } = await createSandbox({ runContainer, ...CONTAINER_OWNER }).runCheck(
       checkInput().input,
     );
 
-    expect(outputTail).toBe('');
+    expect(rawOutputTail).toBe('');
   });
 });

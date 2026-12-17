@@ -38,7 +38,7 @@ describe('workClaimedHeadlessRun: three agent sessions per run', () => {
 
   it('gives up after three sessions', async () => {
     const { agent, briefs } = briefRecordingAgent();
-    const failing = checkFailing({ outputTail: 'boom' });
+    const failing = checkFailing({ rawOutputTail: 'boom' });
     const { claim, events, fake } = await runScenario({
       db,
       agent,

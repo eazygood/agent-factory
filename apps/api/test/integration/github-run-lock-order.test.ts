@@ -30,7 +30,7 @@ describe('workClaimedHeadlessRun: transactions and lock order', () => {
     const fake = fakeRunPorts({
       sandbox: {
         runCheck: () =>
-          Promise.resolve({ exitCode: failingCheck ? 2 : 0, timedOut: false, outputTail: '' }),
+          Promise.resolve({ exitCode: failingCheck ? 2 : 0, timedOut: false, rawOutputTail: '' }),
       },
     });
     const queries = await captureQueries({

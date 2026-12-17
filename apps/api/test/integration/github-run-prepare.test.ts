@@ -78,6 +78,31 @@ describe('workClaimedHeadlessRun: preparing a claim', () => {
       });
     });
 
+    it('leaves alone labels a webhook stored while the issue was being fetched', async () => {
+      const claim = await claimConfiguredRun({ db });
+      const relabelled = ['factory', 'urgent'];
+      const fake = fakeRunPorts({
+        github: {
+          fetchIssue: async () => {
+            await db(DbTables.Tickets)
+              .where({ id: claim.ticket.id })
+              .update({ labels: relabelled });
+
+            return { ...FETCHED, state: 'open' };
+          },
+        },
+      });
+
+      expect(claim.ticket.labels).not.toEqual(relabelled);
+      await runHeadless({ db, claim, fake });
+
+      const row = await db(DbTables.Tickets)
+        .where({ id: claim.ticket.id })
+        .first<{ labels: string[] }>('labels');
+
+      expect(row.labels).toEqual(relabelled);
+    });
+
     it('fails a closed issue before any agent call or model session', async () => {
       const claim = await claimConfiguredRun({ db });
       const workTicket = vi.fn<CodingAgent['workTicket']>();

@@ -102,7 +102,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       name: 'sandbox',
       calls,
       port: {
-        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false, outputTail: '' }),
+        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false, rawOutputTail: '' }),
         exportPatch: () => Promise.resolve(EDIT_PATCH),
         ...overrides.sandbox,
       },

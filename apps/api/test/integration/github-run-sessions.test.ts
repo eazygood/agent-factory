@@ -24,7 +24,7 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
     const { claim, run, events } = await runScenario({
       db,
       agent,
-      ports: { sandbox: checksReturning({ results: [checkFailing({ outputTail: 'boom' })] }) },
+      ports: { sandbox: checksReturning({ results: [checkFailing({ rawOutputTail: 'boom' })] }) },
     });
 
     expect(briefs).toHaveLength(2);
@@ -76,21 +76,23 @@ describe('workClaimedHeadlessRun: a session that fails is followed by another', 
       agent,
       ports: {
         sandbox: checksReturning({
-          results: [checkFailing({ outputTail: `FAIL: key ${ANTHROPIC_KEY} rejected` })],
+          results: [checkFailing({ rawOutputTail: `FAIL: key ${ANTHROPIC_KEY} rejected` })],
         }),
       },
     });
 
-    const outputTail = briefs[1]?.failedCheck?.redactedOutputTail ?? '';
+    const redactedTail = briefs[1]?.failedCheck?.redactedOutputTail ?? '';
 
-    expect(outputTail).toContain(REDACTED_PLACEHOLDER);
-    expect(outputTail).not.toContain(ANTHROPIC_KEY);
+    expect(redactedTail).toContain(REDACTED_PLACEHOLDER);
+    expect(redactedTail).not.toContain(ANTHROPIC_KEY);
   });
 
   it('keeps the check output off the timeline', async () => {
     const { events } = await runScenario({
       db,
-      ports: { sandbox: checksReturning({ results: [checkFailing({ outputTail: 'boom-xyz' })] }) },
+      ports: {
+        sandbox: checksReturning({ results: [checkFailing({ rawOutputTail: 'boom-xyz' })] }),
+      },
     });
 
     expect(JSON.stringify(events)).not.toContain('boom-xyz');

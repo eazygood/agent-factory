@@ -13,3 +13,7 @@ export type Ticket = {
 };
 
 export type NewTicket = Omit<Ticket, 'id' | 'createdAt' | 'updatedAt'>;
+
+// The issue text a ticket is refreshed from. A fetched issue carries no labels, so a snapshot
+// without them leaves the stored ones, which a webhook may have changed since the claim.
+export type TicketSnapshot = Pick<Ticket, 'title' | 'body'> & Partial<Pick<Ticket, 'labels'>>;

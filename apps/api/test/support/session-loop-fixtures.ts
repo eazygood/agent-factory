@@ -4,12 +4,14 @@ import { headlessAgent } from './github-run-fixtures.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
 
 const AGENT_SUCCEEDED: AgentOutcome = { status: 'succeeded', message: 'Agent finished' };
-const CHECK_PASSED: CheckResult = { exitCode: 0, timedOut: false, outputTail: '' };
+const CHECK_PASSED: CheckResult = { exitCode: 0, timedOut: false, rawOutputTail: '' };
 
-export const checkFailing = ({ outputTail = '' }: { outputTail?: string } = {}): CheckResult => ({
+export const checkFailing = ({
+  rawOutputTail = '',
+}: { rawOutputTail?: string } = {}): CheckResult => ({
   exitCode: 1,
   timedOut: false,
-  outputTail,
+  rawOutputTail,
 });
 
 // An agent that keeps every brief it was given; once `outcomes` runs out it succeeds.

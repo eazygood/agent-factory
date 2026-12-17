@@ -6,9 +6,9 @@ import type { WorkspacePort } from './workspace-port.ts';
 // the timeout, so a stuck clone or push cannot hold the lease.
 export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
 
-// `outputTail` is the end of the check's output as the run log shows it, and nothing is scrubbed
+// `rawOutputTail` is the end of the check's output as the run log shows it, and nothing is scrubbed
 // from it: the caller redacts it before it goes anywhere but the log.
-export type CheckResult = { exitCode: number | null; timedOut: boolean; outputTail: string };
+export type CheckResult = { exitCode: number | null; timedOut: boolean; rawOutputTail: string };
 
 // The sandbox runs nothing on the host. A killed container is the adapter's business: it kills
 // on `signal`, so the port has no kill of its own.

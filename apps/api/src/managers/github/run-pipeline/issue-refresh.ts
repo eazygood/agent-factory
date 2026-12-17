@@ -7,7 +7,7 @@ import * as ticketManager from '../../ticket-manager.ts';
 
 // The ticket was stored when the issue was labelled, and the issue may have been edited or closed
 // since. The agent and the pull request work from the issue as GitHub has it now. GitHub's answer
-// carries no labels, so the stored ones stay.
+// carries no labels, so the snapshot leaves them as stored, not as the claim read them.
 export const refreshIssue = async ({
   ctx,
   token,
@@ -41,7 +41,7 @@ export const refreshIssue = async ({
   await ticketManager.updateOne({
     db: ctx.db,
     ticketId: ticket.id,
-    snapshot: { title, body, labels: ticket.labels },
+    snapshot: { title, body },
   });
 
   return proceed({ ...ticket, title, body });

@@ -19,7 +19,7 @@ const BUILD_OUTPUT = 'dist/out.js';
 const PUBLISH_DIRECTORY = 'publish';
 const FIRST_SESSION = 0;
 const SECOND_SESSION = 1;
-const CHECK_PASSED: CheckResult = { exitCode: 0, timedOut: false, outputTail: '' };
+const CHECK_PASSED: CheckResult = { exitCode: 0, timedOut: false, rawOutputTail: '' };
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
