@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import {
-  isRetryableAgentFailure,
-  sessionEndedMessage,
-  sessionStartedMessage,
-} from '../../src/entities/session-policy.ts';
+import { sessionEndedMessage, sessionStartedMessage } from '../../src/entities/session-policy.ts';
 
 describe('sessionStartedMessage', () => {
   it.each([
@@ -31,36 +27,5 @@ describe('failure texts', () => {
     expect(RUN_FAILURES.gaveUp).toBe('Gave up after 3 agent sessions');
     expect(RUN_FAILURES.foreignCommits).toBe("The branch has commits the factory didn't make");
     expect(RUN_FAILURES.issueClosed).toBe('The issue is closed on GitHub');
-  });
-});
-
-describe('isRetryableAgentFailure', () => {
-  it.each([RUN_FAILURES.agentError, RUN_FAILURES.agentLimit, RUN_FAILURES.nothingChanged])(
-    'retries after "%s"',
-    (failure) => {
-      expect(isRetryableAgentFailure({ failure })).toBe(true);
-    },
-  );
-
-  it.each([
-    RUN_FAILURES.githubDirChanged,
-    RUN_FAILURES.cloneFailed,
-    RUN_FAILURES.noChecks,
-    RUN_FAILURES.checkNotRun({ name: 'lint' }),
-    RUN_FAILURES.stoppedByOperator,
-    RUN_FAILURES.publishFailed,
-  ])('does not retry after "%s"', (failure) => {
-    expect(isRetryableAgentFailure({ failure })).toBe(false);
-  });
-
-  it('never recognises a check failure from its text', () => {
-    expect(
-      isRetryableAgentFailure({
-        failure: RUN_FAILURES.checkFailed({ name: 'tests', exitCode: 1 }),
-      }),
-    ).toBe(false);
-    expect(
-      isRetryableAgentFailure({ failure: RUN_FAILURES.checkTimedOut({ name: 'tests' }) }),
-    ).toBe(false);
   });
 });

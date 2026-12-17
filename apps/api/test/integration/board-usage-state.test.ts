@@ -9,7 +9,8 @@ const UNKNOWN_CALLS = 2;
 
 // Every status a started run can have, with and without the final write, with and without a
 // call whose usage could not be read, marked incomplete or not: the SQL on the board must agree
-// with usageStateOf on each.
+// with usageStateOf on `atLeast`. `live` is its own read: a run that is running with no final
+// write, so a running run marked incomplete is both `atLeast` and `live`.
 const COMBINATIONS = (['running', 'succeeded', 'failed'] as const).flatMap((status) =>
   [true, false].flatMap((finalWritten) =>
     [0, UNKNOWN_CALLS].flatMap((unknownCalls) =>
@@ -59,7 +60,7 @@ describe('the state of an attempt on the board', () => {
       expect(timeline.runs[0]?.usage?.state).toBe(state);
       expect(card?.usageTotal).toMatchObject({
         atLeast: state === 'at_least',
-        live: state === 'live',
+        live: status === 'running' && !finalWritten,
       });
     },
   );

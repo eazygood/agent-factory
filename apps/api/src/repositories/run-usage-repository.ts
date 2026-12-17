@@ -90,13 +90,13 @@ export const recordFinalUsage = ({
     changes: { ...usageChanges({ db, usage }), usage_final_at: db.raw('clock_timestamp()') },
   });
 
-// usageStateOf in SQL: an incomplete run is `at_least` whatever else is true, so never `live`; no
-// final write is `live` while the run is running and `at_least` after; with a final write it is
-// `at_least` only when a call went uncounted. A null count reads as 0, as it does in run-row.
+// usageStateOf in SQL: an incomplete run is `at_least` whatever else is true; no final write is
+// `live` while the run is running and `at_least` after; with a final write it is `at_least` only
+// when a call went uncounted. A null count reads as 0, as it does in run-row.
 const AT_LEAST_SQL = `usage_incomplete
   OR (usage_final_at IS NULL AND status <> 'running')
   OR (usage_final_at IS NOT NULL AND COALESCE(unknown_calls, 0) > 0)`;
-const LIVE_SQL = `NOT usage_incomplete AND status = 'running' AND usage_final_at IS NULL`;
+const LIVE_SQL = `status = 'running' AND usage_final_at IS NULL`;
 
 // pg returns sum() as a string, and bool_or() as a boolean.
 type UsageTotalRow = {

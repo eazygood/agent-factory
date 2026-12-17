@@ -488,7 +488,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      directory. The log stays. A run that fails keeps its checkouts for a post-mortem (the ticket
      page shows the path) until the ticket's next run removes them, or the retention does. A try
      that follows one which made the pull request finds it open; the event still says what the
-     first try did, so a pull request this run opened is recorded as opened, once.
+     first try of this claim did, so a pull request this claim opened is recorded as opened, once.
+     If the claim dies after opening it, the run's next claim finds it open and records an update.
 - **The session loop.** A run has at most `MAX_AGENT_SESSIONS` (3) agent sessions, counted over
   all its claims in `runs.sessions_started`: the claim counts the first, and each later one is
   counted by a fenced update that refuses past the cap. A session is one agent run in a fresh
@@ -904,8 +905,9 @@ the lease sweep.
 - **One state, one function.** `usageStateOf` (`entities/model-usage.ts`) gives `live`, `exact` or
   `at_least` from the run's status, `usage_incomplete`, `usage_final_at` and `unknown_calls`
   (`usage_incomplete` first). The board mediator uses it for each run; the board's SQL aggregate
-  mirrors it (`AT_LEAST_SQL`, `LIVE_SQL`), so a card and a row of the Attempts table cannot
-  disagree.
+  mirrors it for `atLeast` (`AT_LEAST_SQL`), so a card and a row of the Attempts table cannot
+  disagree. `live` (`LIVE_SQL`) is read on its own: some run is running without a final write, so a
+  running run with incomplete usage is both `atLeast` and `live`.
 - **The board costs one more query, not one per ticket.** `sumUsageByTicketIds`
   (`managers/run-manager-usage.ts`, re-exported by `run-manager.ts`; split out to keep both under
   the line limit) is one `GROUP BY ticket_id` statement for every ticket on the page, joined in

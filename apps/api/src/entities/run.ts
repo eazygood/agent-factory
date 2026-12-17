@@ -44,7 +44,8 @@ export type Run = {
 };
 
 // A ticket's runs added up by the database, one row per ticket with a run that started its agent.
-// The cost is null as soon as one run's cost is unknown; atLeast and live follow usageStateOf.
+// The cost is null as soon as one run's cost is unknown; atLeast mirrors usageStateOf, and live
+// means some run is running without a final write (so a running, incomplete run is both).
 export type TicketUsageTotal = {
   ticketId: number;
   totalTokens: number;

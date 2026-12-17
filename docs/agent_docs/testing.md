@@ -291,8 +291,7 @@ Unit tests, no database:
   applies to later lines only) and `redact` does the same to a text without touching the disk, and
   the reader serves only an absolute path inside the workspaces directory.
 - `session-policy.test.ts`, `publish-retry.test.ts`, `add-model-usage.test.ts`: the fixed
-  messages that open and end a session, the failure texts, and which agent failures another session
-  may retry (a check failure is never recognised from its text); the publish backoff, one wait
+  messages that open and end a session and the failure texts; the publish backoff, one wait
   between each pair of tries, and `abortableSleep` ending at once or early when its signal aborts;
   `addModelUsage` adds two usages, lists each model once, sorted, and changes neither input.
 - `same-origin-or-token.test.ts`, `retry-refused-error.test.ts`: the retry route's gate, on its own
@@ -513,9 +512,10 @@ Integration tests, over Postgres:
   log; the final save waits for a live save in flight.
 - `board-usage.test.ts`, `board-usage-state.test.ts`, with `board-usage-fixtures.ts`: a card totals
   its runs, flags `atLeast` and `costUnknown`, and has no total when no run reached the agent; the
-  timeline lists the runs newest first; the SQL state of every combination of final write, unknown
-  calls, status and the incomplete mark agrees with `usageStateOf` (a running run marked incomplete
-  is `atLeast` and not `live`), and a run marked incomplete stays `atLeast` for good; and, with
+  timeline lists the runs newest first; the SQL `atLeast` of every combination of final write,
+  unknown calls, status and the incomplete mark agrees with `usageStateOf`, and `live` is a running
+  run with no final write (a running run marked incomplete is both); a run marked incomplete stays
+  `atLeast` for good; and, with
   `query-capture.ts`, the board costs the same number of queries for 1 ticket and for 20, with exactly one aggregate query.
 - `headless-worker-proxy.test.ts`: the worker starts the proxy before it claims, stops it after the
   run in flight and not before, and when the proxy cannot start it fails at once, claiming and
