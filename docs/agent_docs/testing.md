@@ -662,8 +662,9 @@ The tests stand in for Docker, GitHub, Claude and the clock. This list is what t
 so run it against a private test repo before trusting the headless agent.
 
 **What has been run.** Four real runs (`claude-sonnet-5-5`, an Anthropic key, Colima with a host
-mount, a throwaway GitHub repo) covered checks 1, 2, 6, 7, 8 and 9, and the dead-worker half of
-check 3. Each run made 3 model calls, none unknown, all on Sonnet, and the factory's cost matched
+mount, a throwaway GitHub repo) covered the old versions of checks 1 and 2 and of the dead-worker
+half of check 3 (all three have since been rewritten), and checks 6, 7, 8 and 9 as they stand.
+Each run made 3 model calls, none unknown, all on Sonnet, and the factory's cost matched
 Claude Code's own `total_cost_usd`. Those runs predate the repair loop: one agent session per run,
 a branch named for the run and the old checkout layout. The checks below describe what the code now
 does, and the repair loop and retry have not been run for real (see

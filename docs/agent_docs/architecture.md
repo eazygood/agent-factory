@@ -528,8 +528,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   `Read`, `Glob` and `Grep` calls into `file_inspected` steps and `Edit` and `Write` into
   `edit_prepared`, with `payload.source = "agent_observed"`; any other tool use, `Bash` included, is
   not a step. A step message is at most `STEP_MESSAGE_MAX_LENGTH` (500) characters. The flags and
-  the stream parser were built from documentation and a fake container: none of this has run against
-  the real image yet (see
+  the stream parser ran in four real runs on the real image, before the repair loop, the per-claim
+  workspace and the branch name without a run id; the repair loop itself has not run for real (see
   [Manual acceptance](testing.md#manual-acceptance-headless-agent)).
 - **Checks.** A check is a `{ name, command }` from `repos.checks`. The command runs as
   `sh -c <command>` in a new container from the same image, with an empty environment (no API key)
