@@ -40,7 +40,20 @@ describe('runHeadlessWorker: workspace cleanup', { timeout: TEST_TIMEOUT_MS }, (
     return queued;
   };
 
-  it("removes the ticket's earlier workspaces, and only those, before working a run", async () => {
+  // The publish step removes the run's own checkouts, so the calls for other runs are the ones
+  // this cleanup made.
+  const removedForOtherRuns = ({
+    fake,
+    runId,
+  }: {
+    fake: ReturnType<typeof fakeRunPorts>;
+    runId: number;
+  }) =>
+    (fake.inputsOf('workspace.remove') as { runId: number }[]).filter(
+      (input) => input.runId !== runId,
+    );
+
+  it("removes the checkouts of the ticket's earlier runs, and only those, before working a run", async () => {
     const earlier = await finishedRun({ number: FIRST_TICKET_ISSUE });
 
     await finishedRun({ number: OTHER_TICKET_ISSUE });
@@ -54,17 +67,17 @@ describe('runHeadlessWorker: workspace cleanup', { timeout: TEST_TIMEOUT_MS }, (
     workers.start({ fake });
     await untilSucceeded({ runId: current.id });
 
-    expect(fake.inputsOf('workspace.removeForTicketRuns')).toEqual([{ runIds: [earlier.runId] }]);
+    expect(removedForOtherRuns({ fake, runId: current.id })).toEqual([{ runId: earlier.runId }]);
   });
 
-  it('removes nothing for a ticket on its first run', async () => {
+  it('removes nothing of another run for a ticket on its first run', async () => {
     const { runId } = await queueRun({ db });
     const fake = fakeRunPorts();
 
     workers.start({ fake });
     await untilSucceeded({ runId });
 
-    expect(fake.inputsOf('workspace.removeForTicketRuns')).toEqual([]);
+    expect(removedForOtherRuns({ fake, runId })).toEqual([]);
   });
 
   it('removes workspaces past the retention once, when it starts', async () => {
@@ -103,8 +116,13 @@ describe('runHeadlessWorker: workspace cleanup', { timeout: TEST_TIMEOUT_MS }, (
       agent: HEADLESS_AGENT_NAME,
     });
     const logger = recordingLogger();
+    // Only the earlier run's removal fails: the publish step's removal of the run's own
+    // checkouts logs its own error.
     const fake = fakeRunPorts({
-      workspace: { removeForTicketRuns: () => Promise.reject(RETENTION_FAILURE) },
+      workspace: {
+        remove: ({ runId }) =>
+          runId === earlier.runId ? Promise.reject(RETENTION_FAILURE) : Promise.resolve(),
+      },
     });
 
     workers.start({ fake, logger });

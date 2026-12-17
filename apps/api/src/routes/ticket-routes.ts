@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 
+import type { AppConfig } from '../config/index.ts';
 import * as boardMediator from '../mediators/board-mediator.ts';
+import * as ticketRetryMediator from '../mediators/ticket-retry-mediator.ts';
+import { requireSameOriginOrApiToken } from './same-origin-or-token.ts';
 import {
   TicketListQuerySchema,
   TicketParamsSchema,
@@ -8,7 +11,12 @@ import {
   type TicketParams,
 } from './schemas/ticket-schemas.ts';
 
-export const registerTicketRoutes = (app: FastifyInstance) => {
+const HTTP_ACCEPTED = 202;
+
+export const registerTicketRoutes = (
+  app: FastifyInstance,
+  { apiToken }: { apiToken: AppConfig['apiToken'] },
+) => {
   app.get<{ Querystring: TicketListQuery }>(
     '/tickets',
     { schema: { querystring: TicketListQuerySchema } },
@@ -19,5 +27,21 @@ export const registerTicketRoutes = (app: FastifyInstance) => {
     '/tickets/:ticketId',
     { schema: { params: TicketParamsSchema } },
     ({ params }) => boardMediator.getTicketTimeline({ db: app.db, ticketId: params.ticketId }),
+  );
+
+  app.post<{ Params: TicketParams }>(
+    '/tickets/:ticketId/retry',
+    {
+      preValidation: requireSameOriginOrApiToken({ token: apiToken }),
+      schema: { params: TicketParamsSchema },
+    },
+    async ({ params }, reply) => {
+      const retried = await ticketRetryMediator.retryTicket({
+        db: app.db,
+        ticketId: params.ticketId,
+      });
+
+      return reply.status(HTTP_ACCEPTED).send(retried);
+    },
   );
 };

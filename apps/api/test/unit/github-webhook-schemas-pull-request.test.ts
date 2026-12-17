@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { InvalidWebhookPayloadError } from '../../src/errors/errors.ts';
 import { parseGithubWebhook } from '../../src/routes/schemas/github-webhook.ts';
 
-const FACTORY_REF = 'factory/issue-5-run-3';
+const FACTORY_REF = 'factory/issue-5';
 const FACTORY_PREFIX = 'factory/issue-';
 const HEAD_REF_MAX_LENGTH = 255;
 
@@ -61,8 +61,8 @@ describe('parseGithubWebhook pull_request.closed', () => {
   it.each([
     ['a feature branch', 'feature/add-thing'],
     ['the default branch', 'main'],
-    ['a different case', 'Factory/issue-5-run-3'],
-    ['a prefix in the middle', 'x-factory/issue-5-run-3'],
+    ['a different case', 'Factory/issue-5'],
+    ['a prefix in the middle', 'x-factory/issue-5'],
     ['a similar prefix', 'factory/issues-5'],
     ['an empty ref', ''],
   ])('ignores a pull request from %s', (_label, ref) => {

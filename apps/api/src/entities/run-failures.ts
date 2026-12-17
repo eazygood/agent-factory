@@ -1,4 +1,4 @@
-import { WORKER_STOPPED_MESSAGE } from './run-constants.ts';
+import { MAX_AGENT_SESSIONS, WORKER_STOPPED_MESSAGE } from './run-constants.ts';
 
 // Every reason a run can fail, as fixed text. Nothing an agent, git or GitHub says may reach the
 // timeline, so a failure is always one of these.
@@ -7,13 +7,29 @@ export const RUN_FAILURES = {
   cloneFailed: 'Could not clone the repository',
   agentLimit: 'The agent hit its time or turn limit',
   agentError: 'The agent stopped with an error',
-  checkFailed: ({ name, exitCode }: { name: string; exitCode: number }): string =>
-    `Check "${name}" failed (exit ${exitCode})`,
-  checkTimedOut: ({ name }: { name: string }): string => `Check "${name}" timed out`,
-  checkNotRun: ({ name }: { name: string }): string => `Check "${name}" could not run`,
+  checkFailed: ({
+    name,
+    exitCode,
+  }: {
+    name: string;
+    exitCode: number;
+  }): `Check "${string}" failed (exit ${number})` => `Check "${name}" failed (exit ${exitCode})`,
+  checkTimedOut: ({ name }: { name: string }): `Check "${string}" timed out` =>
+    `Check "${name}" timed out`,
+  checkNotRun: ({ name }: { name: string }): `Check "${string}" could not run` =>
+    `Check "${name}" could not run`,
   nothingChanged: 'The agent changed nothing',
   githubDirChanged: 'The agent changed files under .github/',
   publishFailed: 'Publishing to GitHub failed',
+  gaveUp: `Gave up after ${MAX_AGENT_SESSIONS} agent sessions`,
+  foreignCommits: "The branch has commits the factory didn't make",
+  issueClosed: 'The issue is closed on GitHub',
   workerStopped: WORKER_STOPPED_MESSAGE,
   stoppedByOperator: 'Stopped by the operator',
 } as const;
+
+type TextOf<Entry> = Entry extends (...args: never[]) => infer Text ? Text : Entry;
+
+// The text of any failure above: a fixed one, or one a check's name and exit code fill in. A type
+// that accepts only these keeps agent or check text out of the trusted part of a prompt.
+export type RunFailureText = TextOf<(typeof RUN_FAILURES)[keyof typeof RUN_FAILURES]>;

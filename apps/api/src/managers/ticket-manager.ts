@@ -1,7 +1,7 @@
 import type { TicketStage } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
-import type { NewTicket, Ticket } from '../entities/ticket.ts';
+import type { NewTicket, Ticket, TicketSnapshot } from '../entities/ticket.ts';
 import * as ticketRepository from '../repositories/ticket-repository.ts';
 
 // The one way other managers reach tickets, so the table has a single owner even
@@ -31,13 +31,34 @@ export const updateOne = ({
   db,
   ticketId,
   stage,
+  onlyFromStage,
   snapshot,
 }: {
   db: Knex;
   ticketId: number;
   stage?: TicketStage;
-  snapshot?: Pick<Ticket, 'title' | 'body' | 'labels'>;
-}): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage, snapshot });
+  onlyFromStage?: TicketStage;
+  snapshot?: TicketSnapshot;
+}): Promise<void> => ticketRepository.updateOne({ db, ticketId, stage, onlyFromStage, snapshot });
 
 export const findMany = ({ db, repoId }: { db: Knex; repoId: number | null }): Promise<Ticket[]> =>
   ticketRepository.findMany({ db, repoId });
+
+export const updateOneMergeConflicts = ({
+  db,
+  ticketId,
+  hasMergeConflicts,
+}: {
+  db: Knex;
+  ticketId: number;
+  hasMergeConflicts: boolean;
+}): Promise<boolean> =>
+  ticketRepository.updateOneMergeConflicts({ db, ticketId, hasMergeConflicts });
+
+export const findManyByStage = ({
+  db,
+  stage,
+}: {
+  db: Knex;
+  stage: TicketStage;
+}): Promise<Ticket[]> => ticketRepository.findManyByStage({ db, stage });

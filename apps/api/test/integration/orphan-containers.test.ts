@@ -44,8 +44,8 @@ describe('orphan container cleanup', { timeout: TEST_TIMEOUT_MS }, () => {
       intervalMs: WAIT_INTERVAL_MS,
     });
 
-  const untilFailed = ({ runId }: { runId: number }) =>
-    until({ check: async () => (await readRunRow({ db, runId })).status === 'failed' });
+  const untilRequeued = ({ runId }: { runId: number }) =>
+    until({ check: async () => (await readRunRow({ db, runId })).status === 'queued' });
 
   const startWith = ({
     janitor,
@@ -134,7 +134,7 @@ describe('orphan container cleanup', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(janitor.removedNames()).toEqual(['agent-factory-agent-own']);
   });
 
-  it('after a sweep that failed a run it cleans again, and then keeps its own worker live containers', async () => {
+  it('after a sweep that requeued a run it cleans again, and then keeps its own worker live containers', async () => {
     const own = await runOf({ number: 7, workerId: WORKER });
     const janitor = fakeJanitor();
 
@@ -147,7 +147,7 @@ describe('orphan container cleanup', { timeout: TEST_TIMEOUT_MS }, () => {
     janitor.appear({ name: 'agent-factory-agent-gone', runId: expired, workerId: OTHER_WORKER });
     await setHeartbeatAge({ db, runId: expired, age: STALE_AGE });
 
-    await untilFailed({ runId: expired });
+    await untilRequeued({ runId: expired });
     await until({ check: () => janitor.removals().length > 0 });
 
     expect(janitor.removedNames()).toEqual(['agent-factory-agent-gone']);
@@ -180,7 +180,7 @@ describe('orphan container cleanup', { timeout: TEST_TIMEOUT_MS }, () => {
     await setHeartbeatAge({ db, runId: expired, age: STALE_AGE });
     startWith({ janitor: port, logger });
 
-    await untilFailed({ runId: expired });
+    await untilRequeued({ runId: expired });
     await until({ check: () => port.listManaged.mock.calls.length >= 2 });
 
     expect(logger.at('error')).toEqual([
@@ -191,6 +191,6 @@ describe('orphan container cleanup', { timeout: TEST_TIMEOUT_MS }, () => {
     const later = await runOf({ number: 10 });
 
     await setHeartbeatAge({ db, runId: later, age: STALE_AGE });
-    await untilFailed({ runId: later });
+    await untilRequeued({ runId: later });
   });
 });

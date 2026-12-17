@@ -53,6 +53,14 @@ describe('claimNextRun', () => {
     });
   });
 
+  it('a claim counts one claim and one session', async () => {
+    await intakeIssue({ db, intake: sampleIntake() });
+
+    const claim = await claimNextRun({ db, workerId: 'worker-a', agent });
+
+    expect(claim?.run).toMatchObject({ sessionsStarted: 1, claimCount: 1 });
+  });
+
   it('returns null when nothing is queued, and never re-claims a running run', async () => {
     expect(await claimNextRun({ db, workerId: 'worker-a', agent })).toBeNull();
     await intakeIssue({ db, intake: sampleIntake() });

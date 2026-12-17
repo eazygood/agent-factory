@@ -10,5 +10,6 @@ export * as repoManager from './repo-manager.ts';
 export * as runLeaseManager from './run-lease-manager.ts';
 export * as runManager from './run-manager.ts';
 export * as ticketManager from './ticket-manager.ts';
+export * as ticketRetryManager from './ticket-retry-manager.ts';
 export * as timelineManager from './timeline-manager.ts';
 export * as workerManager from './worker-manager.ts';

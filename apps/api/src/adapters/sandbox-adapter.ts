@@ -4,11 +4,13 @@ import { CONTAINER_NAME_PREFIXES, containerLabels } from '../entities/container-
 import type { RunContainer, RunContainerResult } from '../entities/container-runner.ts';
 import {
   AGENT_IMAGE,
+  CHECK_OUTPUT_TAIL_CHARACTERS,
   EXPORT_PATCH_MAX_BYTES,
   EXPORT_PATCH_TIMEOUT_MS,
   STDERR_LOG_PREFIX,
 } from '../entities/run-constants.ts';
 import type { SandboxPort } from '../entities/run-ports.ts';
+import { createOutputTailCollector } from './output-tail-collector.ts';
 import { createPatchCollector } from './patch-collector.ts';
 
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
@@ -87,25 +89,31 @@ export const createSandbox = ({
   instanceId: string;
   workerId: string;
 }): SandboxPort => ({
-  runCheck: async ({ runId, repoPath, command, timeoutMs, signal, writeLog }) => {
+  runCheck: async ({ runId, checkoutPath, command, timeoutMs, signal, writeLog }) => {
+    const tailCollector = createOutputTailCollector({
+      maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS,
+    });
     const { exitCode, timedOut } = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.check}${randomUUID()}`,
       image: AGENT_IMAGE,
-      workspacePath: repoPath,
+      workspacePath: checkoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', command],
       timeoutMs,
       signal,
       onLine: ({ stream, line }) => {
-        writeLog(stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line);
+        const logLine = stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line;
+
+        writeLog(logLine);
+        tailCollector.add({ line: logLine });
       },
     });
 
-    return { exitCode, timedOut };
+    return { exitCode, timedOut, rawOutputTail: tailCollector.text() };
   },
 
-  exportPatch: async ({ runId, repoPath, baseCommit, signal }) => {
+  exportPatch: async ({ runId, sessionCheckoutPath, baseCommit, signal }) => {
     if (!OBJECT_NAME.test(baseCommit)) {
       throw new Error(EXPORT_ERRORS.badBase);
     }
@@ -115,7 +123,7 @@ export const createSandbox = ({
     const result = await runContainer({
       name: `${CONTAINER_NAME_PREFIXES.export}${randomUUID()}`,
       image: AGENT_IMAGE,
-      workspacePath: repoPath,
+      workspacePath: sessionCheckoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
       env: {},
       command: ['sh', '-c', EXPORT_SCRIPT, 'sh', baseCommit],

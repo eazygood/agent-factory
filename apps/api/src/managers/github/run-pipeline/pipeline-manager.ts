@@ -1,67 +1,49 @@
 import type { Knex } from 'knex';
 
-import type { AgentOutcome, CodingAgent } from '../../../entities/coding-agent.ts';
+import type { CodingAgent } from '../../../entities/coding-agent.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { RunLog } from '../../../entities/run-log.ts';
-import type { PreparedWorkspace, RunPorts } from '../../../entities/run-ports.ts';
+import type { RunPorts } from '../../../entities/run-ports.ts';
+import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { runChecks } from './checks.ts';
-import { stagePatch } from './commit.ts';
-import { runAgentPhase } from './agent-phase.ts';
-import { attempt, type Prepared, type RunContext } from './context.ts';
+import { settle, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
-import { failRun } from './records.ts';
+import { abortableSleep } from './publish-retry.ts';
+import { endRun } from './records.ts';
+import { runSessionLoop } from './session-loop.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 
-// A failure before the workspace names the log's path has no log to write to.
-const INERT_LOG: RunLog = {
+// A failure before the workspace names the log's path has no log to write to, so this one discards
+// every line. Its redact is the identity: nothing that runs before the workspace produces output
+// that needs scrubbing.
+const DISCARDING_LOG: RunLog = {
   addSecret: () => undefined,
   write: () => undefined,
+  redact: (text) => text,
   close: () => Promise.resolve(),
 };
 
-// The only agent messages allowed onto the timeline. The agent's own words, if it ever sent
-// others, are not trusted to be free of secrets.
-const AGENT_FAILURES: readonly string[] = [RUN_FAILURES.agentLimit, RUN_FAILURES.agentError];
-
-// The one place an agent's outcome becomes the next step. An operator stop is checked first: an
-// aborted agent reports an ordinary error, which would hide that the run was stopped on purpose.
-export const handleAgentOutcome = async ({
+// Every session works from the issue as GitHub has it once the claim was prepared, and so does
+// the pull request.
+const workPreparedClaim = async ({
   ctx,
+  agent,
   prepared,
-  outcome,
 }: {
   ctx: RunContext;
+  agent: CodingAgent;
   prepared: Prepared;
-  outcome: AgentOutcome;
 }): Promise<Run | null> => {
-  if (ctx.signal.aborted) {
-    return failRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
+  const tested = await runSessionLoop({ ctx, agent, prepared });
+
+  if (!tested.ok) {
+    return tested.run;
   }
 
-  if (outcome.status === 'failed') {
-    const known = AGENT_FAILURES.includes(outcome.message);
-
-    return failRun({ ctx, message: known ? outcome.message : RUN_FAILURES.agentError });
-  }
-
-  // The patch is taken before the checks, so files a check leaves behind never reach the PR.
-  const staged = await stagePatch({ ctx, prepared });
-
-  if (!staged.ok) {
-    return staged.run;
-  }
-
-  const checks = await runChecks({ ctx, prepared });
-
-  if (!checks.ok) {
-    return checks.run;
-  }
-
-  return publishRun({ ctx, prepared, patch: staged.value, reports: checks.value });
+  return publishRun({ ctx, prepared, change: tested.value });
 };
 
 const runPipeline = async ({
@@ -73,23 +55,15 @@ const runPipeline = async ({
   agent: CodingAgent;
   workspace: PreparedWorkspace;
 }): Promise<Run | null> => {
-  const prepared = await prepareRun({ ctx, workspace });
+  const preparation = await prepareRun({ ctx, workspace });
 
-  if (!prepared.ok) {
-    return prepared.run;
+  if (!preparation.ok) {
+    return preparation.run;
   }
 
-  if (ctx.signal.aborted) {
-    return failRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
-  }
+  const { prepared, ticket } = preparation.value;
 
-  const outcome = await runAgentPhase({ ctx, agent, prepared: prepared.value });
-
-  if (!outcome) {
-    return null;
-  }
-
-  return handleAgentOutcome({ ctx, prepared: prepared.value, outcome });
+  return workPreparedClaim({ ctx: { ...ctx, claim: { ...ctx.claim, ticket } }, agent, prepared });
 };
 
 // Drives one claimed run to a finished one, or returns null when the lease was lost and nothing
@@ -106,6 +80,7 @@ export const workClaimedHeadlessRun = async ({
   signal,
   logger,
   secrets,
+  waitBeforeNextAttempt = abortableSleep,
 }: {
   db: Knex;
   claim: ClaimedRun;
@@ -116,6 +91,7 @@ export const workClaimedHeadlessRun = async ({
   signal: AbortSignal;
   logger: Logger;
   secrets: readonly string[];
+  waitBeforeNextAttempt?: WaitBeforeNextAttempt;
 }): Promise<Run | null> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
 
@@ -133,21 +109,23 @@ export const workClaimedHeadlessRun = async ({
     signal,
     limits: { signal },
     logger,
-    runLog: INERT_LOG,
+    runLog: DISCARDING_LOG,
+    waitBeforeNextAttempt,
   };
 
   if (repo.checks.length === 0) {
-    return failRun({ ctx: bare, message: RUN_FAILURES.noChecks });
+    return (await endRun({ ctx: bare, message: RUN_FAILURES.noChecks })).run;
   }
 
-  const workspace = await attempt({
+  const workspace = await settle({
     ctx: bare,
     what: 'workspace',
-    action: () => ports.workspace.prepare({ runId: claim.run.id }),
+    action: () =>
+      ports.workspace.prepare({ runId: claim.run.id, claimNumber: claim.run.claimCount }),
   });
 
   if (!workspace.ok) {
-    return failRun({ ctx: bare, message: RUN_FAILURES.cloneFailed });
+    return (await endRun({ ctx: bare, message: RUN_FAILURES.cloneFailed })).run;
   }
 
   const runLog = ports.log.open({ path: workspace.value.logPath });

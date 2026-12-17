@@ -4,6 +4,7 @@ import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { finishedMessages, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import { EDIT_UNDER_UPPERCASE_GITHUB_PATCH } from '../support/run-patch-fixtures.ts';
+import { messagesOf } from '../support/session-loop-fixtures.ts';
 
 const BLANK_PATCH = '  \n';
 
@@ -24,13 +25,18 @@ describe('workClaimedHeadlessRun: the patch is exported before the checks', () =
     expect(names.indexOf('sandbox.exportPatch')).toBeLessThan(names.indexOf('sandbox.runCheck'));
   });
 
-  it('fails as changed nothing without running a check when the patch is blank', async () => {
+  it('retries a blank patch without running a check, and gives up at the cap', async () => {
     const { events, fake } = await runScenario({
       db,
       ports: patchReturning({ patch: BLANK_PATCH }),
     });
 
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.nothingChanged]);
+    expect(messagesOf({ events, type: 'agent_session_ended' })).toEqual([
+      `Agent session 1 ended: ${RUN_FAILURES.nothingChanged}`,
+      `Agent session 2 ended: ${RUN_FAILURES.nothingChanged}`,
+      `Agent session 3 ended: ${RUN_FAILURES.nothingChanged}`,
+    ]);
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.namesOf()).not.toContain('sandbox.runCheck');
     expect(events.filter(({ type }) => type === 'check_ran')).toEqual([]);
   });

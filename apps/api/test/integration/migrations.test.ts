@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase } from '../../src/adapters/postgres-adapter.ts';
 import { loadConfig } from '../../src/config/index.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
-import { emptyTables } from '../support/integration-db.ts';
+import { emptyExistingTables, emptyTables } from '../support/integration-db.ts';
 
 const GITHUB_INTAKE_MIGRATION = '20261210000001_github_intake.ts';
 const UNIQUE_VIOLATION = '23505';
@@ -17,6 +17,7 @@ describe('core schema migration', () => {
 
   beforeAll(async () => {
     db = createDatabase({ config: loadConfig({ env: process.env }) });
+    await emptyExistingTables({ db });
     await db.migrate.rollback(undefined, true);
   });
 

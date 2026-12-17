@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
 import {
   AGENT_IMAGE,
   AGENT_MAX_TURNS,
@@ -119,13 +120,18 @@ describe('createHeadlessAgent watchdog', () => {
 
     await sandbox.runCheck({
       runId: 1,
-      repoPath: WORKSPACE,
+      checkoutPath: WORKSPACE,
       command: 'pnpm test',
       timeoutMs: 1_000,
       signal,
       writeLog: () => undefined,
     });
-    await sandbox.exportPatch({ runId: 1, repoPath: WORKSPACE, baseCommit: BASE_COMMIT, signal });
+    await sandbox.exportPatch({
+      runId: 1,
+      sessionCheckoutPath: WORKSPACE,
+      baseCommit: BASE_COMMIT,
+      signal,
+    });
 
     expect(inputs).toHaveLength(2);
 
@@ -155,6 +161,7 @@ describe('createHeadlessAgent hard limit for the watchdog', () => {
     await createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER }).workTicket(
       {
         ticket,
+        brief: FIRST_SESSION_BRIEF,
         workspacePath: WORKSPACE,
         controlPath: makeControlDir(),
         signal: new AbortController().signal,

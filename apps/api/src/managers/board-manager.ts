@@ -9,6 +9,7 @@ import * as eventManager from './event-manager.ts';
 import * as repoManager from './repo-manager.ts';
 import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
+import { isTicketRetryable } from './ticket-retry-manager.ts';
 
 export type BoardEntry = {
   ticket: Ticket;
@@ -17,6 +18,7 @@ export type BoardEntry = {
   latestEvent: TicketEvent | null;
   // Null when none of the ticket's runs ever started the agent.
   usageTotal: TicketUsageTotal | null;
+  retryable: boolean;
 };
 
 // Five reads joined in memory by id, so the board costs a fixed number of queries however many
@@ -47,12 +49,18 @@ const toEntries = async ({
       throw new Error(`Repo ${ticket.repoId} for ticket ${ticket.id} is missing`);
     }
 
+    const currentRun = runByTicket.get(ticket.id) ?? null;
+
     return {
       ticket,
       repo,
-      currentRun: runByTicket.get(ticket.id) ?? null,
+      currentRun,
       latestEvent: eventByTicket.get(ticket.id) ?? null,
       usageTotal: usageByTicket.get(ticket.id) ?? null,
+      retryable: isTicketRetryable({
+        stage: ticket.stage,
+        latestRunAgent: currentRun?.agent ?? null,
+      }),
     };
   });
 };
@@ -82,7 +90,7 @@ export const findTimeline = async ({
     throw new TicketNotFoundError({ ticketId });
   }
 
-  // Every attempt, newest first: the card shows the latest, the timeline all of them.
+  // Every run, newest first: the card shows the latest, the timeline all of them.
   const [[entry], events, runs] = await Promise.all([
     toEntries({ db, tickets: [ticket] }),
     eventManager.findMany({ db, ticketId }),

@@ -1,10 +1,23 @@
+import type { FailedCheck } from '../../../entities/coding-agent.ts';
 import { CHECK_TIMEOUT_MS } from '../../../entities/run-constants.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
+import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import type { CheckResult } from '../../../entities/run-ports.ts';
-import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { failRun, recordCheck } from './records.ts';
+import type { Run } from '../../../entities/run.ts';
+import { halted, proceed, settle, type RunContext, type Step } from './context.ts';
+import { WORKER_SOURCE, endRun, recordEventWhileOwned } from './records.ts';
 
 export type CheckReport = { name: string; exitCode: number };
+
+// A failed round is the session's failure, which the next session repairs; it never ends the run.
+export type CheckRound =
+  | { passed: true; reports: CheckReport[] }
+  | { passed: false; failure: RunFailureText; failedCheck: FailedCheck };
+
+// 'failed' is the agent's to repair: its code failed or ran too long. 'not-run' is the sandbox's:
+// no exit code means the check never ran, so another session could not fix it.
+type Verdict =
+  | { message: string; outcome: 'passed' }
+  | { message: RunFailureText; outcome: 'failed' | 'not-run' };
 
 const verdict = ({
   name,
@@ -12,48 +25,63 @@ const verdict = ({
 }: {
   name: string;
   result: CheckResult;
-}): { message: string; passed: boolean } => {
+}): Verdict => {
   if (timedOut) {
-    return { message: RUN_FAILURES.checkTimedOut({ name }), passed: false };
+    return { message: RUN_FAILURES.checkTimedOut({ name }), outcome: 'failed' };
   }
 
   if (exitCode === null) {
-    return { message: RUN_FAILURES.checkNotRun({ name }), passed: false };
+    return { message: RUN_FAILURES.checkNotRun({ name }), outcome: 'not-run' };
   }
 
   if (exitCode !== 0) {
-    return { message: RUN_FAILURES.checkFailed({ name, exitCode }), passed: false };
+    return { message: RUN_FAILURES.checkFailed({ name, exitCode }), outcome: 'failed' };
   }
 
-  return { message: `Check "${name}" passed`, passed: true };
+  return { message: `Check "${name}" passed`, outcome: 'passed' };
 };
 
-const stopped = async ({ ctx }: { ctx: RunContext }): Promise<Step<CheckReport[]>> =>
-  halted({ run: await failRun({ ctx, message: RUN_FAILURES.stoppedByOperator }) });
-
-// Each check records its own result as it finishes, so the timeline shows how far a run got. The
-// first check that does not exit 0 ends the run: later checks would only bury its output.
-export const runChecks = async ({
+const recordCheck = ({
   ctx,
-  prepared,
+  message,
+  command,
+  exitCode,
 }: {
   ctx: RunContext;
-  prepared: Prepared;
-}): Promise<Step<CheckReport[]>> => {
+  message: string;
+  command: string;
+  exitCode: number | null;
+}): Promise<Run | null> =>
+  recordEventWhileOwned({
+    ctx,
+    type: 'check_ran',
+    message,
+    payload: { command, exitCode, source: WORKER_SOURCE },
+  });
+
+// Each check records its own result as it finishes, so the timeline shows how far a run got. The
+// first check that does not exit 0 ends the round: later checks would only bury its output.
+export const runChecks = async ({
+  ctx,
+  checkoutPath,
+}: {
+  ctx: RunContext;
+  checkoutPath: string;
+}): Promise<Step<CheckRound>> => {
   const reports: CheckReport[] = [];
 
   for (const { name, command } of ctx.repo.checks) {
     if (ctx.signal.aborted) {
-      return stopped({ ctx });
+      return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
-    const result = await attempt({
+    const result = await settle({
       ctx,
       what: `check "${name}"`,
       action: () =>
         ctx.ports.sandbox.runCheck({
           runId: ctx.claim.run.id,
-          repoPath: prepared.repoPath,
+          checkoutPath,
           command,
           timeoutMs: CHECK_TIMEOUT_MS,
           signal: ctx.signal,
@@ -62,24 +90,32 @@ export const runChecks = async ({
     });
 
     if (ctx.signal.aborted) {
-      return stopped({ ctx });
+      return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
     if (!result.ok) {
-      return halted({ run: await failRun({ ctx, message: RUN_FAILURES.checkNotRun({ name }) }) });
+      return endRun({ ctx, message: RUN_FAILURES.checkNotRun({ name }) });
     }
 
-    const { exitCode } = result.value;
-    const { message, passed } = verdict({ name, result: result.value });
+    const { exitCode, rawOutputTail } = result.value;
+    const { message, outcome } = verdict({ name, result: result.value });
 
-    await recordCheck({ ctx, message, command, exitCode });
+    if (!(await recordCheck({ ctx, message, command, exitCode }))) {
+      return halted({ run: null });
+    }
 
-    if (!passed) {
-      return halted({ run: await failRun({ ctx, message }) });
+    if (outcome === 'not-run') {
+      return endRun({ ctx, message });
+    }
+
+    if (outcome === 'failed') {
+      const failedCheck = { name, redactedOutputTail: ctx.runLog.redact(rawOutputTail) };
+
+      return proceed({ passed: false, failure: message, failedCheck });
     }
 
     reports.push({ name, exitCode: 0 });
   }
 
-  return proceed(reports);
+  return proceed({ passed: true, reports });
 };

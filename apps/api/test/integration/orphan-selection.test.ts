@@ -19,6 +19,7 @@ const JUST_INSIDE_LEASE = '55 seconds';
 const JUST_OUTSIDE_LEASE = '65 seconds';
 const CLOCK_SKEW_MS = 10 * 60_000;
 const OWN = 'headless-own1';
+const FORMER_WORKER = 'headless-gone9';
 
 describe('runLeaseManager.selectOrphanContainers', { timeout: TEST_TIMEOUT_MS }, () => {
   const db = useMigratedDatabase();
@@ -109,6 +110,19 @@ describe('runLeaseManager.selectOrphanContainers', { timeout: TEST_TIMEOUT_MS },
 
     expect(await select({ containers, atStart: true })).toEqual(['own']);
     expect(await select({ containers, atStart: false })).toEqual([]);
+  });
+
+  it('a container of a former owner is an orphan', async () => {
+    const { runId } = await startHeadlessRun({ db, number: 8, workerId: OTHER_WORKER });
+
+    expect(
+      await select({
+        containers: [
+          containerOf({ name: 'current', runId, workerId: OTHER_WORKER }),
+          containerOf({ name: 'former', runId, workerId: FORMER_WORKER }),
+        ],
+      }),
+    ).toEqual(['former']);
   });
 
   it('treats a run that is no longer running as gone, and never writes', async () => {

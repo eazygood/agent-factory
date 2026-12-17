@@ -30,7 +30,7 @@ describe('createGithubApp.mintInstallationToken', () => {
     },
   };
 
-  it('posts a one-repository, contents and pull-requests scoped request signed with the app JWT', async () => {
+  it('posts a one-repository request scoped to contents, pull requests and issues, signed with the app JWT', async () => {
     const { app, calls } = setup({ replies });
 
     const token = await app.mintInstallationToken({
@@ -46,7 +46,7 @@ describe('createGithubApp.mintInstallationToken', () => {
     );
     expect(calls[0]?.body).toEqual({
       repositories: ['widgets'],
-      permissions: { contents: 'write', pull_requests: 'write' },
+      permissions: { contents: 'write', pull_requests: 'write', issues: 'read' },
     });
     expect(calls[0]?.headers).toMatchObject(COMMON_HEADERS);
 

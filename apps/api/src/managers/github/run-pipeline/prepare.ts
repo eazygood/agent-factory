@@ -1,22 +1,22 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
-import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import type { PreparedWorkspace } from '../../../entities/run-ports.ts';
-import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { failRun } from './records.ts';
+import type { Ticket } from '../../../entities/ticket.ts';
+import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
+import { halted, proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
+import { refreshIssue } from './issue-refresh.ts';
+import { couldNotClone } from './records.ts';
+import { cloneUrl, repoSlug } from './repo-address.ts';
 import * as runManager from '../../run-manager.ts';
 
-const GITHUB_URL = 'https://github.com';
+// What a claim has ready for its sessions, and the ticket as the issue reads now.
+export type PreparedClaim = { prepared: Prepared; ticket: Ticket };
 
-export const repoSlug = ({ ctx }: { ctx: RunContext }): string =>
-  `${ctx.repo.owner}/${ctx.repo.name}`;
+type BaseClone = Pick<Prepared, 'baseCommit' | 'defaultBranch' | 'branch'>;
 
-export const cloneUrl = ({ ctx }: { ctx: RunContext }): string =>
-  `${GITHUB_URL}/${repoSlug({ ctx })}.git`;
-
+// One branch per issue, so a later claim or retry of the same issue publishes to the same one.
 const branchName = ({ ctx }: { ctx: RunContext }): string =>
-  `${FACTORY_BRANCH_PREFIX}${ctx.claim.ticket.issueNumber}-run-${ctx.claim.run.id}`;
+  `${FACTORY_BRANCH_PREFIX}${ctx.claim.ticket.issueNumber}`;
 
-const lost = (): Step<Prepared> => halted({ run: null });
+const lost = (): Step<PreparedClaim> => halted({ run: null });
 
 // The token is registered as a secret the moment it exists, before anything can use or log it.
 export const mintToken = async ({ ctx }: { ctx: RunContext }): Promise<string> => {
@@ -37,17 +37,19 @@ export const mintToken = async ({ ctx }: { ctx: RunContext }): Promise<string> =
   return token;
 };
 
-// Any failure in here, a missing installation included, is one class: the repository could not
-// be cloned.
-const cloneRepo = async ({
+// The base clone stays on the host: nothing the agent runs ever sees it, and each session's
+// checkout is cut from it at `baseCommit`.
+const cloneBase = async ({
   ctx,
-  repoPath,
+  token,
+  workspace,
 }: {
   ctx: RunContext;
-  repoPath: string;
-}): Promise<Omit<Prepared, 'publishPath' | 'repoPath' | 'controlPath'>> => {
+  token: string;
+  workspace: PreparedWorkspace;
+}): Promise<BaseClone> => {
   const { git, github } = ctx.ports;
-  const token = await mintToken({ ctx });
+  const { baseClonePath } = workspace;
   const defaultBranch =
     ctx.repo.defaultBranch ??
     (await github.fetchDefaultBranch({ token, repo: repoSlug({ ctx }), ...ctx.limits }));
@@ -56,32 +58,32 @@ const cloneRepo = async ({
   await git.cloneBranch({
     url: cloneUrl({ ctx }),
     branch: defaultBranch,
-    dir: repoPath,
+    dir: baseClonePath,
     token,
     ...ctx.limits,
   });
-  await git.createBranch({ dir: repoPath, branch, ...ctx.limits });
 
-  const baseCommit = await git.headCommit({ dir: repoPath, ...ctx.limits });
+  const baseCommit = await git.headCommit({ dir: baseClonePath, ...ctx.limits });
 
-  return { baseCommit, branch, defaultBranch };
+  return { baseCommit, defaultBranch, branch };
 };
 
 // The run's workspace and branch are recorded under the fence before anything is cloned into
-// them, so a swept run is found out here and nothing further is spent on it.
+// them, so a swept run is found out here and nothing further is spent on it. The order is the
+// token, the issue as it reads now, then the clone: a closed issue costs no clone.
 export const prepareRun = async ({
   ctx,
   workspace,
 }: {
   ctx: RunContext;
   workspace: PreparedWorkspace;
-}): Promise<Step<Prepared>> => {
-  const { repoPath, publishPath, logPath, controlPath } = workspace;
+}): Promise<Step<PreparedClaim>> => {
+  const { sessionCheckoutPath, logPath } = workspace;
   const recorded = await runManager.recordWorkspace({
     db: ctx.db,
     runId: ctx.claim.run.id,
     workerId: ctx.workerId,
-    workspacePath: repoPath,
+    workspacePath: sessionCheckoutPath,
     logPath,
   });
 
@@ -89,10 +91,27 @@ export const prepareRun = async ({
     return lost();
   }
 
-  const cloned = await attempt({ ctx, what: 'clone', action: () => cloneRepo({ ctx, repoPath }) });
+  const minted = await settle({ ctx, what: 'token', action: () => mintToken({ ctx }) });
+
+  if (!minted.ok) {
+    return couldNotClone({ ctx });
+  }
+
+  const token = minted.value;
+  const refreshed = await refreshIssue({ ctx, token });
+
+  if (!refreshed.ok) {
+    return refreshed;
+  }
+
+  const cloned = await settle({
+    ctx,
+    what: 'clone',
+    action: () => cloneBase({ ctx, token, workspace }),
+  });
 
   if (!cloned.ok) {
-    return halted({ run: await failRun({ ctx, message: RUN_FAILURES.cloneFailed }) });
+    return couldNotClone({ ctx });
   }
 
   const branched = await runManager.recordBranch({
@@ -102,5 +121,21 @@ export const prepareRun = async ({
     branch: cloned.value.branch,
   });
 
-  return branched ? proceed({ repoPath, publishPath, controlPath, ...cloned.value }) : lost();
+  if (!branched) {
+    return lost();
+  }
+
+  const { baseClonePath, checkCheckoutPath, publishPath, controlPath } = workspace;
+
+  return proceed({
+    prepared: {
+      baseClonePath,
+      sessionCheckoutPath,
+      checkCheckoutPath,
+      publishPath,
+      controlPath,
+      ...cloned.value,
+    },
+    ticket: refreshed.value,
+  });
 };

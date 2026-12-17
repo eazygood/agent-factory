@@ -1,6 +1,10 @@
 import type { Knex } from 'knex';
 
-import type { CodingAgent } from '../../src/entities/coding-agent.ts';
+import {
+  FIRST_SESSION_BRIEF,
+  type CodingAgent,
+  type SessionBrief,
+} from '../../src/entities/coding-agent.ts';
 import { EMPTY_USAGE, type ModelUsage } from '../../src/entities/model-usage.ts';
 import type { ModelAccessPort } from '../../src/entities/run-ports.ts';
 import type { Run } from '../../src/entities/run.ts';
@@ -10,6 +14,8 @@ import * as runManager from '../../src/managers/run-manager.ts';
 import type { ClaimedRun } from '../../src/managers/worker-manager.ts';
 import { capturingLogger, headlessAgent, OWNER, WORKER } from './github-run-fixtures.ts';
 import { BASE_COMMIT, DEFAULT_BRANCH, type FakeRunPorts } from './fake-run-ports.ts';
+import { instantWait } from './fake-waits.ts';
+import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 
 // What the model proxy would hand the agent in place of the real key.
 export const STAND_IN = 'sk-factory-stand-in-4d1e90';
@@ -88,14 +94,21 @@ export const succeedingAgent = ({
   });
 
 // What `prepareRun` hands the agent phase, for a test that calls the phase directly.
-export const prepared = ({ runId }: { runId: number }): Prepared => ({
-  repoPath: `/work/run-${runId}/repo`,
-  publishPath: `/work/run-${runId}/publish`,
-  controlPath: `/work/run-${runId}/control`,
-  baseCommit: BASE_COMMIT,
-  branch: `factory/issue-12-run-${runId}`,
-  defaultBranch: DEFAULT_BRANCH,
-});
+export const prepared = ({ runId }: { runId: number }): Prepared => {
+  const { baseClonePath, sessionCheckoutPath, checkCheckoutPath, publishPath, controlPath } =
+    fakeWorkspaceDirs({ runId, claimNumber: 1 });
+
+  return {
+    baseClonePath,
+    sessionCheckoutPath,
+    checkCheckoutPath,
+    publishPath,
+    controlPath,
+    baseCommit: BASE_COMMIT,
+    defaultBranch: DEFAULT_BRANCH,
+    branch: 'factory/issue-12',
+  };
+};
 
 export const phaseInput = async ({
   db,
@@ -107,7 +120,7 @@ export const phaseInput = async ({
   claim: ClaimedRun;
   fake: FakeRunPorts;
   agent: CodingAgent;
-}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared }> => {
+}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared; brief: SessionBrief }> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
   const signal = new AbortController().signal;
 
@@ -123,8 +136,10 @@ export const phaseInput = async ({
       limits: { signal },
       logger: capturingLogger(),
       runLog: fake.log,
+      waitBeforeNextAttempt: instantWait,
     },
     agent,
     prepared: prepared({ runId: claim.run.id }),
+    brief: FIRST_SESSION_BRIEF,
   };
 };

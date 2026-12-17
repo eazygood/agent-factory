@@ -6,12 +6,13 @@ import { useApiApp } from '../support/api-app.ts';
 import { countAllTables } from '../support/db-reads.ts';
 import {
   type ClosedOptions,
-  FACTORY_HEAD_REF,
   OTHER_REPO,
   PULL_NUMBER,
   closePullRequest,
   connectOtherRepo,
-  pullRequestClosed,
+  deliverUnreadablePullRequestClosed,
+  seedOtherRepoRun,
+  seedRetryRun,
   seedReviewTicket,
 } from '../support/github-outcome-fixtures.ts';
 import {
@@ -20,7 +21,7 @@ import {
   labelIssue,
   readRows,
 } from '../support/github-trigger-fixtures.ts';
-import { WEBHOOK_ENV, deliver } from '../support/github-webhook-fixtures.ts';
+import { WEBHOOK_ENV } from '../support/github-webhook-fixtures.ts';
 
 const MERGED_DELIVERY_ID = 'outcome-merged-1';
 const CLOSED_DELIVERY_ID = 'outcome-closed-1';
@@ -77,6 +78,27 @@ describe('github pull_request.closed', () => {
         message: `Pull request #${PULL_NUMBER} closed without merging`,
         payload: { source: 'webhook', deliveryId: CLOSED_DELIVERY_ID },
       }),
+    ]);
+  });
+
+  it('a merge of a shared PR is recorded on the latest run', async () => {
+    const latestRunId = await seedRetryRun({ app: app(), ticketId: seeded.ticketId });
+
+    await close({ merged: true });
+
+    expect(await ticketStage()).toEqual(['done']);
+    expect(await outcomeEvents()).toEqual([
+      expect.objectContaining({ run_id: latestRunId, type: 'pull_request_merged' }),
+    ]);
+  });
+
+  it('does not record a merge on a later run of another repository with the same number', async () => {
+    await seedOtherRepoRun({ app: app() });
+    await close({ merged: true });
+
+    expect(await ticketStage()).toEqual(['done', 'review']);
+    expect(await outcomeEvents()).toEqual([
+      expect.objectContaining({ run_id: seeded.runId, type: 'pull_request_merged' }),
     ]);
   });
 
@@ -165,12 +187,7 @@ describe('github pull_request.closed', () => {
 
   it('refuses an unreadable payload and changes nothing', async () => {
     const before = await countAllTables({ db: db() });
-    const payload = pullRequestClosed({ merged: true, headRef: FACTORY_HEAD_REF });
-    const response = await deliver({
-      app: app(),
-      event: 'pull_request',
-      payload: { ...payload, pull_request: { ...payload.pull_request, merged: 'yes' } },
-    });
+    const response = await deliverUnreadablePullRequestClosed({ app: app() });
 
     expect(response.statusCode).toBe(400);
     expect(ApiErrorBodySchema.parse(response.json()).error.code).toBe('invalid_request');

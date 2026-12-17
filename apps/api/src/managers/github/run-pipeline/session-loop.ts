@@ -1,0 +1,100 @@
+import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.ts';
+import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
+import { halted, proceed, type RunContext, type Step } from './context.ts';
+import { endRun } from './records.ts';
+import { recordSessionEnded, recordSessionStarted, startNextSession } from './session-records.ts';
+import { runSession, stopped, type SessionInput, type TestedChange } from './agent-session.ts';
+
+export type { TestedChange } from './agent-session.ts';
+
+type NextSession = { sessionNumber: number; brief: SessionBrief; previousPatch: string | null };
+
+const FIRST_CLAIM_NUMBER = 1;
+
+const firstBrief = ({ ctx }: { ctx: RunContext }): SessionBrief =>
+  ctx.claim.run.claimCount > FIRST_CLAIM_NUMBER
+    ? { kind: 'restart', previousFailure: null, failedCheck: null }
+    : { kind: 'first', previousFailure: null, failedCheck: null };
+
+// A RunFailureText is a fixed text, so it may sit in the trusted part of the prompt.
+const briefAfter = ({
+  failure,
+  failedCheck,
+}: {
+  failure: RunFailureText;
+  failedCheck: FailedCheck | null;
+}): SessionBrief =>
+  failedCheck === null
+    ? { kind: 'retry', previousFailure: failure, failedCheck: null }
+    : { kind: 'repair', previousFailure: failure, failedCheck };
+
+const runSessionsFrom = async ({
+  ctx,
+  agent,
+  prepared,
+  next,
+}: SessionInput & { next: NextSession }): Promise<Step<TestedChange>> => {
+  if (ctx.signal.aborted) {
+    return stopped({ ctx });
+  }
+
+  const { sessionNumber, brief, previousPatch } = next;
+
+  if (!(await recordSessionStarted({ ctx, sessionNumber, kind: brief.kind }))) {
+    return halted({ run: null });
+  }
+
+  const session = await runSession({ ctx, agent, prepared, brief, previousPatch });
+
+  if (!session.ok) {
+    return session;
+  }
+
+  if (session.value.kind === 'tested') {
+    return proceed(session.value.change);
+  }
+
+  const { failure, failedCheck, patch } = session.value;
+
+  if (!(await recordSessionEnded({ ctx, sessionNumber, failure }))) {
+    return halted({ run: null });
+  }
+
+  const nextNumber = await startNextSession({ ctx });
+
+  // endRun is fenced too, so a lost lease writes nothing here either.
+  if (nextNumber === null) {
+    return endRun({ ctx, message: RUN_FAILURES.gaveUp });
+  }
+
+  // A session that exported nothing leaves the last patch as it was.
+  return runSessionsFrom({
+    ctx,
+    agent,
+    prepared,
+    next: {
+      sessionNumber: nextNumber,
+      brief: briefAfter({ failure, failedCheck }),
+      previousPatch: patch ?? previousPatch,
+    },
+  });
+};
+
+// Up to MAX_AGENT_SESSIONS sessions across every claim of the run. A failed check or a known
+// agent failure starts another session; anything else ends the run. The claim already counted
+// this claim's first session, so it starts at the run's count.
+export const runSessionLoop = ({
+  ctx,
+  agent,
+  prepared,
+}: SessionInput): Promise<Step<TestedChange>> =>
+  runSessionsFrom({
+    ctx,
+    agent,
+    prepared,
+    next: {
+      sessionNumber: ctx.claim.run.sessionsStarted,
+      brief: firstBrief({ ctx }),
+      previousPatch: null,
+    },
+  });

@@ -5,6 +5,9 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach } from 'vitest';
 
+import type { GitAdapter } from '../../src/adapters/git/git-adapter.ts';
+import { TOKEN } from './git-adapter-calls.ts';
+
 export const BASE_BRANCH = 'main';
 export const OTHER_BRANCH = 'other';
 export const BINARY_BYTES = Buffer.from([0, 1, 2, 3, 255, 254, 253, 0, 10, 13, 128]);
@@ -106,6 +109,19 @@ export const useGitSandbox = () => {
     return git({ cwd: dir, args: ['diff', '--cached', '-M', '--binary'] });
   };
 
+  // A commit on `branch` of the remote, made from a scratch clone, so a clone taken earlier does
+  // not have it.
+  const commitOnRemote = async ({ branch, label }: { branch: string; label: string }) => {
+    const scratchDir = join(root, `commit-${label}`);
+
+    git({ cwd: root, args: ['clone', '--quiet', '--branch', branch, remote(), scratchDir] });
+    await writeFile(join(scratchDir, 'README.md'), `${label}\n`);
+    git({ cwd: scratchDir, args: ['commit', '--quiet', '-am', label] });
+    git({ cwd: scratchDir, args: ['push', '--quiet', 'origin', branch] });
+
+    return git({ cwd: scratchDir, args: ['rev-parse', 'HEAD'] }).trim();
+  };
+
   // What real `git apply --index` stages for a patch, as NUL-split names with no rename detection.
   // It throws when git refuses the patch, so a test only ever reasons about patches that apply.
   const applyAndListStaged = ({ patch }: { patch: string }): string[] => {
@@ -145,7 +161,25 @@ export const useGitSandbox = () => {
     remote,
     workDir: () => join(root, 'work'),
     makePatch,
+    commitOnRemote,
     applyAndListStaged,
     loggingGit,
   };
+};
+
+export type GitSandbox = ReturnType<typeof useGitSandbox>;
+
+// Clones the remote's base branch into the sandbox's work directory, which it returns.
+export const cloneMain = async ({
+  adapter,
+  sandbox,
+}: {
+  adapter: GitAdapter;
+  sandbox: GitSandbox;
+}): Promise<string> => {
+  const dir = sandbox.workDir();
+
+  await adapter.cloneBranch({ url: sandbox.remote(), branch: BASE_BRANCH, dir, token: TOKEN });
+
+  return dir;
 };

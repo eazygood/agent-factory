@@ -86,38 +86,63 @@ const createRequestSignal = ({ signal }: { signal: AbortSignal | undefined }) =>
   return { signal: controller.signal, dispose };
 };
 
+const ACCEPT_JSON = { accept: 'application/json' };
+
+type HttpMethod = 'GET' | 'POST';
+
+// The method is stated, never inferred from the body: a POST whose body is undefined stays a POST.
+const toRequestInit = ({
+  method,
+  jsonBody,
+}: {
+  method: HttpMethod;
+  jsonBody: unknown;
+}): RequestInit =>
+  method === 'GET'
+    ? { headers: ACCEPT_JSON }
+    : {
+        method,
+        headers: { ...ACCEPT_JSON, 'content-type': 'application/json' },
+        body: JSON.stringify(jsonBody),
+      };
+
 const sendRequest = async ({
   path,
   signal,
   requestSignal,
+  method,
+  jsonBody,
 }: {
   path: string;
   signal: AbortSignal | undefined;
   requestSignal: AbortSignal;
+  method: HttpMethod;
+  jsonBody: unknown;
 }) => {
   try {
-    return await fetch(path, {
-      headers: { accept: 'application/json' },
-      signal: requestSignal,
-    });
+    return await fetch(path, { ...toRequestInit({ method, jsonBody }), signal: requestSignal });
   } catch (cause) {
     throw toTransportError({ cause, signal });
   }
 };
 
+// A read states no method and has no body; a write states POST and its body, even when that is
+// undefined.
 type RequestOptions<T> = {
   path: string;
   schema: z.ZodType<T>;
   signal?: AbortSignal;
-};
+} & ({ method?: 'GET'; jsonBody?: never } | { method: 'POST'; jsonBody: unknown });
 
 const exchange = async <T>({
   path,
   schema,
   signal,
+  method = 'GET',
+  jsonBody,
   requestSignal,
 }: RequestOptions<T> & { requestSignal: AbortSignal }): Promise<T> => {
-  const response = await sendRequest({ path, signal, requestSignal });
+  const response = await sendRequest({ path, signal, requestSignal, method, jsonBody });
 
   if (!response.ok) {
     throw await toApiError({ response, signal });
@@ -147,3 +172,13 @@ export const apiRequest = async <T>(options: RequestOptions<T>): Promise<T> => {
     request.dispose();
   }
 };
+
+export const postJson = <T>({
+  path,
+  body,
+  schema,
+}: {
+  path: string;
+  body: unknown;
+  schema: z.ZodType<T>;
+}) => apiRequest({ path, schema, method: 'POST', jsonBody: body });

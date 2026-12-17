@@ -2,7 +2,10 @@ import type { TicketCard as TicketCardData } from '@agent-factory/contracts';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
+import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
+import { SessionsLine } from '../../shared/SessionsLine.tsx';
+import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
 import { PullRequestLink } from './PullRequestLink.tsx';
@@ -42,16 +45,19 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
             {card.repo.owner}/{card.repo.name}
           </span>
           {card.currentRun && <RunBadge run={card.currentRun} />}
+          {card.hasMergeConflicts && <MergeConflictsBadge />}
         </span>
         <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
         {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
         {card.usageTotal && <UsageLine usage={card.usageTotal} />}
+        {card.currentRun && <SessionsLine run={card.currentRun} />}
         <span className={styles.meta}>
           <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
           <span>{formatRelativeTime({ from: card.updatedAt, now })}</span>
         </span>
       </Link>
       {pullRequestUrl && <PullRequestLink url={pullRequestUrl} />}
+      {card.stage === 'failed' && card.retryable && <TryAgainButton ticketId={card.id} />}
     </div>
   );
 };

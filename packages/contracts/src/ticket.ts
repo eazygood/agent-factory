@@ -18,6 +18,8 @@ export const RunSummarySchema = z.object({
   workspacePath: z.string().nullable(),
   // The log's path stays on the server; the dashboard only learns that the log route has one.
   hasLog: z.boolean(),
+  // Out of MAX_AGENT_SESSIONS: the repair loop's budget, which a retry starts over.
+  sessionsStarted: z.number().int().nonnegative(),
   // Null for a run whose agent never started: it has no usage to show.
   usage: RunUsageSchema.nullable(),
 });
@@ -41,6 +43,11 @@ export const TicketCardSchema = z.object({
   latestEvent: EventSummarySchema.nullable(),
   // Null when none of the ticket's runs ever started the agent.
   usageTotal: UsageTotalSchema.nullable(),
+  // Decided by the server, so the dashboard never re-derives the rule behind "Try again".
+  retryable: z.boolean(),
+  // True while the ticket waits in review on a pull request that conflicts with the default
+  // branch; the worker sets it and any move to another stage clears it.
+  hasMergeConflicts: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 
@@ -65,8 +72,12 @@ export type TimelineEvent = z.infer<typeof TimelineEventSchema>;
 export const TicketTimelineSchema = z.object({
   ticket: TicketCardSchema.omit({ latestEvent: true }),
   events: z.array(TimelineEventSchema),
-  // Every attempt, newest first; the ticket's currentRun is the first.
+  // Every run, newest first; the ticket's currentRun is the first.
   runs: z.array(RunSummarySchema),
 });
 
 export type TicketTimeline = z.infer<typeof TicketTimelineSchema>;
+
+export const RetryTicketResponseSchema = z.object({ runId: z.number().int().positive() });
+
+export type RetryTicketResponse = z.infer<typeof RetryTicketResponseSchema>;

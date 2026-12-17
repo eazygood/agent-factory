@@ -72,17 +72,46 @@ export const addCall = ({
   };
 };
 
+// A run's usage is the total of its agent sessions: `base` is what the earlier sessions summed to,
+// `session` is the running total of the one that is open. A cost unknown on either side stays
+// unknown, since a sum with a hole in it is not a lower bound.
+export const addModelUsage = ({
+  base,
+  session,
+}: {
+  base: ModelUsage;
+  session: ModelUsage;
+}): ModelUsage => ({
+  inputTokens: base.inputTokens + session.inputTokens,
+  outputTokens: base.outputTokens + session.outputTokens,
+  cacheWrite5mTokens: base.cacheWrite5mTokens + session.cacheWrite5mTokens,
+  cacheWrite1hTokens: base.cacheWrite1hTokens + session.cacheWrite1hTokens,
+  cacheReadTokens: base.cacheReadTokens + session.cacheReadTokens,
+  modelCalls: base.modelCalls + session.modelCalls,
+  unknownCalls: base.unknownCalls + session.unknownCalls,
+  models: [...new Set([...base.models, ...session.models])].sort(),
+  costUsd:
+    base.costUsd === null || session.costUsd === null ? null : base.costUsd + session.costUsd,
+});
+
 export type UsageState = 'live' | 'exact' | 'at_least';
 
+// usageIncomplete: a session's usage was lost, so the totals are a floor however the run ended.
 export const usageStateOf = ({
   status,
   usageFinalAt,
   unknownCalls,
+  usageIncomplete,
 }: {
   status: RunStatus;
   usageFinalAt: Date | null;
   unknownCalls: number;
+  usageIncomplete: boolean;
 }): UsageState => {
+  if (usageIncomplete) {
+    return 'at_least';
+  }
+
   if (usageFinalAt === null) {
     return status === 'running' ? 'live' : 'at_least';
   }

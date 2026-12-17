@@ -18,7 +18,7 @@ export const registerRoutes = async (
   registerIntakeRoutes(app);
   registerRepoRoutes(app, { apiToken });
   registerRunLogRoutes(app);
-  registerTicketRoutes(app);
+  registerTicketRoutes(app, { apiToken });
 
   // Without a secret there is nothing to verify a delivery against, so the route does not exist.
   if (github) {

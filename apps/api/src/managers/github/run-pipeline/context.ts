@@ -7,8 +7,17 @@ import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 
-// What one run needs at every stage. `runLog` starts inert and is replaced once the workspace
-// names the log's path, so a failure before that point has somewhere harmless to write.
+// Resolves once `delayMs` has passed, or at once when `signal` aborts, so a stop cuts a wait short
+// and the next ownership check turns it into the operator's stop. Any other error is a bug and
+// rejects.
+export type WaitBeforeNextAttempt = (input: {
+  delayMs: number;
+  signal: AbortSignal;
+}) => Promise<void>;
+
+// What one run needs at every stage. `runLog` starts as a log that discards every line and is
+// replaced once the workspace names the log's path, so a failure before that point has somewhere
+// harmless to write.
 export type RunContext = {
   db: Knex;
   claim: ClaimedRun;
@@ -20,15 +29,18 @@ export type RunContext = {
   limits: CallLimits;
   logger: Logger;
   runLog: RunLog;
+  waitBeforeNextAttempt: WaitBeforeNextAttempt;
 };
 
 export type Prepared = {
-  repoPath: string;
+  baseClonePath: string;
+  sessionCheckoutPath: string;
+  checkCheckoutPath: string;
   publishPath: string;
   controlPath: string;
   baseCommit: string;
-  branch: string;
   defaultBranch: string;
+  branch: string;
 };
 
 // A failed step carries the run's final result: the failed run, or null when the lease was lost
@@ -42,10 +54,11 @@ export const halted = ({ run }: { run: Run | null }): { ok: false; run: Run | nu
   run,
 });
 
-export type Attempt<T> = { ok: true; value: T } | { ok: false };
+// What `settle` returns: the action's value, or a failure whose error was already reported.
+export type Settled<T> = { ok: true; value: T } | { ok: false };
 
 // The error text goes to the run log, which redacts it, and to the logger. It never goes to the
-// timeline: the caller turns a failed attempt into a fixed message.
+// timeline: the caller turns a failed call into a fixed message.
 export const reportError = ({
   ctx,
   what,
@@ -64,7 +77,9 @@ export const reportError = ({
   );
 };
 
-export const attempt = async <T>({
+// Runs `action` and reports a throw instead of rethrowing it, so a caller decides what a failed
+// call means for the run.
+export const settle = async <T>({
   ctx,
   what,
   action,
@@ -72,7 +87,7 @@ export const attempt = async <T>({
   ctx: RunContext;
   what: string;
   action: () => Promise<T> | T;
-}): Promise<Attempt<T>> => {
+}): Promise<Settled<T>> => {
   try {
     return { ok: true, value: await action() };
   } catch (error: unknown) {

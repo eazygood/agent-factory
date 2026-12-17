@@ -95,3 +95,46 @@ describe('createGithubApp pull requests', () => {
     expect(calls[0]?.body).toEqual({ reviewers: ['octocat'] });
   });
 });
+
+describe('createGithubApp.updatePullRequest', () => {
+  const route = 'PATCH /repos/acme/widgets/pulls/42';
+  const input = {
+    token: INSTALLATION_TOKEN,
+    repo: 'acme/widgets',
+    number: 42,
+    body: 'Closes #12, second try',
+    reopen: false,
+  };
+
+  it('patches only the body of the pull request', async () => {
+    const { app, calls } = setupGithubApp({ replies: { [route]: { body: { number: 42 } } } });
+
+    await expect(app.updatePullRequest(input)).resolves.toBeUndefined();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.method).toBe('PATCH');
+    expect(calls[0]?.url).toBe('https://api.github.com/repos/acme/widgets/pulls/42');
+    expect(calls[0]?.headers).toMatchObject({
+      ...COMMON_HEADERS,
+      Authorization: `Bearer ${INSTALLATION_TOKEN}`,
+    });
+    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second try' });
+  });
+
+  it('also sets the state to open when it reopens the pull request', async () => {
+    const { app, calls } = setupGithubApp({ replies: { [route]: { body: { number: 42 } } } });
+
+    await app.updatePullRequest({ ...input, reopen: true });
+
+    expect(calls[0]?.body).toEqual({ body: 'Closes #12, second try', state: 'open' });
+  });
+
+  it('refuses a repository that is not owner/name before any request is made', async () => {
+    const { app, calls } = setupGithubApp({ replies: {} });
+
+    await expect(app.updatePullRequest({ ...input, repo: '../acme/widgets' })).rejects.toThrow(
+      'The repository must be "owner/name"',
+    );
+    expect(calls).toHaveLength(0);
+  });
+});

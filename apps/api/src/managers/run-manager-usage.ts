@@ -31,7 +31,7 @@ export const recordFinalUsage = ({
 }: Lease & { usage: ModelUsage }): Promise<Run | null> =>
   runUsageRepository.recordFinalUsage({ db, runId, workerId, usage });
 
-// A ticket with no started attempt has no entry in the result.
+// A ticket with no started run has no entry in the result.
 export const sumUsageByTicketIds = ({
   db,
   ticketIds,

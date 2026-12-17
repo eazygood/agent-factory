@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import { WORKER_STOPPED_MESSAGE } from '../../src/entities/run-constants.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
-import { PULL_REQUEST, fakeRunPorts } from '../support/fake-run-ports.ts';
+import { MERGE_COMMIT, PULL_REQUEST, fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   claimConfiguredRun,
   finishedMessages,
@@ -53,11 +52,17 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     };
   };
 
+  // The run has a session left, so the sweep requeues it; the old owner finishes nothing.
+  const expectRequeuedOnce = ({ events }: { events: Awaited<ReturnType<typeof readEvents>> }) => {
+    expect(events.filter(({ type }) => type === 'run_requeued')).toHaveLength(1);
+    expect(finishedMessages({ events })).toEqual([]);
+  };
+
   const expectSweptOnce = ({ run, row, stage, events }: Awaited<ReturnType<typeof lostLease>>) => {
     expect(run).toBeNull();
-    expect(row.status).toBe('failed');
-    expect(stage).toBe('failed');
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expect(row.status).toBe('queued');
+    expect(stage).toBe('queued');
+    expectRequeuedOnce({ events });
   };
 
   it('pushes nothing when the sweep lands during the publish clone', async () => {
@@ -66,13 +71,24 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     });
 
     expectSweptOnce(lost);
-    expect(lost.fake.namesOf()).not.toContain('git.pushBranch');
+    expect(lost.fake.namesOf()).not.toContain('git.pushCommit');
+    expect(lost.fake.namesOf()).not.toContain('github.openPullRequest');
+  });
+
+  it('records and pushes nothing when the sweep lands while the commit is made', async () => {
+    const lost = await lostLease({
+      ports: { git: { createCommitFromTree: sweepingOnCall({ result: MERGE_COMMIT }) } },
+    });
+
+    expectSweptOnce(lost);
+    expect(lost.row.pushed_commits).toEqual([]);
+    expect(lost.fake.namesOf()).not.toContain('git.pushCommit');
     expect(lost.fake.namesOf()).not.toContain('github.openPullRequest');
   });
 
   it('opens no pull request when the sweep lands during the push, and names the branch', async () => {
     const lost = await lostLease({
-      ports: { git: { pushBranch: sweepingOnCall({ result: undefined }) } },
+      ports: { git: { pushCommit: sweepingOnCall({ result: undefined }) } },
     });
 
     expectSweptOnce(lost);
@@ -120,7 +136,7 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
 
     expect(run).toBeNull();
     expect(workTicket).not.toHaveBeenCalled();
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expectRequeuedOnce({ events });
   });
 
   it('pushes nothing when the sweep lands during the agent', async () => {
@@ -138,7 +154,7 @@ describe('workClaimedHeadlessRun: lease lost to the sweep', () => {
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
     expect(run).toBeNull();
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
-    expect(finishedMessages({ events })).toEqual([WORKER_STOPPED_MESSAGE]);
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
+    expectRequeuedOnce({ events });
   });
 });

@@ -4,7 +4,7 @@ import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import type { RunContainerResult } from '../../src/entities/container-runner.ts';
 import { fakeRunContainer, printing, stdout } from '../support/fake-run-container.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
-import { BASE_COMMIT, REPO_PATH, exportInput } from '../support/sandbox-fixtures.ts';
+import { BASE_COMMIT, SESSION_CHECKOUT_PATH, exportInput } from '../support/sandbox-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 
 describe(
@@ -124,7 +124,7 @@ describe('createSandbox.exportPatch failures', { timeout: REAL_GIT_TEST_TIMEOUT_
     expect(rejection).toBeInstanceOf(Error);
     expect((rejection as Error).message).toBe(message);
     expect((rejection as Error).message).not.toContain('ghp_');
-    expect((rejection as Error).message).not.toContain(REPO_PATH);
+    expect((rejection as Error).message).not.toContain(SESSION_CHECKOUT_PATH);
     expect((rejection as Error).message).not.toContain(BASE_COMMIT);
   });
 

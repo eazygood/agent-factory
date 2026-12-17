@@ -1,4 +1,4 @@
-import type { TicketTimeline, TimelineEvent } from '@agent-factory/contracts';
+import type { TicketTimeline } from '@agent-factory/contracts';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,20 +7,10 @@ import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
+import { buildEvent, buildRun } from './run-fixtures.ts';
 
 const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
-
-const buildEvent = (overrides: Partial<TimelineEvent>): TimelineEvent => ({
-  id: 1,
-  type: 'ticket_created',
-  actor: 'intake',
-  message: 'Ticket created',
-  simulated: false,
-  payload: null,
-  createdAt: '2026-11-30T07:31:02.000Z',
-  ...overrides,
-});
 
 const TIMELINE: TicketTimeline = {
   ticket: {
@@ -29,18 +19,10 @@ const TIMELINE: TicketTimeline = {
     issueNumber: 12,
     title: 'Preserve input order in mapLimit',
     stage: 'in_progress',
-    currentRun: {
-      id: 3,
-      status: 'running',
-      workerId: 'worker-a1f3',
-      agent: 'simulated',
-      simulated: true,
-      pullRequestUrl: null,
-      workspacePath: null,
-      hasLog: false,
-      usage: null,
-    },
+    currentRun: buildRun({ workerId: 'worker-a1f3', agent: 'simulated', simulated: true }),
     usageTotal: null,
+    retryable: false,
+    hasMergeConflicts: false,
     updatedAt: '2026-11-30T07:31:06.000Z',
   },
   events: [
@@ -125,17 +107,7 @@ describe('TimelineScreen', () => {
       ticket: {
         ...TIMELINE.ticket,
         stage: 'queued',
-        currentRun: {
-          id: 3,
-          status: 'queued',
-          workerId: null,
-          agent: null,
-          simulated: false,
-          pullRequestUrl: null,
-          workspacePath: null,
-          hasLog: false,
-          usage: null,
-        },
+        currentRun: buildRun({ status: 'queued', workerId: null, agent: null }),
       },
     };
 

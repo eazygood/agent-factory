@@ -44,6 +44,7 @@ const RUN = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 1,
   usage: USAGE,
 };
 
@@ -56,6 +57,8 @@ const CARD = {
   currentRun: RUN,
   latestEvent: null,
   usageTotal: TOTAL,
+  retryable: false,
+  hasMergeConflicts: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
 };
 
@@ -126,7 +129,7 @@ describe('RunSummarySchema usage', () => {
 });
 
 describe('UsageTotalSchema', () => {
-  it('accepts a total, and a null cost when an attempt had none', () => {
+  it('accepts a total, and a null cost when a run had none', () => {
     expect(UsageTotalSchema.parse(TOTAL)).toEqual(TOTAL);
 
     const unknown = { ...TOTAL, costUsd: null, costUnknown: true, atLeast: true };
@@ -174,19 +177,19 @@ describe('TicketTimelineSchema runs', () => {
   const ticket = without({ from: CARD, field: 'latestEvent' });
   const older = { ...RUN, id: 2, status: 'failed', usage: null };
 
-  it('lists the attempts in the order given', () => {
+  it('lists the runs in the order given', () => {
     const timeline = TicketTimelineSchema.parse({ ticket, events: [], runs: [RUN, older] });
 
     expect(timeline.runs.map((run) => run.id)).toEqual([3, 2]);
     expect(timeline.ticket.usageTotal).toEqual(TOTAL);
   });
 
-  it('accepts no attempts and rejects a timeline without the runs key', () => {
+  it('accepts no runs and rejects a timeline without the runs key', () => {
     expect(TicketTimelineSchema.parse({ ticket, events: [], runs: [] }).runs).toEqual([]);
     expect(TicketTimelineSchema.safeParse({ ticket, events: [] }).success).toBe(false);
   });
 
-  it('rejects an attempt whose usage is malformed', () => {
+  it('rejects a run whose usage is malformed', () => {
     const bad = { ...older, usage: { ...USAGE, state: 'estimated' } };
 
     expect(TicketTimelineSchema.safeParse({ ticket, events: [], runs: [bad] }).success).toBe(false);

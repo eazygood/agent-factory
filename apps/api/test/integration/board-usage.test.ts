@@ -28,10 +28,10 @@ describe('usage on the board and the ticket timeline', () => {
   const { app } = useApiApp();
   const db = () => app().db;
 
-  it('board card totals two attempts (one exact, one at least) with atLeast true', async () => {
+  it('board card totals two runs (one exact, one at least) with atLeast true', async () => {
     const { ticketId } = await seedTicket({
       db: db(),
-      attempts: [{ usage: EXACT }, { usage: AT_LEAST }],
+      runs: [{ usage: EXACT }, { usage: AT_LEAST }],
     });
 
     const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
@@ -57,8 +57,8 @@ describe('usage on the board and the ticket timeline', () => {
   });
 
   it('gives each ticket its own total', async () => {
-    const small = await seedTicket({ db: db(), number: 1, attempts: [{ usage: AT_LEAST }] });
-    const big = await seedTicket({ db: db(), number: 2, attempts: [{ usage: EXACT }] });
+    const small = await seedTicket({ db: db(), number: 1, runs: [{ usage: AT_LEAST }] });
+    const big = await seedTicket({ db: db(), number: 2, runs: [{ usage: EXACT }] });
 
     const board = await readBoard({ app: app() });
     const totalOf = ({ ticketId }: { ticketId: number }) =>
@@ -71,7 +71,7 @@ describe('usage on the board and the ticket timeline', () => {
   it('a ticket whose runs never started the agent has usageTotal null', async () => {
     const queued = await intakeIssue({ db: db(), intake: sampleIntake({ number: 1 }) });
     const running = await startHeadlessRun({ db: db(), number: 2 });
-    const failed = await seedTicket({ db: db(), number: 3, attempts: [{ usage: null }] });
+    const failed = await seedTicket({ db: db(), number: 3, runs: [{ usage: null }] });
 
     const board = await readBoard({ app: app() });
 
@@ -88,10 +88,10 @@ describe('usage on the board and the ticket timeline', () => {
     expect(timeline.runs.map((run) => run.usage)).toEqual([null]);
   });
 
-  it('an attempt that never started the agent adds nothing to the total', async () => {
+  it('a run that never started the agent adds nothing to the total', async () => {
     const { ticketId } = await seedTicket({
       db: db(),
-      attempts: [{ usage: null }, { usage: EXACT }, { usage: null }],
+      runs: [{ usage: null }, { usage: EXACT }, { usage: null }],
     });
 
     const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
@@ -100,11 +100,11 @@ describe('usage on the board and the ticket timeline', () => {
     expect(card?.currentRun?.usage).toBeNull();
   });
 
-  it('one unknown-cost attempt makes costUsd null and costUnknown true', async () => {
+  it('one unknown-cost run makes costUsd null and costUnknown true', async () => {
     const unpriced = usageOf({ models: ['claude-future-9'], costUsd: null });
     const { ticketId } = await seedTicket({
       db: db(),
-      attempts: [{ usage: usageOf({ costUsd: 0.01 }) }, { usage: unpriced }],
+      runs: [{ usage: usageOf({ costUsd: 0.01 }) }, { usage: unpriced }],
     });
 
     const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
@@ -119,10 +119,10 @@ describe('usage on the board and the ticket timeline', () => {
     expect(card?.currentRun?.usage).toMatchObject({ costUsd: null, state: 'exact' });
   });
 
-  it('the timeline lists every attempt newest first with its usage and state', async () => {
+  it('the timeline lists every run newest first with its usage and state', async () => {
     const { ticketId, runIds } = await seedTicket({
       db: db(),
-      attempts: [
+      runs: [
         { usage: null },
         { usage: EXACT },
         { usage: AT_LEAST, write: 'live' },
@@ -176,11 +176,11 @@ describe('usage on the board and the ticket timeline', () => {
       return queries;
     };
 
-    await seedTicket({ db: db(), number: 1, attempts: [{ usage: EXACT }, { usage: AT_LEAST }] });
+    await seedTicket({ db: db(), number: 1, runs: [{ usage: EXACT }, { usage: AT_LEAST }] });
     const one = await boardQueries();
 
     for (let number = 2; number <= TICKETS_ON_THE_BIG_BOARD; number += 1) {
-      await seedTicket({ db: db(), number, attempts: [{ usage: EXACT }, { usage: AT_LEAST }] });
+      await seedTicket({ db: db(), number, runs: [{ usage: EXACT }, { usage: AT_LEAST }] });
     }
 
     const many = await boardQueries();

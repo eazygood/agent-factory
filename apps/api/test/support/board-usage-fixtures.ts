@@ -10,10 +10,10 @@ import { claimNextRun } from '../../src/managers/worker-manager.ts';
 import { fakeAgent } from './fake-agent.ts';
 import { HEADLESS_WORKER, startHeadlessRun } from './run-lease-fixtures.ts';
 
-// One attempt of a ticket. A null `usage` is an attempt that never started the agent. `write`
+// One run of a ticket. A null `usage` is a run that never started the agent. `write`
 // says whether the worker got as far as the final usage write, and a null `end` leaves the run
 // running.
-export type Attempt = {
+export type SeededRun = {
   usage: ModelUsage | null;
   write?: 'live' | 'final';
   end?: 'succeeded' | 'failed' | null;
@@ -43,14 +43,14 @@ const claimAnotherRun = async ({ db, ticketId }: { db: Knex; ticketId: number })
   return claim!.run.id;
 };
 
-const playAttempt = async ({
+const playRun = async ({
   db,
   runId,
-  attempt: { usage, write = 'final', end = 'failed' },
+  run: { usage, write = 'final', end = 'failed' },
 }: {
   db: Knex;
   runId: number;
-  attempt: Attempt;
+  run: SeededRun;
 }) => {
   const lease = { db, runId, workerId: HEADLESS_WORKER };
 
@@ -67,27 +67,27 @@ const playAttempt = async ({
   }
 };
 
-// The attempts run in order through the real writes, so the last one is the ticket's current run.
+// The runs are played in order through the real writes, so the last one is the ticket's current run.
 export const seedTicket = async ({
   db,
-  attempts,
+  runs,
   number = 12,
 }: {
   db: Knex;
-  attempts: Attempt[];
+  runs: SeededRun[];
   number?: number;
 }): Promise<{ ticketId: number; runIds: number[] }> => {
-  const [first, ...rest] = attempts;
+  const [first, ...rest] = runs;
   const { ticketId, runId } = await startHeadlessRun({ db, number });
   const runIds = [runId];
 
-  await playAttempt({ db, runId, attempt: first! });
+  await playRun({ db, runId, run: first! });
 
-  for (const attempt of rest) {
+  for (const run of rest) {
     const nextId = await claimAnotherRun({ db, ticketId });
 
     runIds.push(nextId);
-    await playAttempt({ db, runId: nextId, attempt });
+    await playRun({ db, runId: nextId, run });
   }
 
   return { ticketId, runIds };

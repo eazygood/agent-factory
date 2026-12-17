@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import { runAgent, stdout } from '../support/headless-agent-fixtures.ts';
+import { buildAgentPrompt } from '../../src/adapters/agent-prompt.ts';
+import {
+  FIRST_SESSION_BRIEF,
+  HEADLESS_AGENT_NAME,
+  type SessionBrief,
+} from '../../src/entities/coding-agent.ts';
+import { runAgent, stdout, ticket } from '../support/headless-agent-fixtures.ts';
 
 const FINISHED = { status: 'succeeded', message: 'The agent finished' };
 const LIMIT = { status: 'failed', message: 'The agent hit its time or turn limit' };
@@ -105,5 +110,31 @@ describe('createHeadlessAgent outcome', () => {
     });
 
     expect(JSON.stringify(outcome)).not.toContain('AGENT-TEXT');
+  });
+});
+
+describe('createHeadlessAgent session brief', () => {
+  const repairBrief: SessionBrief = {
+    kind: 'repair',
+    previousFailure: 'Check "test" failed (exit 1)',
+    failedCheck: { name: 'test', redactedOutputTail: 'FAIL src/map-limit.test.ts' },
+  };
+
+  const promptGiven = ({ command }: { command: string[] }) => command[command.indexOf('-p') + 1];
+
+  it('builds the prompt it gives claude from the brief', async () => {
+    const { runContainer } = await runAgent({ container: {}, brief: repairBrief });
+    const command = runContainer.mock.calls[0]?.[0].command ?? [];
+
+    expect(promptGiven({ command })).toBe(buildAgentPrompt({ ticket, brief: repairBrief }));
+    expect(promptGiven({ command })).toContain('FAIL src/map-limit.test.ts');
+  });
+
+  it('gives a first session the prompt built for the first session brief', async () => {
+    const { runContainer } = await runAgent({ container: {} });
+    const command = runContainer.mock.calls[0]?.[0].command ?? [];
+
+    expect(promptGiven({ command })).toBe(buildAgentPrompt({ ticket, brief: FIRST_SESSION_BRIEF }));
+    expect(promptGiven({ command })).not.toContain('previous session');
   });
 });

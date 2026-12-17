@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { finishedMessages, readStage, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
+import { readRunRow } from '../support/run-lease-fixtures.ts';
 import {
   EDIT_UNDER_UPPERCASE_GITHUB_PATCH,
   RENAME_OUT_OF_GITHUB_PATCH,
@@ -31,8 +32,8 @@ describe('workClaimedHeadlessRun: the .github/ gates', () => {
       expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('failed');
       expect(fake.inputsOf('git.cloneBranch')).toHaveLength(1);
       expect(fake.inputsOf('github.mintInstallationToken')).toHaveLength(1);
-      expect(fake.namesOf()).not.toContain('git.applyAndCommit');
-      expect(fake.namesOf()).not.toContain('git.pushBranch');
+      expect(fake.namesOf()).not.toContain('git.createCommitFromTree');
+      expect(fake.namesOf()).not.toContain('git.pushCommit');
       expect(fake.namesOf()).not.toContain('workspace.remove');
     },
   );
@@ -50,7 +51,7 @@ describe('workClaimedHeadlessRun: the .github/ gates', () => {
   ])(
     'gate two refuses a commit that changes %j even when the patch paths showed nothing',
     async (path) => {
-      const { run, events, fake } = await runScenario({
+      const { run, events, fake, claim } = await runScenario({
         db,
         ports: {
           git: {
@@ -62,9 +63,10 @@ describe('workClaimedHeadlessRun: the .github/ gates', () => {
 
       expect(run?.status).toBe('failed');
       expect(finishedMessages({ events })).toEqual([RUN_FAILURES.githubDirChanged]);
-      expect(fake.namesOf()).toContain('git.applyAndCommit');
+      expect(fake.namesOf()).toContain('git.createCommitFromTree');
       expect(fake.inputsOf('git.changedPaths')).toHaveLength(1);
-      expect(fake.namesOf()).not.toContain('git.pushBranch');
+      expect((await readRunRow({ db, runId: claim.run.id }))['pushed_commits']).toEqual([]);
+      expect(fake.namesOf()).not.toContain('git.pushCommit');
       expect(fake.namesOf()).not.toContain('workspace.remove');
     },
   );

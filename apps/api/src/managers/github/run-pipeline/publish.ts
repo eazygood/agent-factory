@@ -1,71 +1,35 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Run } from '../../../entities/run.ts';
-import type { CheckReport } from './checks.ts';
-import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
-import { commitPatch, refuse } from './commit.ts';
-import { mintToken, repoSlug } from './prepare.ts';
-import { recordOpenedPullRequest, succeedRun } from './records.ts';
-import * as runManager from '../../run-manager.ts';
+import { settle, type Prepared, type RunContext } from './context.ts';
+import { mintToken } from './prepare.ts';
+import {
+  publishDone,
+  publishEnded,
+  publishRetryable,
+  type PublishAttemptResult,
+} from './publish-attempt.ts';
+import { clearToPublish } from './publish-clearance.ts';
+import { buildPublishCommit } from './publish-commit.ts';
+import {
+  carryFirstChange,
+  refuseMergedPullRequest,
+  upsertPullRequest,
+  type FirstPullRequest,
+  type PublishedPullRequest,
+} from './publish-pull-request.ts';
+import { withPublishRetries } from './publish-retry.ts';
+import { endRun } from './records.ts';
+import { recordPullRequestNumber, succeedRun } from './records-success.ts';
+import { repoSlug } from './repo-address.ts';
+import type { TestedChange } from './agent-session.ts';
 
-const pullRequestBody = ({ ctx, reports }: { ctx: RunContext; reports: CheckReport[] }): string =>
-  [
-    `Automated change for issue #${ctx.claim.ticket.issueNumber}.`,
-    reports.map(({ name, exitCode }) => `- ${name}: exit ${exitCode}`).join('\n'),
-    `Checks were run by Agent Factory on ${ctx.workerId}.`,
-    `Closes #${ctx.claim.ticket.issueNumber}`,
-  ].join('\n\n');
-
-// A renewal that matches no row means the sweep took the run: nothing more may be published.
-const stillOwned = async ({ ctx }: { ctx: RunContext }): Promise<boolean> =>
-  Boolean(
-    await runManager.renewLease({ db: ctx.db, runId: ctx.claim.run.id, workerId: ctx.workerId }),
-  );
-
-// The last await before a write to GitHub. No adapter is trusted to honour the signal, and a push
-// or a pull request cannot be taken back, so a stop is looked for here, after the renewal, with
-// nothing awaited between this check and the call it guards.
-const clearToPublish = async ({ ctx }: { ctx: RunContext }): Promise<Step<'clear'>> => {
-  if (!(await stillOwned({ ctx }))) {
-    return halted({ run: null });
-  }
-
-  if (ctx.signal.aborted) {
-    return refuse({ ctx, message: RUN_FAILURES.stoppedByOperator });
-  }
-
-  return proceed('clear');
-};
-
-const openPullRequest = ({
-  ctx,
-  prepared,
-  reports,
-  token,
-}: {
+type PublishAttemptInput = {
   ctx: RunContext;
   prepared: Prepared;
-  reports: CheckReport[];
+  change: TestedChange;
   token: string;
-}) =>
-  attempt({
-    ctx,
-    what: 'pull request',
-    action: async () => {
-      const pullRequest = await ctx.ports.github.openPullRequest({
-        token,
-        repo: repoSlug({ ctx }),
-        head: prepared.branch,
-        base: prepared.defaultBranch,
-        title: ctx.claim.ticket.title,
-        body: pullRequestBody({ ctx, reports }),
-        ...ctx.limits,
-      });
-
-      ctx.runLog.write(`Opened pull request ${pullRequest.url}`);
-
-      return pullRequest;
-    },
-  });
+  firstPullRequest: FirstPullRequest;
+};
 
 const requestReview = ({
   ctx,
@@ -76,7 +40,7 @@ const requestReview = ({
   number: number;
   token: string;
 }) =>
-  attempt({
+  settle({
     ctx,
     what: 'review request',
     action: () =>
@@ -92,51 +56,56 @@ const requestReview = ({
 // The workspace is only worth keeping while the run needs a post-mortem; a failed removal must
 // not undo a pull request that exists.
 const removeWorkspace = async ({ ctx }: { ctx: RunContext }): Promise<void> => {
-  await attempt({
+  await settle({
     ctx,
     what: 'workspace removal',
     action: () => ctx.ports.workspace.remove({ runId: ctx.claim.run.id }),
   });
 };
 
-// Null means the lease was lost at one of the two ownership checks, or in a fenced write. The
-// branch name goes to the run log, never the timeline. The patch was staged before the checks.
-export const publishRun = async ({
+// One try at everything that reaches GitHub: the commit, the push, the pull request and the review
+// request, a merged pull request refused before the push. A retry starts over from a fresh clone;
+// a push that landed on an earlier try is recognised there and not repeated as a second commit.
+const publishAttempt = async ({
   ctx,
   prepared,
-  patch,
-  reports,
-}: {
-  ctx: RunContext;
-  prepared: Prepared;
-  patch: string;
-  reports: CheckReport[];
-}): Promise<Run | null> => {
-  const minted = await attempt({ ctx, what: 'token', action: () => mintToken({ ctx }) });
+  change,
+  token,
+  firstPullRequest,
+}: PublishAttemptInput): Promise<PublishAttemptResult<PublishedPullRequest>> => {
+  const commit = await buildPublishCommit({ ctx, prepared, change, token });
 
-  if (!minted.ok) {
-    return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;
+  if (commit.outcome !== 'done') {
+    return commit;
   }
 
-  const token = minted.value;
-  const committed = await commitPatch({ ctx, prepared, patch, token });
+  const mergeCheck = await settle({
+    ctx,
+    what: 'pull request lookup',
+    action: () => refuseMergedPullRequest({ ctx, prepared, token }),
+  });
 
-  if (!committed.ok) {
-    return committed.run;
+  if (!mergeCheck.ok) {
+    return publishRetryable;
+  }
+
+  if (!mergeCheck.value.ok) {
+    return publishEnded({ run: mergeCheck.value.run });
   }
 
   const beforePush = await clearToPublish({ ctx });
 
   if (!beforePush.ok) {
-    return beforePush.run;
+    return publishEnded({ run: beforePush.run });
   }
 
-  const pushed = await attempt({
+  const pushed = await settle({
     ctx,
     what: 'push',
     action: () =>
-      ctx.ports.git.pushBranch({
+      ctx.ports.git.pushCommit({
         dir: prepared.publishPath,
+        commit: commit.value,
         branch: prepared.branch,
         token,
         ...ctx.limits,
@@ -144,34 +113,72 @@ export const publishRun = async ({
   });
 
   if (!pushed.ok) {
-    return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;
+    return publishRetryable;
   }
 
   ctx.runLog.write(`Pushed branch ${prepared.branch}`);
 
-  const beforePullRequest = await clearToPublish({ ctx });
+  const upsertCall = await settle({
+    ctx,
+    what: 'pull request',
+    action: () => upsertPullRequest({ ctx, prepared, reports: change.reports, token }),
+  });
 
-  if (!beforePullRequest.ok) {
-    return beforePullRequest.run;
+  if (!upsertCall.ok) {
+    return publishRetryable;
   }
 
-  const opened = await openPullRequest({ ctx, prepared, reports, token });
+  const upsertStep = upsertCall.value;
 
-  if (!opened.ok) {
-    return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;
+  if (!upsertStep.ok) {
+    return publishEnded({ run: upsertStep.run });
   }
 
-  if (!(await recordOpenedPullRequest({ ctx, pullRequest: opened.value }))) {
-    return null;
+  if (!(await recordPullRequestNumber({ ctx, pullRequest: upsertStep.value }))) {
+    return publishEnded({ run: null });
   }
 
-  const reviewed = await requestReview({ ctx, number: opened.value.number, token });
+  const beforeReview = await clearToPublish({ ctx });
 
-  if (!reviewed.ok) {
-    return (await refuse({ ctx, message: RUN_FAILURES.publishFailed })).run;
+  if (!beforeReview.ok) {
+    return publishEnded({ run: beforeReview.run });
   }
 
-  const run = await succeedRun({ ctx, pullRequest: opened.value });
+  const pullRequest = carryFirstChange({ first: firstPullRequest, pullRequest: upsertStep.value });
+  const reviewed = await requestReview({ ctx, number: pullRequest.number, token });
+
+  return reviewed.ok ? publishDone(pullRequest) : publishRetryable;
+};
+
+// Null means the lease was lost at one of the ownership checks, or in a fenced write. The branch
+// name goes to the run log, never the timeline. The change is what the checks passed on.
+export const publishRun = async ({
+  ctx,
+  prepared,
+  change,
+}: {
+  ctx: RunContext;
+  prepared: Prepared;
+  change: TestedChange;
+}): Promise<Run | null> => {
+  const minted = await settle({ ctx, what: 'token', action: () => mintToken({ ctx }) });
+
+  if (!minted.ok) {
+    return (await endRun({ ctx, message: RUN_FAILURES.publishFailed })).run;
+  }
+
+  const firstPullRequest: FirstPullRequest = { current: null };
+  const publishStep = await withPublishRetries({
+    ctx,
+    attemptPublish: () =>
+      publishAttempt({ ctx, prepared, change, token: minted.value, firstPullRequest }),
+  });
+
+  if (!publishStep.ok) {
+    return publishStep.run;
+  }
+
+  const run = await succeedRun({ ctx, pullRequest: publishStep.value });
 
   if (run) {
     await removeWorkspace({ ctx });

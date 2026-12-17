@@ -1,4 +1,4 @@
-import type { RunSummary, TicketCard } from '@agent-factory/contracts';
+import type { RunSummary, TicketCard, TimelineEvent } from '@agent-factory/contracts';
 
 export const PULL_REQUEST_URL = 'https://github.com/demo/async-utils/pull/7';
 export const WORKSPACE_PATH = '/Users/dev/.agent-factory/workspaces/run-3/repo';
@@ -13,6 +13,7 @@ export const buildRun = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 0,
   usage: null,
   ...overrides,
 });
@@ -26,6 +27,19 @@ export const buildCard = (overrides: Partial<TicketCard> = {}): TicketCard => ({
   currentRun: buildRun(),
   latestEvent: null,
   usageTotal: null,
+  retryable: false,
+  hasMergeConflicts: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
+  ...overrides,
+});
+
+export const buildEvent = (overrides: Partial<TimelineEvent> = {}): TimelineEvent => ({
+  id: 1,
+  type: 'ticket_created',
+  actor: 'intake',
+  message: 'Ticket created',
+  simulated: false,
+  payload: null,
+  createdAt: '2026-11-30T07:31:02.000Z',
   ...overrides,
 });

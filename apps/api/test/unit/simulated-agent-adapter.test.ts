@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { createSimulatedAgent } from '../../src/adapters/simulated-agent-adapter.ts';
-import { SIMULATED_FAIL_CHECK_LABEL, type AgentStep } from '../../src/entities/coding-agent.ts';
+import {
+  FIRST_SESSION_BRIEF,
+  SIMULATED_FAIL_CHECK_LABEL,
+  type AgentStep,
+  type SessionBrief,
+} from '../../src/entities/coding-agent.ts';
 import type { Ticket } from '../../src/entities/ticket.ts';
 
 const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
@@ -14,14 +19,17 @@ const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
   stage: 'in_progress',
   createdAt: new Date(),
   updatedAt: new Date(),
+  hasMergeConflicts: false,
 });
 
 const work = async ({
   labels,
+  brief = FIRST_SESSION_BRIEF,
   workspacePath = null,
   signal = new AbortController().signal,
 }: {
   labels: string[];
+  brief?: SessionBrief;
   workspacePath?: string | null;
   signal?: AbortSignal;
 }) => {
@@ -30,6 +38,7 @@ const work = async ({
   const agent = createSimulatedAgent({ stepDelayMs: 0 });
   const outcome = await agent.workTicket({
     ticket: ticketWith({ labels }),
+    brief,
     workspacePath,
     signal,
     runId: 1,
@@ -81,6 +90,20 @@ describe('createSimulatedAgent', () => {
     expect(steps).toHaveLength(3);
     expect(outcome).toEqual({ status: 'succeeded', message: 'Run succeeded' });
     expect(written).toEqual([]);
+  });
+
+  it('ignores the session brief', async () => {
+    const repair: SessionBrief = {
+      kind: 'repair',
+      previousFailure: 'Check "test" failed (exit 1)',
+      failedCheck: { name: 'test', redactedOutputTail: 'FAIL' },
+    };
+    const first = await work({ labels: [] });
+    const repaired = await work({ labels: [], brief: repair });
+
+    expect(repaired.steps).toEqual(first.steps);
+    expect(repaired.outcome).toEqual(first.outcome);
+    expect(repaired.written).toEqual([]);
   });
 
   it(`fails the check when the ticket carries ${SIMULATED_FAIL_CHECK_LABEL}`, async () => {

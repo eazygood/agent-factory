@@ -26,6 +26,11 @@ export const renewLease = ({
     timeoutMs,
   });
 
+// The fence for an event that must not land once the sweep has taken the run. It is the
+// heartbeat's write without the heartbeat's timeout: the owner writing is proof it is alive.
+export const confirmLease = ({ db, runId, workerId }: Lease): Promise<Run | null> =>
+  updateOwned({ db, runId, workerId, changes: { heartbeat_at: db.raw('clock_timestamp()') } });
+
 export const recordWorkspace = ({
   db,
   runId,
@@ -76,6 +81,23 @@ export const finishFenced = ({
     changes: { status, finished_at: db.raw('clock_timestamp()') },
   });
 
+// The cap is part of the fence, so two writers can never count a session past it. Null means
+// the lease is lost or the run has used every session.
+export const incrementSessionsFenced = async ({
+  db,
+  runId,
+  workerId,
+  maxSessions,
+}: Lease & { maxSessions: number }): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running', worker_id: workerId })
+    .andWhere('sessions_started', '<', maxSessions)
+    .update({ sessions_started: db.raw('sessions_started + 1') })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
+
 // NULL heartbeat_at never satisfies `<`, so a run with no heartbeat is not expired. The agent
 // filter keeps the sweep off other agents' runs, and the row locks only mean something inside
 // a transaction, hence the type: a concurrent sweep skips the runs this one holds.
@@ -100,8 +122,53 @@ export const findManyExpired = async ({
   return result.rows.map((row) => reverseTransform({ row }));
 };
 
-// A run has no repo of its own, so the repo comes through its ticket. The repo's status is not
-// filtered: the outcome of a pull request on a disconnected repo is still a fact.
+// The sweep's write for a run whose worker died but which has sessions left. It is not the
+// owner's fenced write: the owner is gone, so the guard is that the run is still running, under
+// the row lock findManyExpired holds. A session that started but never wrote its final usage lost
+// some of it, so from here on the total is only a floor.
+const SESSION_LOST_ITS_USAGE_SQL = 'agent_started_at IS NOT NULL AND usage_final_at IS NULL';
+
+export const requeueExpired = async ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running' })
+    .update({
+      status: 'queued',
+      worker_id: null,
+      heartbeat_at: null,
+      claimed_at: null,
+      usage_incomplete: db.raw(`usage_incomplete OR (${SESSION_LOST_ITS_USAGE_SQL})`),
+    })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
+
+// The sweep's write for a run whose worker died and which has no session left: the guard is the
+// same as for requeueExpired. Null means the run was no longer running.
+export const failExpired = async ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running' })
+    .update({ status: 'failed', finished_at: db.raw('clock_timestamp()') })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
+
+// The repo comes through the ticket, its status unfiltered: an outcome on a disconnected repo is
+// still a fact. The newest run with the number wins, as a ticket's runs share one pull request; a
+// retry in flight may not hold it yet, and that retry's end leaves the outcome's stage alone.
 export const findOneByPullRequest = async ({
   db,
   repoGithubId,

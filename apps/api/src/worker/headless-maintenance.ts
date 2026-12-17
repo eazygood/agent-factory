@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
 import { WORKSPACE_RETENTION_DAYS } from '../entities/run-constants.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
-import { runLeaseManager } from '../managers/index.ts';
+import { githubManager, runLeaseManager } from '../managers/index.ts';
 import type { Logger } from '../types.ts';
 import { cleanOrphanContainers } from './orphan-cleanup.ts';
 
@@ -33,9 +33,34 @@ const removeStaleWorkspaces = async ({
   }
 };
 
-// Fails the headless runs whose worker stopped renewing, once at start and then on a timer. It
-// never throws and never stacks: a sweep that is still running makes the next tick a no-op, so
-// a slow database cannot pile sweeps up, and nothing here can hold up claiming a run.
+// Runs one job at a time: a tick that finds the previous run still going does nothing, so a slow
+// database or GitHub cannot pile runs up. Each job gets its own slot, so a slow one never holds
+// up another. The catch is for a logger that throws: a timer callback must never reject.
+const nonOverlappingSlot = (): {
+  run: (input: { work: () => Promise<void> }) => void;
+  pending: () => Promise<void> | null;
+} => {
+  let inFlight: Promise<void> | null = null;
+
+  return {
+    run: ({ work }) => {
+      if (inFlight) {
+        return;
+      }
+
+      inFlight = work()
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = null;
+        });
+    },
+    pending: () => inFlight,
+  };
+};
+
+// Requeues or fails the headless runs whose worker stopped renewing, and refreshes the merge
+// conflict flags of the pull requests waiting in review, once at start and then on a timer. It
+// never throws and never stacks, and nothing here can hold up claiming a run.
 // The one exception is `ready`: the worker waits for it before its first claim, so the cleanup of
 // its own old containers cannot meet a container that its new run has just started.
 export const startMaintenance = ({
@@ -51,7 +76,8 @@ export const startMaintenance = ({
   intervals: HeadlessIntervals;
   logger: Logger;
 }): { ready: Promise<void>; stop: () => Promise<void> } => {
-  let inFlight: Promise<void> | null = null;
+  const leaseSweepSlot = nonOverlappingSlot();
+  const mergeConflictSlot = nonOverlappingSlot();
 
   const cleanUp = ({ atStart }: { atStart: boolean }): Promise<void> =>
     cleanOrphanContainers({
@@ -64,54 +90,64 @@ export const startMaintenance = ({
     });
 
   const sweepOnce = async (): Promise<void> => {
-    let failed = 0;
+    let swept = 0;
 
     try {
-      failed = await runLeaseManager.sweepExpiredRuns({
+      swept = await runLeaseManager.sweepExpiredRuns({
         db,
         agent: HEADLESS_AGENT_NAME,
         leaseMs: intervals.leaseMs,
         actor: workerId,
       });
 
-      if (failed > 0) {
-        logger.info({ workerId, failed }, 'failed runs whose worker stopped renewing');
+      if (swept > 0) {
+        logger.info({ workerId, swept }, 'requeued or failed runs whose worker stopped renewing');
       }
     } catch (error: unknown) {
       logger.error({ err: error }, 'lease sweep failed');
     }
 
-    // A failed run may have left a container behind; the cleanup also catches a heartbeat that
+    // A swept run may have left a container behind; the cleanup also catches a heartbeat that
     // went stale between sweeps.
-    if (failed > 0) {
+    if (swept > 0) {
       await cleanUp({ atStart: false });
     }
   };
 
-  // The catch is for a logger that throws: a timer callback must never reject.
-  const track = ({ work }: { work: () => Promise<void> }): void => {
-    if (inFlight) {
-      return;
-    }
-
-    inFlight = work()
-      .catch(() => undefined)
-      .finally(() => {
-        inFlight = null;
+  const refreshMergeConflictsOnce = async (): Promise<void> => {
+    try {
+      const flipped = await githubManager.mergeConflictManager.refreshMergeConflicts({
+        db,
+        github: ports.github,
+        actor: workerId,
+        logger,
       });
+
+      if (flipped > 0) {
+        logger.info({ workerId, flipped }, 'updated merge conflict flags');
+      }
+    } catch (error: unknown) {
+      logger.error({ err: error }, 'merge conflict refresh failed');
+    }
   };
 
-  const timer = setInterval(() => track({ work: sweepOnce }), intervals.sweepMs);
+  const tick = (): void => {
+    leaseSweepSlot.run({ work: sweepOnce });
+    mergeConflictSlot.run({ work: refreshMergeConflictsOnce });
+  };
+
+  const timer = setInterval(tick, intervals.sweepMs);
   const retention = removeStaleWorkspaces({ ports, logger }).catch(() => undefined);
   const ready = cleanUp({ atStart: true }).catch(() => undefined);
 
-  track({ work: () => ready.then(sweepOnce) });
+  leaseSweepSlot.run({ work: () => ready.then(sweepOnce) });
+  mergeConflictSlot.run({ work: refreshMergeConflictsOnce });
 
   return {
     ready,
     stop: async () => {
       clearInterval(timer);
-      await Promise.all([inFlight, retention, ready]);
+      await Promise.all([leaseSweepSlot.pending(), mergeConflictSlot.pending(), retention, ready]);
     },
   };
 };

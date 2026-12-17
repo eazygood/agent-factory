@@ -12,7 +12,7 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 
 const PULL_REQUEST = { number: 42, url: 'https://github.com/demo/async-utils/pull/42' };
 const WORKSPACE = {
-  workspacePath: '/var/factory/runs/7/repo',
+  workspacePath: '/var/factory/runs/7/claim-1/session',
   logPath: '/var/factory/runs/7/run.log',
 };
 

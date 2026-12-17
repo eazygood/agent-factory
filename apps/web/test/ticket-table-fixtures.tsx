@@ -19,6 +19,8 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   currentRun: null,
   latestEvent: null,
   usageTotal: null,
+  retryable: false,
+  hasMergeConflicts: false,
   updatedAt: minutesAgo({ minutes: 1 }),
   ...overrides,
 });
@@ -32,6 +34,7 @@ const SIMULATED_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 0,
   usage: null,
 };
 
@@ -44,6 +47,7 @@ const HEADLESS_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  sessionsStarted: 0,
   usage: null,
 };
 

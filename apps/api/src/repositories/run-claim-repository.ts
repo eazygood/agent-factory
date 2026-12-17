@@ -1,5 +1,6 @@
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
 import type { Run } from '../entities/run.ts';
+import { MAX_AGENT_SESSIONS } from '../entities/run-constants.ts';
 import { reverseTransform } from './run-row.ts';
 import type { RunRow } from './run-row.ts';
 
@@ -10,14 +11,18 @@ const REPO_IS_CONNECTED_SQL = `EXISTS (
       WHERE t.id = runs.ticket_id AND r.status = 'connected')`;
 
 // SKIP LOCKED lets concurrent claimers each take a different queued run instead of waiting
-// on the same row; the status guard keeps a run from being claimed twice. The agent filter lives
-// inside the locking subquery: an unreserved run (agent NULL) is the simulated agent's alone.
+// on the same row; the status guard keeps a run from being claimed twice. The agent filter and the
+// session cap live inside the locking subquery, so a run that is not this worker's, or that used
+// up its sessions, is skipped and stays queued. An unreserved run (agent NULL) is the simulated
+// agent's alone.
 const CLAIM_NEXT_QUEUED_SQL = `
   UPDATE runs SET status = 'running', worker_id = ?, agent = ?,
-    claimed_at = clock_timestamp(), heartbeat_at = clock_timestamp()
+    claimed_at = clock_timestamp(), heartbeat_at = clock_timestamp(),
+    claim_count = claim_count + 1, sessions_started = sessions_started + 1
   WHERE status = 'queued' AND id = (
     SELECT id FROM runs
     WHERE status = 'queued' AND (agent = ? OR (? = 'simulated' AND agent IS NULL))
+      AND sessions_started < ?
       AND ${REPO_IS_CONNECTED_SQL}
     ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
@@ -37,6 +42,7 @@ export const claimNextQueued = async ({
     agent,
     agent,
     agent,
+    MAX_AGENT_SESSIONS,
   ]);
   const [row] = result.rows;
 

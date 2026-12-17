@@ -24,7 +24,9 @@
 
 .repoRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  row-gap: var(--space-1);
 }
 
 .wrap[data-has-pull-request='true'] .repoRow {

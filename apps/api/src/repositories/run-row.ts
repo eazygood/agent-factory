@@ -23,6 +23,11 @@ export type RunRow = {
   pull_request_url: string | null;
   workspace_path: string | null;
   log_path: string | null;
+  // integer, text[] and boolean, none of them nullable, so pg returns them as they are.
+  sessions_started: number;
+  claim_count: number;
+  pushed_commits: string[];
+  usage_incomplete: boolean;
   // int8 and numeric reach us as strings; model_calls and unknown_calls are integer.
   input_tokens: number | string | null;
   output_tokens: number | string | null;
@@ -42,13 +47,13 @@ export type RunRow = {
 
 const countOf = ({ value }: { value: number | string | null }): number => Number(value ?? 0);
 
-// recordAgentStart writes a cost of 0, so a null cost is only a model with no price.
+// The first recordAgentStart writes a cost of 0, so a null cost is only a model with no price.
 const costOf = ({ row }: { row: RunRow }): number | null =>
   row.cost_usd === null ? null : Number(row.cost_usd);
 
 // recordAgentStart sets both in one statement, so one without the other is not a started run.
-// It also writes the zero counters, so for a started run the null fallbacks below are only for a
-// row edited by hand: the columns stay nullable.
+// It also writes every counter, so for a started run the null fallbacks below only cover a row
+// edited by hand: the columns stay nullable.
 const usageOf = ({ row }: { row: RunRow }): RunUsageFacts | null => {
   if (row.agent_started_at === null || row.billing === null) {
     return null;
@@ -85,6 +90,10 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   pullRequestUrl: row.pull_request_url,
   workspacePath: row.workspace_path,
   logPath: row.log_path,
+  sessionsStarted: row.sessions_started,
+  claimCount: row.claim_count,
+  pushedCommits: row.pushed_commits,
+  usageIncomplete: row.usage_incomplete,
   usage: usageOf({ row }),
   createdAt: row.created_at,
 });

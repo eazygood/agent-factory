@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
+import { createGitAdapter, type GitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import {
   AUTHOR,
   BASE_BRANCH,
@@ -26,27 +26,43 @@ const cloneArgs = () => ({
   token: TOKEN,
 });
 
+const FACTORY_BRANCH = 'factory/af-9';
+const COMMIT_SHA = 'a'.repeat(40);
+
 const editPatch = () =>
   sandbox.makePatch({
     edit: ({ dir }) => writeFile(join(dir, 'README.md'), 'HELLO\nworld\n'),
   });
 
+// From a fresh clone to the push: the branch, the tree, the commit and the push of that commit.
+const publishEdit = async ({ adapter }: { adapter: GitAdapter }) => {
+  const dir = sandbox.workDir();
+  const patch = await editPatch();
+
+  await adapter.createBranch({ dir, branch: FACTORY_BRANCH });
+
+  const tree = await adapter.applyPatch({ dir, patch });
+  const parent = await adapter.headCommit({ dir });
+  const commit = await adapter.createCommitFromTree({
+    dir,
+    tree,
+    parents: [parent],
+    message: 'AF-9: x',
+    author: AUTHOR,
+  });
+
+  await adapter.pushCommit({ dir, commit, branch: FACTORY_BRANCH, token: TOKEN });
+
+  return commit;
+};
+
 describe('createGitAdapter command lines', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   it('starts every invocation with the hooks, fsmonitor and credential helper switches', async () => {
     const logging = await sandbox.loggingGit();
     const adapter = createGitAdapter({ gitBinary: logging.binary });
-    const patch = await editPatch();
 
     await adapter.cloneBranch(cloneArgs());
-    await adapter.createBranch({ dir: sandbox.workDir(), branch: 'factory/af-9' });
-    await adapter.applyAndCommit({
-      dir: sandbox.workDir(),
-      patch,
-      message: 'AF-9: x',
-      author: AUTHOR,
-    });
-    await adapter.headCommit({ dir: sandbox.workDir() });
-    await adapter.pushBranch({ dir: sandbox.workDir(), branch: 'factory/af-9', token: TOKEN });
+    await publishEdit({ adapter });
 
     const calls = await logging.calls();
 
@@ -57,17 +73,9 @@ describe('createGitAdapter command lines', { timeout: REAL_GIT_TEST_TIMEOUT_MS }
   it('puts neither the token nor the auth header on any command line', async () => {
     const logging = await sandbox.loggingGit();
     const adapter = createGitAdapter({ gitBinary: logging.binary });
-    const patch = await editPatch();
 
     await adapter.cloneBranch(cloneArgs());
-    await adapter.createBranch({ dir: sandbox.workDir(), branch: 'factory/af-9' });
-    await adapter.applyAndCommit({
-      dir: sandbox.workDir(),
-      patch,
-      message: 'AF-9: x',
-      author: AUTHOR,
-    });
-    await adapter.pushBranch({ dir: sandbox.workDir(), branch: 'factory/af-9', token: TOKEN });
+    await publishEdit({ adapter });
 
     const calls = await logging.calls();
 
@@ -81,7 +89,12 @@ describe('createGitAdapter command lines', { timeout: REAL_GIT_TEST_TIMEOUT_MS }
     const adapter = createGitAdapter();
 
     await adapter.cloneBranch(cloneArgs());
-    await adapter.pushBranch({ dir: sandbox.workDir(), branch: BASE_BRANCH, token: TOKEN });
+    await adapter.pushCommit({
+      dir: sandbox.workDir(),
+      commit: await adapter.headCommit({ dir: sandbox.workDir() }),
+      branch: BASE_BRANCH,
+      token: TOKEN,
+    });
 
     const config = await readFile(join(sandbox.workDir(), '.git', 'config'), 'utf8');
 
@@ -93,29 +106,23 @@ describe('createGitAdapter command lines', { timeout: REAL_GIT_TEST_TIMEOUT_MS }
     expect(config).not.toContain('hooksPath');
   });
 
-  it('runs no repository hook while committing', async () => {
+  it('runs no repository hook while branching, committing or pushing', async () => {
     const adapter = createGitAdapter();
-    const patch = await editPatch();
     const marker = join(sandbox.root(), 'hook-ran');
 
     await adapter.cloneBranch(cloneArgs());
 
-    for (const hook of ['pre-commit', 'commit-msg', 'post-commit']) {
+    for (const hook of ['pre-commit', 'commit-msg', 'post-commit', 'post-checkout', 'pre-push']) {
       const path = join(sandbox.workDir(), '.git', 'hooks', hook);
 
       await writeFile(path, `#!/bin/sh\ntouch '${marker}'\n`);
       await chmod(path, EXECUTABLE_MODE);
     }
 
-    await adapter.applyAndCommit({
-      dir: sandbox.workDir(),
-      patch,
-      message: 'AF-9: x',
-      author: AUTHOR,
-    });
+    const commit = await publishEdit({ adapter });
 
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(git({ cwd: sandbox.workDir(), args: ['log', '-1', '--format=%s'] }).trim()).toBe(
+    expect(git({ cwd: sandbox.workDir(), args: ['log', '-1', '--format=%s', commit] }).trim()).toBe(
       'AF-9: x',
     );
   });
@@ -162,7 +169,7 @@ describe('createGitAdapter failures', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () 
         'The branch name is not valid',
       );
       await expect(
-        adapter.pushBranch({ dir: sandbox.workDir(), branch, token: TOKEN }),
+        adapter.pushCommit({ dir: sandbox.workDir(), commit: COMMIT_SHA, branch, token: TOKEN }),
       ).rejects.toThrow('The branch name is not valid');
 
       expect(await logging.calls()).toEqual([]);

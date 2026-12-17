@@ -58,7 +58,12 @@ describe(
 
       await adapter.cloneBranch(cloneArgs());
       await adapter.createBranch({ dir: sandbox.workDir(), branch: 'factory/af-9' });
-      await adapter.pushBranch({ dir: sandbox.workDir(), branch: 'factory/af-9', token: TOKEN });
+      await adapter.pushCommit({
+        dir: sandbox.workDir(),
+        commit: await adapter.headCommit({ dir: sandbox.workDir() }),
+        branch: 'factory/af-9',
+        token: TOKEN,
+      });
       vi.unstubAllEnvs();
 
       expect(git({ cwd: sandbox.remote(), args: ['branch', '--list', 'factory/af-9'] })).toContain(
@@ -98,24 +103,29 @@ describe(
       vi.stubEnv('GIT_INDEX_FILE', join(decoy, '.git', 'index'));
 
       const head = await adapter.headCommit({ dir: sandbox.workDir() });
-      const outcome = await adapter.applyAndCommit({
+      const tree = await adapter.applyPatch({ dir: sandbox.workDir(), patch });
+      const commit = await adapter.createCommitFromTree({
         dir: sandbox.workDir(),
-        patch,
+        tree,
+        parents: [head],
         message: 'AF-9: x',
         author: AUTHOR,
       });
-      const changed = await adapter.changedPaths({ dir: sandbox.workDir(), base: ownHead });
+      const changed = await adapter.changedPaths({
+        dir: sandbox.workDir(),
+        base: ownHead,
+        head: commit,
+      });
 
       vi.unstubAllEnvs();
 
       expect(head).toBe(ownHead);
-      expect(outcome).toBe('committed');
       expect(changed).toEqual(['README.md']);
       expect(git({ cwd: decoy, args: ['rev-parse', 'HEAD'] }).trim()).toBe(decoyHead);
       expect(git({ cwd: decoy, args: ['status', '--porcelain'] })).toBe('');
-      expect(git({ cwd: sandbox.workDir(), args: ['log', '-1', '--format=%s'] }).trim()).toBe(
-        'AF-9: x',
-      );
+      expect(
+        git({ cwd: sandbox.workDir(), args: ['log', '-1', '--format=%s', commit] }).trim(),
+      ).toBe('AF-9: x');
     });
 
     // The value git sees, not its effect: a wrapper that records its environment before it execs git.

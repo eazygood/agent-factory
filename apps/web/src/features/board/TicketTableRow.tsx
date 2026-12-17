@@ -2,6 +2,7 @@ import type { TicketCard } from '@agent-factory/contracts';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
 
+import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { StagePill } from '../../shared/StagePill.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
@@ -44,6 +45,7 @@ export const TicketTableRow = ({ card, now }: TicketTableRowProps) => {
       <td>
         <StagePill stage={card.stage} />
         {card.currentRun && <RunBadge run={card.currentRun} />}
+        {card.hasMergeConflicts && <MergeConflictsBadge />}
       </td>
       <td>{agentOwner({ run: card.currentRun })}</td>
       <td>{card.latestEvent?.message ?? boardCopy.noActivity}</td>

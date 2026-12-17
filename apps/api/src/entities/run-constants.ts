@@ -1,5 +1,10 @@
+import { MAX_AGENT_SESSIONS } from '@agent-factory/contracts';
+
+export { MAX_AGENT_SESSIONS };
+
 // Fixed text, never agent or tool output: it goes onto the timeline, where secrets must not.
 export const WORKER_STOPPED_MESSAGE = 'The worker stopped before the run finished';
+export const RUN_REQUEUED_MESSAGE = 'The worker stopped; the run was queued again';
 
 export const RUN_HEARTBEAT_INTERVAL_MS = 30_000;
 export const RUN_LEASE_MS = 120_000;
@@ -32,6 +37,11 @@ export const WATCHDOG_HARD_LIMIT_MARGIN_MS = 120_000;
 export const STEP_MESSAGE_MAX_LENGTH = 500;
 export const GITHUB_REQUEST_TIMEOUT_MS = 30_000;
 export const CHECK_TIMEOUT_MS = 600_000;
+// What a repair session is shown of a failed check's output: the end, where the failure is.
+export const CHECK_OUTPUT_TAIL_CHARACTERS = 10_000;
+// One wait between each pair of attempts, so a publish tries three times and sleeps twice.
+export const PUBLISH_ATTEMPTS = 3;
+export const PUBLISH_BACKOFF_MS = [5_000, 20_000] as const;
 export const COMMIT_SUBJECT_MAX_LENGTH = 72;
 // What a container's stderr line gets in the run log, so it reads apart from stdout.
 export const STDERR_LOG_PREFIX = '[stderr] ';

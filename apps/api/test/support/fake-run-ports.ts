@@ -1,12 +1,21 @@
 import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
 import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
+import { redact } from '../../src/entities/redaction.ts';
 import type { RunLog } from '../../src/entities/run-log.ts';
-import type { RunPorts } from '../../src/entities/run-ports.ts';
+import type { IssueSnapshot, RunPorts } from '../../src/entities/run-ports.ts';
+import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
 
 export const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+export const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
+export const MERGE_COMMIT = 'd1ce5eed0123456789abcdef0123456789abcdef';
 export const DEFAULT_BRANCH = 'main';
 export const PULL_REQUEST = { number: 42, url: 'https://github.com/factory-owner/gamma/pull/42' };
+export const ISSUE: IssueSnapshot = {
+  title: 'Cap the map limit',
+  body: 'It should stop at ten.',
+  state: 'open',
+};
 export const BOT = {
   name: 'factory-bot[bot]',
   email: '1+factory-bot[bot]@users.noreply.github.com',
@@ -49,13 +58,6 @@ const wrap = <Port extends object>({
     ]),
   ) as Port;
 
-const workspaceDirs = ({ runId }: { runId: number }) => ({
-  repoPath: `/work/run-${runId}/repo`,
-  publishPath: `/work/run-${runId}/publish`,
-  logPath: `/work/run-${runId}/run.log`,
-  controlPath: `/work/run-${runId}/control`,
-});
-
 // In-memory stand-ins that touch no disk, git, Docker or network. The patch parser is the real
 // one, a pure function, so the first `.github/` gate reads real patch text.
 export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
@@ -74,6 +76,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       calls.push({ name: 'log.write', input: line });
       lines.push(line);
     },
+    redact: (text) => redact({ text, secrets }),
     close: () => {
       logState.closed = true;
 
@@ -86,10 +89,11 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       name: 'workspace',
       calls,
       port: {
-        prepare: ({ runId }) => Promise.resolve(workspaceDirs({ runId })),
+        prepare: ({ runId, claimNumber }) =>
+          Promise.resolve(fakeWorkspaceDirs({ runId, claimNumber })),
+        resetCheckout: () => Promise.resolve(),
         remove: () => Promise.resolve(),
         removeOlderThan: () => Promise.resolve(0),
-        removeForTicketRuns: () => Promise.resolve(),
         ...overrides.workspace,
       },
     }),
@@ -97,7 +101,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       name: 'sandbox',
       calls,
       port: {
-        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false }),
+        runCheck: () => Promise.resolve({ exitCode: 0, timedOut: false, rawOutputTail: '' }),
         exportPatch: () => Promise.resolve(EDIT_PATCH),
         ...overrides.sandbox,
       },
@@ -111,8 +115,12 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         headCommit: () => Promise.resolve(BASE_COMMIT),
         exportPatchPaths,
         changedPaths: () => Promise.resolve(['src/map-limit.ts']),
-        applyAndCommit: () => Promise.resolve('committed'),
-        pushBranch: () => Promise.resolve(),
+        cloneLocal: () => Promise.resolve(),
+        applyPatch: () => Promise.resolve(TREE_HASH),
+        fetchRemoteBranch: () => Promise.resolve(null),
+        createCommitFromTree: () => Promise.resolve(MERGE_COMMIT),
+        treeOfCommit: () => Promise.resolve(TREE_HASH),
+        pushCommit: () => Promise.resolve(),
         ...overrides.git,
       },
     }),
@@ -125,6 +133,10 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         botIdentity: () => Promise.resolve(BOT),
         openPullRequest: () => Promise.resolve(PULL_REQUEST),
         requestReview: () => Promise.resolve(),
+        findPullRequestByBranch: () => Promise.resolve(null),
+        fetchPullRequestMergeStatus: () => Promise.resolve('mergeable'),
+        updatePullRequest: () => Promise.resolve(),
+        fetchIssue: () => Promise.resolve(ISSUE),
         ...overrides.github,
       },
     }),

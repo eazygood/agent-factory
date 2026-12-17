@@ -17,6 +17,8 @@ const buildCard = ({
   currentRun: null,
   latestEvent: null,
   usageTotal: null,
+  retryable: false,
+  hasMergeConflicts: false,
   updatedAt,
 });
 

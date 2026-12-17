@@ -1,38 +1,22 @@
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
+import type { WorkspacePort } from './workspace-port.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
 // the timeout, so a stuck clone or push cannot hold the lease.
 export type CallLimits = { signal?: AbortSignal | undefined; timeoutMs?: number | undefined };
 
-// `controlPath` sits beside `repoPath`, never inside it, so nothing the agent writes to the
-// checkout can reach it.
-export type PreparedWorkspace = {
-  repoPath: string;
-  publishPath: string;
-  logPath: string;
-  controlPath: string;
-};
-
-export type WorkspacePort = {
-  prepare: (input: { runId: number }) => Promise<PreparedWorkspace>;
-  // Deletes the checkout and the publish clone; the run log stays.
-  remove: (input: { runId: number }) => Promise<void>;
-  // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
-  // with how many it removed.
-  removeOlderThan: (input: { days: number }) => Promise<number>;
-  // A ticket's earlier runs: their whole directories, log included.
-  removeForTicketRuns: (input: { runIds: number[] }) => Promise<void>;
-};
-
-export type CheckResult = { exitCode: number | null; timedOut: boolean };
+// `rawOutputTail` is the end of the check's output as the run log shows it, and nothing is scrubbed
+// from it: the caller redacts it before it goes anywhere but the log.
+export type CheckResult = { exitCode: number | null; timedOut: boolean; rawOutputTail: string };
 
 // The sandbox runs nothing on the host. A killed container is the adapter's business: it kills
 // on `signal`, so the port has no kill of its own.
 export type SandboxPort = {
+  // `checkoutPath` is the check checkout: base plus the patch, never the session checkout.
   runCheck: (input: {
     runId: number;
-    repoPath: string;
+    checkoutPath: string;
     command: string;
     timeoutMs: number;
     signal: AbortSignal;
@@ -41,7 +25,7 @@ export type SandboxPort = {
   // The export is a container of its own, so it gets the run's signal like a check does.
   exportPatch: (input: {
     runId: number;
-    repoPath: string;
+    sessionCheckoutPath: string;
     baseCommit: string;
     signal: AbortSignal;
   }) => Promise<string>;
@@ -61,12 +45,54 @@ export type GitPort = {
   headCommit: (input: { dir: string } & CallLimits) => Promise<string>;
   // Over-reports paths on purpose, so it is a refusal test and never a list of what changed.
   exportPatchPaths: (input: { patch: string }) => string[];
-  changedPaths: (input: { dir: string; base: string } & CallLimits) => Promise<string[]>;
-  applyAndCommit: (
-    input: { dir: string; patch: string; message: string; author: CommitAuthor } & CallLimits,
-  ) => Promise<'committed' | 'empty'>;
-  pushBranch: (input: { dir: string; branch: string; token: string } & CallLimits) => Promise<void>;
+  // The paths that differ between the commits `base` and `head`, which is any revision git knows.
+  changedPaths: (
+    input: { dir: string; base: string; head: string } & CallLimits,
+  ) => Promise<string[]>;
+  // Clones a local repository without hardlinks, so nothing written to the clone reaches the
+  // source, and detaches HEAD at `commit`, which must be a full object id.
+  cloneLocal: (
+    input: { sourceDir: string; dir: string; commit: string } & CallLimits,
+  ) => Promise<void>;
+  // Applies the patch to HEAD's index and resolves with the tree it makes; the checkout is left
+  // staged, HEAD unmoved. An empty patch resolves with HEAD's own tree. The index must be clean at
+  // HEAD before the call: a dirty one would change the tree.
+  applyPatch: (input: { dir: string; patch: string } & CallLimits) => Promise<string>;
+  // Resolves with the tip of the branch, now present locally, or null when the remote has no such
+  // branch. A remote that cannot be asked rejects, so null never hides an outage.
+  fetchRemoteBranch: (
+    input: { dir: string; branch: string; token: string } & CallLimits,
+  ) => Promise<string | null>;
+  // Writes only the commit object: no branch, HEAD or index moves.
+  createCommitFromTree: (
+    input: {
+      dir: string;
+      tree: string;
+      parents: string[];
+      message: string;
+      author: CommitAuthor;
+    } & CallLimits,
+  ) => Promise<string>;
+  treeOfCommit: (input: { dir: string; commit: string } & CallLimits) => Promise<string>;
+  // Pushes `commit` to `refs/heads/<branch>` without force, so a commit that does not contain the
+  // branch's tip is rejected.
+  pushCommit: (
+    input: { dir: string; commit: string; branch: string; token: string } & CallLimits,
+  ) => Promise<void>;
 };
+
+export type PullRequestState = {
+  number: number;
+  url: string;
+  state: 'open' | 'closed';
+  merged: boolean;
+};
+
+// 'unknown' is GitHub still working out whether the pull request merges, which it does lazily
+// after the base moves; the answer comes on a later request.
+export type PullRequestMergeStatus = 'conflicting' | 'mergeable' | 'unknown' | 'closed';
+
+export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
 
 export type GithubPort = {
   mintInstallationToken: (
@@ -74,6 +100,8 @@ export type GithubPort = {
   ) => Promise<string>;
   // Needed because nothing stores a repo's default branch yet.
   fetchDefaultBranch: (input: { token: string; repo: string } & CallLimits) => Promise<string>;
+  // The author of the bot's commits. The adapter keeps one successful answer for the process,
+  // so asking for it again costs no request.
   botIdentity: (limits?: CallLimits) => Promise<CommitAuthor>;
   openPullRequest: (
     input: {
@@ -88,6 +116,31 @@ export type GithubPort = {
   requestReview: (
     input: { token: string; repo: string; number: number; reviewer: string } & CallLimits,
   ) => Promise<void>;
+  // The newest pull request, of any state, whose head is `branch` in this repository; null when
+  // the branch never had one.
+  findPullRequestByBranch: (
+    input: { token: string; repo: string; branch: string } & CallLimits,
+  ) => Promise<PullRequestState | null>;
+  // Only conflicts with the base count: a pull request that is behind it, or blocked by checks
+  // or reviews, is 'mergeable' here.
+  fetchPullRequestMergeStatus: (
+    input: { token: string; repo: string; number: number } & CallLimits,
+  ) => Promise<PullRequestMergeStatus>;
+  // Replaces the description; `reopen` also moves a closed pull request back to open.
+  updatePullRequest: (
+    input: {
+      token: string;
+      repo: string;
+      number: number;
+      body: string;
+      reopen: boolean;
+    } & CallLimits,
+  ) => Promise<void>;
+  // Rejects a number that names a pull request, so a run never works from one as if it were an
+  // issue.
+  fetchIssue: (
+    input: { token: string; repo: string; number: number } & CallLimits,
+  ) => Promise<IssueSnapshot>;
 };
 
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call

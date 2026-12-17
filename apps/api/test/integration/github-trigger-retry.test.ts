@@ -1,9 +1,13 @@
+import { MAX_AGENT_SESSIONS } from '@agent-factory/contracts';
 import type { RunStatus, TicketStage } from '@agent-factory/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
+import { claimNextRun } from '../../src/managers/worker-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { useApiApp } from '../support/api-app.ts';
 import { countRows } from '../support/db-reads.ts';
+import { fakeAgent } from '../support/fake-agent.ts';
 import {
   TRIGGER_ISSUE_NUMBER,
   TRIGGER_REPO,
@@ -23,9 +27,17 @@ describe('github factory label on a ticket that already exists', () => {
   const db = () => app().db;
   const label = (options: { title?: string; deliveryId?: string } = {}) =>
     labelIssue({ app: app(), ...options });
+  // These tests label one issue, so the table holds one ticket; its id scopes every update below.
+  const onlyTicketId = async () => {
+    const [ticket] = await readRows({ db: db(), table: DbTables.Tickets });
+
+    return Number(ticket?.id);
+  };
   const setStates = async ({ ticket, run }: { ticket: TicketStage; run: RunStatus }) => {
-    await db()(DbTables.Tickets).update({ stage: ticket });
-    await db()(DbTables.Runs).update({ status: run });
+    const ticketId = await onlyTicketId();
+
+    await db()(DbTables.Tickets).where({ id: ticketId }).update({ stage: ticket });
+    await db()(DbTables.Runs).where({ ticket_id: ticketId }).update({ status: run });
   };
   const lastEvent = async () => (await readRows({ db: db(), table: DbTables.Events })).at(-1);
 
@@ -56,6 +68,24 @@ describe('github factory label on a ticket that already exists', () => {
       message: 'Run queued again after a failure',
       payload: { source: 'webhook', deliveryId: RETRY_DELIVERY_ID },
     });
+  });
+
+  it('a relabel retry gets a fresh session budget', async () => {
+    await setStates({ ticket: 'failed', run: 'failed' });
+    await db()(DbTables.Runs)
+      .where({ ticket_id: await onlyTicketId() })
+      .update({ sessions_started: MAX_AGENT_SESSIONS });
+
+    await label({ deliveryId: RETRY_DELIVERY_ID });
+    const claim = await claimNextRun({
+      db: db(),
+      workerId: 'headless-a1f3',
+      agent: fakeAgent({ name: HEADLESS_AGENT_NAME, simulated: false }),
+    });
+    const runs = await readRows({ db: db(), table: DbTables.Runs });
+
+    expect(claim?.run).toMatchObject({ id: runs[1]?.id, sessionsStarted: 1 });
+    expect(runs[0]).toMatchObject({ status: 'failed', sessions_started: MAX_AGENT_SESSIONS });
   });
 
   it('ignores a relabel from review and keeps the snapshot', async () => {

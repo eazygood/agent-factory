@@ -101,7 +101,7 @@ describe('createGitAdapter rejections', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   it('say the same for a signal that was aborted before the call', async () => {
     const { binary } = await stubs.sleeper();
     const adapter = createGitAdapter({ gitBinary: binary });
-    const call = gitCalls({ dir: stubs.dir() }).pushBranch;
+    const call = gitCalls({ dir: stubs.dir() }).pushCommit;
 
     await expect(call({ adapter, limits: { signal: AbortSignal.abort() } })).rejects.toEqual(
       new Error('git push failed: ABORT_ERR'),

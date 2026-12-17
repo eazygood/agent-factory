@@ -16,6 +16,13 @@ import {
 import { useMigratedDatabase } from '../support/integration-db.ts';
 
 const SECRET_ERROR = 'sk-ant-leaky-distinctive-error-text';
+const SESSION_ENDED_PREFIX = /^Agent session \d+ ended: /;
+
+// What each agent session ended with, without its number.
+const sessionEndings = ({ events }: { events: { type: string; message: string }[] }) =>
+  events
+    .filter(({ type }) => type === 'agent_session_ended')
+    .map(({ message }) => message.replace(SESSION_ENDED_PREFIX, ''));
 
 describe('workClaimedHeadlessRun: agent', () => {
   const db = useMigratedDatabase();
@@ -29,13 +36,18 @@ describe('workClaimedHeadlessRun: agent', () => {
     return { run, fake, events, claim };
   };
 
-  it('fails with the limit message and runs no check when the agent hit its limit', async () => {
+  it('ends each session with the limit message, runs no check and gives up at the cap', async () => {
     const { run, fake, events, claim } = await failWith({
       outcome: { status: 'failed', message: RUN_FAILURES.agentLimit },
     });
 
     expect(run?.status).toBe('failed');
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.agentLimit]);
+    expect(sessionEndings({ events })).toEqual([
+      RUN_FAILURES.agentLimit,
+      RUN_FAILURES.agentLimit,
+      RUN_FAILURES.agentLimit,
+    ]);
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
     expect(fake.namesOf()).not.toContain('sandbox.runCheck');
     expect(fake.namesOf()).not.toContain('workspace.remove');
     expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('failed');
@@ -46,7 +58,7 @@ describe('workClaimedHeadlessRun: agent', () => {
       outcome: { status: 'failed', message: `Run failed: ${SECRET_ERROR}` },
     });
 
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.agentError]);
+    expect(sessionEndings({ events })[0]).toBe(RUN_FAILURES.agentError);
     expect(JSON.stringify(events)).not.toContain(SECRET_ERROR);
   });
 
@@ -59,7 +71,7 @@ describe('workClaimedHeadlessRun: agent', () => {
 
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
-    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.agentError]);
+    expect(sessionEndings({ events })[0]).toBe(RUN_FAILURES.agentError);
     expect(JSON.stringify(events)).not.toContain(SECRET_ERROR);
     expect(fake.lines.join('\n')).toContain(SECRET_ERROR);
   });
@@ -84,7 +96,7 @@ describe('workClaimedHeadlessRun: agent', () => {
     expect(seen.secrets).toContain(ANTHROPIC_KEY);
     expect(seen.secrets).toContain('ghs_minted_token_1');
     expect(seen.input?.writeLog).toBe(fake.log.write);
-    expect(seen.input?.workspacePath).toBe(`/work/run-${claim.run.id}/repo`);
+    expect(seen.input?.workspacePath).toBe(`/work/run-${claim.run.id}/claim-1/session`);
     expect(seen.input?.ticket.id).toBe(claim.ticket.id);
   });
 

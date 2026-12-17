@@ -1,6 +1,7 @@
-import { BoardSchema, TicketTimelineSchema } from '@agent-factory/contracts';
+import { BoardSchema, MAX_AGENT_SESSIONS, TicketTimelineSchema } from '@agent-factory/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { retryFailedTicket } from '../../src/managers/ticket-retry-manager.ts';
 import { useApiApp } from '../support/api-app.ts';
 import { claimSimulatedRun } from '../support/external-run-fixtures.ts';
 import {
@@ -8,6 +9,7 @@ import {
   seedHeadlessRun,
   useWorkspaceSandbox,
 } from '../support/run-log-route-fixtures.ts';
+import { seedRetryableTicket } from '../support/ticket-retry-fixtures.ts';
 
 const WORKSPACE_PATH = '/var/factory/workspaces/run-1';
 const LOG_PATH = `${WORKSPACE_PATH}/run.log`;
@@ -69,5 +71,32 @@ describe('the run on a card and on the timeline', () => {
 
     expect(await readCard({ ticketId })).toEqual(expect.objectContaining(expected));
     expect(await readTimelineRun({ ticketId })).toEqual(expect.objectContaining(expected));
+  });
+
+  it('carry the sessions each run started, on the timeline run by run', async () => {
+    const { ticketId } = await seedRetryableTicket({ db: db() });
+
+    await retryFailedTicket({ db: db(), ticketId });
+
+    const timeline = TicketTimelineSchema.parse(
+      (await app().inject({ url: `/api/tickets/${ticketId}` })).json(),
+    );
+
+    expect(timeline.runs.map((run) => run.sessionsStarted)).toEqual([0, MAX_AGENT_SESSIONS]);
+    expect(timeline.ticket.currentRun?.sessionsStarted).toBe(0);
+    expect(timeline.ticket.retryable).toBe(false);
+  });
+
+  it('say on the timeline that a failed headless ticket can be tried again', async () => {
+    const { ticketId } = await seedRetryableTicket({ db: db() });
+
+    const timeline = TicketTimelineSchema.parse(
+      (await app().inject({ url: `/api/tickets/${ticketId}` })).json(),
+    );
+
+    expect(timeline.ticket.retryable).toBe(true);
+    expect(timeline.runs).toEqual([
+      expect.objectContaining({ sessionsStarted: MAX_AGENT_SESSIONS }),
+    ]);
   });
 });

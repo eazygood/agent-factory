@@ -25,9 +25,19 @@ export const EventTypeSchema = z.enum([
   'pull_request_opened',
   'pull_request_merged',
   'pull_request_closed',
+  'agent_session_started',
+  'agent_session_ended',
+  'run_requeued',
+  'pull_request_updated',
+  'pull_request_reopened',
+  'pull_request_conflicted',
+  'pull_request_conflicts_cleared',
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;
 
 // Set by the server on events an external agent reported, so the dashboard can label them.
 export const AGENT_REPORTED_SOURCE = 'agent_reported';
+
+// The dashboard shows a run's sessions as "n of 3", so the repair loop and the screen share one cap.
+export const MAX_AGENT_SESSIONS = 3;

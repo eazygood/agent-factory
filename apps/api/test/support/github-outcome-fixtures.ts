@@ -12,10 +12,12 @@ import {
 import { TEST_OWNER, deliver } from './github-webhook-fixtures.ts';
 
 export const PULL_NUMBER = 7;
-export const FACTORY_HEAD_REF = `factory/issue-${TRIGGER_ISSUE_NUMBER}-run-1`;
+export const FACTORY_HEAD_REF = `factory/issue-${TRIGGER_ISSUE_NUMBER}`;
 export const OTHER_REPO = { id: 502, fullName: `${TEST_OWNER}/beta` };
 
 const INSTALLATION_ID = 7001;
+const PULL_REQUEST_URL = `https://github.com/${TRIGGER_REPO.fullName}/pull/${PULL_NUMBER}`;
+const OTHER_REPO_PULL_REQUEST_URL = `https://github.com/${OTHER_REPO.fullName}/pull/${PULL_NUMBER}`;
 
 export type ClosedOptions = {
   repoId?: number;
@@ -72,11 +74,72 @@ export const seedReviewTicket = async ({
     status: 'succeeded',
     branch: FACTORY_HEAD_REF,
     pull_request_number: PULL_NUMBER,
-    pull_request_url: `https://github.com/${TRIGGER_REPO.fullName}/pull/${PULL_NUMBER}`,
+    pull_request_url: PULL_REQUEST_URL,
   });
 
   const [ticket] = await readRows({ db, table: DbTables.Tickets });
   const [run] = await readRows({ db, table: DbTables.Runs });
 
   return { ticketId: ticket?.id as number, runId: run?.id as number };
+};
+
+// A retry reuses the ticket's branch and pull request, so its run holds the same number.
+export const seedRetryRun = async ({
+  app,
+  ticketId,
+}: {
+  app: FastifyInstance;
+  ticketId: number;
+}): Promise<number> => {
+  const [run] = await app
+    .db(DbTables.Runs)
+    .insert({
+      ticket_id: ticketId,
+      status: 'succeeded',
+      agent: 'claude-headless',
+      branch: FACTORY_HEAD_REF,
+      pull_request_number: PULL_NUMBER,
+      pull_request_url: PULL_REQUEST_URL,
+    })
+    .returning<{ id: number }[]>('id');
+
+  return run?.id as number;
+};
+
+// Connects the other repository and gives it a later run holding the same pull request number.
+export const seedOtherRepoRun = async ({ app }: { app: FastifyInstance }): Promise<void> => {
+  const db: Knex = app.db;
+
+  await connectOtherRepo({ app });
+
+  const repo = await db(DbTables.Repos)
+    .where({ github_id: OTHER_REPO.id })
+    .first<{ id: number }>('id');
+  const [ticket] = await db(DbTables.Tickets)
+    .insert({
+      repo_id: repo?.id,
+      issue_number: TRIGGER_ISSUE_NUMBER,
+      title: 'Same pull request number, other repository',
+      stage: 'review',
+    })
+    .returning<{ id: number }[]>('id');
+
+  await db(DbTables.Runs).insert({
+    ticket_id: ticket?.id,
+    status: 'succeeded',
+    agent: 'claude-headless',
+    pull_request_number: PULL_NUMBER,
+    pull_request_url: OTHER_REPO_PULL_REQUEST_URL,
+  });
+};
+
+// `merged` is not a boolean, so the webhook schema refuses the whole payload.
+export const deliverUnreadablePullRequestClosed = ({ app }: { app: FastifyInstance }) => {
+  const payload = pullRequestClosed({ merged: true });
+
+  return deliver({
+    app,
+    event: 'pull_request',
+    payload: { ...payload, pull_request: { ...payload.pull_request, merged: 'yes' } },
+  });
 };

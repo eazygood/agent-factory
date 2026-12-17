@@ -4,14 +4,17 @@ import type { Knex } from 'knex';
 import { withTransaction } from '../../../adapters/postgres-adapter.ts';
 import type { Run } from '../../../entities/run.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import type { RunContext } from './context.ts';
+import { halted, type RunContext } from './context.ts';
 import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
 
-const WORKER_SOURCE = 'worker';
-const PULL_REQUEST_READY_MESSAGE = 'The pull request is ready for review';
+export const WORKER_SOURCE = 'worker';
 
-const eventOf = ({
+// The stage a claim leaves the ticket in. A run's end moves the ticket only out of it: any other
+// stage was set while the run was in flight by a merged or closed pull request, and stands.
+export const CLAIMED_STAGE = 'in_progress';
+
+export const eventOf = ({
   ctx,
   type,
   message,
@@ -33,14 +36,14 @@ const eventOf = ({
   payload,
 });
 
-const leaseOf = ({ ctx, db }: { ctx: RunContext; db: Knex }) => ({
+export const leaseOf = ({ ctx, db }: { ctx: RunContext; db: Knex }) => ({
   db,
   runId: ctx.claim.run.id,
   workerId: ctx.workerId,
 });
 
-// A step lands in its own transaction and never beside a run write: the lease sweep locks the
-// run row first and the ticket row second, so a step that did both the other way round could
+// An agent step lands in its own transaction and never beside a run write: the lease sweep locks
+// the run row first and the ticket row second, so a step that did both the other way round could
 // deadlock with it. After a sweep a step is cosmetic, which is why it needs no fence.
 export const recordStep = ({
   ctx,
@@ -64,23 +67,35 @@ export const recordStep = ({
       }),
   });
 
-export const recordCheck = ({
+// The run row is written first, as the sweep does, and the event after it under the same fence,
+// so nothing lands once the sweep has requeued the run. Null means the lease is lost.
+export const recordEventWhileOwned = ({
   ctx,
+  type,
   message,
-  command,
-  exitCode,
+  payload,
 }: {
   ctx: RunContext;
+  type: EventType;
   message: string;
-  command: string;
-  exitCode: number | null;
-}) =>
-  recordStep({
-    ctx,
-    type: 'check_ran',
-    message,
-    simulated: false,
-    payload: { command, exitCode, source: WORKER_SOURCE },
+  payload: Record<string, unknown> | null;
+}): Promise<Run | null> =>
+  withTransaction({
+    db: ctx.db,
+    callback: async (trx) => {
+      const run = await runManager.confirmLease(leaseOf({ ctx, db: trx }));
+
+      if (!run) {
+        return null;
+      }
+
+      await timelineManager.recordEvent({
+        db: trx,
+        event: eventOf({ ctx, type, message, simulated: false, payload }),
+      });
+
+      return run;
+    },
   });
 
 // A stop requested by the operator outranks whatever failure the stop caused, because an aborted
@@ -90,13 +105,7 @@ const failureMessage = ({ ctx, message }: { ctx: RunContext; message: string }):
 
 // The run row is written first, as the sweep does, and the event after it. Null means the run
 // is no longer this worker's: nothing was written.
-export const failRun = ({
-  ctx,
-  message,
-}: {
-  ctx: RunContext;
-  message: string;
-}): Promise<Run | null> =>
+const failRun = ({ ctx, message }: { ctx: RunContext; message: string }): Promise<Run | null> =>
   withTransaction({
     db: ctx.db,
     callback: async (trx) => {
@@ -116,67 +125,20 @@ export const failRun = ({
           payload: null,
         }),
         stage: 'failed',
+        onlyFromStage: CLAIMED_STAGE,
       });
 
       return run;
     },
   });
 
-// Stored the moment the pull request exists, so a later failure still leaves the link and lets
-// the merge webhook find the run. Null means the lease is lost.
-export const recordOpenedPullRequest = ({
-  ctx,
-  pullRequest,
-}: {
-  ctx: RunContext;
-  pullRequest: { number: number; url: string };
-}): Promise<Run | null> =>
-  runManager.recordPullRequest({ ...leaseOf({ ctx, db: ctx.db }), ...pullRequest });
+// Every refusal and every failure of a run goes through here: the run fails with a fixed message
+// and the caller returns the halted step, or its `run`. A stop requested by the operator outranks
+// `message`.
+export const endRun = async ({ ctx, message }: { ctx: RunContext; message: string }) =>
+  halted({ run: await failRun({ ctx, message }) });
 
-export const succeedRun = ({
-  ctx,
-  pullRequest,
-}: {
-  ctx: RunContext;
-  pullRequest: { number: number; url: string };
-}): Promise<Run | null> =>
-  withTransaction({
-    db: ctx.db,
-    callback: async (trx) => {
-      const lease = leaseOf({ ctx, db: trx });
-
-      if (!(await runManager.recordPullRequest({ ...lease, ...pullRequest }))) {
-        return null;
-      }
-
-      const run = await runManager.finishFenced({ ...lease, status: 'succeeded' });
-
-      if (!run) {
-        return null;
-      }
-
-      await timelineManager.recordEvent({
-        db: trx,
-        event: eventOf({
-          ctx,
-          type: 'pull_request_opened',
-          message: `Pull request #${pullRequest.number} opened`,
-          simulated: false,
-          payload: { ...pullRequest, source: WORKER_SOURCE },
-        }),
-        stage: 'review',
-      });
-      await timelineManager.recordEvent({
-        db: trx,
-        event: eventOf({
-          ctx,
-          type: 'run_finished',
-          message: PULL_REQUEST_READY_MESSAGE,
-          simulated: false,
-          payload: null,
-        }),
-      });
-
-      return run;
-    },
-  });
+// A token, a clone or a checkout that fails, a missing installation included, is one class: the
+// repository could not be cloned. A failed issue fetch ends the same way.
+export const couldNotClone = ({ ctx }: { ctx: RunContext }) =>
+  endRun({ ctx, message: RUN_FAILURES.cloneFailed });

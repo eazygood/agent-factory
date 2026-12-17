@@ -31,7 +31,7 @@ export const RunUsageSchema = z.object({
 
 export type RunUsage = z.infer<typeof RunUsageSchema>;
 
-// Every attempt of a ticket added up; cache writes are the 5-minute and 1-hour kinds together.
+// Every run of a ticket added up; cache writes are the 5-minute and 1-hour kinds together.
 export const UsageTotalSchema = z.object({
   totalTokens: CountSchema,
   inputTokens: CountSchema,

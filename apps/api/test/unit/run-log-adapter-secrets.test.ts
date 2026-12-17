@@ -91,3 +91,45 @@ describe('createRunLog secrets', () => {
     expect(await readLog()).toBe(`${REDACTED} ${REDACTED} ${REDACTED}\n`);
   });
 });
+
+describe('createRunLog redact', () => {
+  it('replaces a registered secret in a text, as write does', async () => {
+    const log = createRunLog({ path: logPath() });
+
+    log.addSecret('sk-ant-xyz');
+    log.write('key sk-ant-xyz');
+    await log.close();
+
+    expect(log.redact('key sk-ant-xyz')).toBe(`key ${REDACTED}`);
+    expect(`${log.redact('key sk-ant-xyz')}\n`).toBe(await readLog());
+  });
+
+  it('applies a custom secret and a token pattern to a multi-line text', () => {
+    const log = createRunLog({ path: logPath() });
+
+    log.addSecret('custom-secret-value');
+
+    expect(log.redact('a custom-secret-value\nb ghp_abc\nc plain')).toBe(
+      `a ${REDACTED}\nb ${REDACTED}\nc plain`,
+    );
+  });
+
+  it('uses the secrets known at the call, not the ones added later', () => {
+    const log = createRunLog({ path: logPath() });
+    const before = log.redact('late-secret');
+
+    log.addSecret('late-secret');
+
+    expect(before).toBe('late-secret');
+    expect(log.redact('late-secret')).toBe(REDACTED);
+  });
+
+  it('still redacts after the log is closed, because it touches no disk', async () => {
+    const log = createRunLog({ path: logPath() });
+
+    log.addSecret('closed-secret');
+    await log.close();
+
+    expect(log.redact('x closed-secret')).toBe(`x ${REDACTED}`);
+  });
+});

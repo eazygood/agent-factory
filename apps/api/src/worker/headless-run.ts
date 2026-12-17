@@ -7,7 +7,8 @@ import type { Logger } from '../types.ts';
 import { startHeartbeat } from './heartbeat.ts';
 
 // Best effort: the ticket's earlier checkouts are dead weight, but failing to remove one must
-// not stop the new run. The retention sweep takes what is left once it is old enough.
+// not stop the new run. Their logs stay: a failed run's log is the post-mortem, and only the
+// retention sweep may delete it.
 const removeEarlierWorkspaces = async ({
   db,
   claim,
@@ -21,10 +22,10 @@ const removeEarlierWorkspaces = async ({
 }): Promise<void> => {
   try {
     const runs = await runManager.findManyByTicketId({ db, ticketId: claim.ticket.id });
-    const runIds = runs.map(({ id }) => id).filter((id) => id !== claim.run.id);
+    const earlierRunIds = runs.map(({ id }) => id).filter((id) => id !== claim.run.id);
 
-    if (runIds.length > 0) {
-      await ports.workspace.removeForTicketRuns({ runIds });
+    for (const runId of earlierRunIds) {
+      await ports.workspace.remove({ runId });
     }
   } catch (error: unknown) {
     logger.error({ err: error, runId: claim.run.id }, 'removing earlier workspaces failed');

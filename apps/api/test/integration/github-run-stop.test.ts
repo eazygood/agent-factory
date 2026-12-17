@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import { fakeRunPorts } from '../support/fake-run-ports.ts';
+import { MERGE_COMMIT, fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   claimConfiguredRun,
   finishedMessages,
@@ -80,33 +80,33 @@ describe('workClaimedHeadlessRun: an operator stop while publishing', () => {
     expect(stopped.fake.namesOf()).not.toContain('git.exportPatchPaths');
     expect(stopped.fake.inputsOf('github.mintInstallationToken')).toHaveLength(1);
     expect(stopped.fake.inputsOf('git.cloneBranch')).toHaveLength(1);
-    expect(stopped.fake.namesOf()).not.toContain('git.applyAndCommit');
-    expect(stopped.fake.namesOf()).not.toContain('git.pushBranch');
+    expect(stopped.fake.namesOf()).not.toContain('git.createCommitFromTree');
+    expect(stopped.fake.namesOf()).not.toContain('git.pushCommit');
   });
 
-  it('pushes nothing when the stop lands while the patch is applied and committed', async () => {
+  it('pushes nothing when the stop lands while the commit is created', async () => {
     const stopped = await runWithStop({
       ports: ({ stop }) => ({
         git: {
-          applyAndCommit: () => {
+          createCommitFromTree: () => {
             stop();
 
-            return Promise.resolve('committed');
+            return Promise.resolve(MERGE_COMMIT);
           },
         },
       }),
     });
 
     await expectStopped(stopped);
-    expect(stopped.fake.namesOf()).toContain('git.applyAndCommit');
-    expect(stopped.fake.namesOf()).not.toContain('git.pushBranch');
+    expect(stopped.fake.namesOf()).toContain('git.createCommitFromTree');
+    expect(stopped.fake.namesOf()).not.toContain('git.pushCommit');
   });
 
   it('opens no pull request when the stop lands during the push, and names the branch', async () => {
     const stopped = await runWithStop({
       ports: ({ stop }) => ({
         git: {
-          pushBranch: () => {
+          pushCommit: () => {
             stop();
 
             return Promise.resolve();
@@ -114,7 +114,7 @@ describe('workClaimedHeadlessRun: an operator stop while publishing', () => {
         },
       }),
     });
-    const branch = `factory/issue-12-run-${stopped.claim.run.id}`;
+    const branch = 'factory/issue-12';
 
     await expectStopped(stopped);
     expect(stopped.fake.lines).toContain(`Pushed branch ${branch}`);

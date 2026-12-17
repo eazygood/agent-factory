@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -8,11 +8,11 @@ import {
   BASE_BRANCH,
   OTHER_BRANCH,
   REAL_GIT_TEST_TIMEOUT_MS,
+  cloneMain,
   git,
   useGitSandbox,
 } from '../support/git-fixtures.ts';
 
-const TOKEN = 'ghs_gitTokenValue123';
 const FACTORY_BRANCH = 'factory/af-9-change';
 const MISSING_COMMIT = '0'.repeat(40);
 const sandbox = useGitSandbox();
@@ -21,33 +21,6 @@ const adapter = createGitAdapter();
 const revision = ({ cwd, name }: { cwd: string; name: string }) =>
   git({ cwd, args: ['rev-parse', name] }).trim();
 
-// A commit on `branch` of the remote, made from a scratch clone, so a clone taken earlier does not
-// have it.
-const commitOnRemote = async ({ branch, label }: { branch: string; label: string }) => {
-  const scratch = join(sandbox.root(), `commit-${label}`);
-
-  git({
-    cwd: sandbox.root(),
-    args: ['clone', '--quiet', '--branch', branch, sandbox.remote(), scratch],
-  });
-  await writeFile(join(scratch, 'README.md'), `${label}\n`);
-  git({ cwd: scratch, args: ['commit', '--quiet', '-am', label] });
-  git({ cwd: scratch, args: ['push', '--quiet', 'origin', branch] });
-
-  return revision({ cwd: scratch, name: 'HEAD' });
-};
-
-const cloneMain = async () => {
-  await adapter.cloneBranch({
-    url: sandbox.remote(),
-    branch: BASE_BRANCH,
-    dir: sandbox.workDir(),
-    token: TOKEN,
-  });
-
-  return sandbox.workDir();
-};
-
 describe(
   'createGitAdapter.createBranch with a start point',
   { timeout: REAL_GIT_TEST_TIMEOUT_MS },
@@ -55,9 +28,9 @@ describe(
     it('cuts the branch at an older commit than the tip of the clone', async () => {
       const older = revision({ cwd: sandbox.remote(), name: BASE_BRANCH });
 
-      await commitOnRemote({ branch: BASE_BRANCH, label: 'moved' });
+      await sandbox.commitOnRemote({ branch: BASE_BRANCH, label: 'moved' });
 
-      const dir = await cloneMain();
+      const dir = await cloneMain({ adapter, sandbox });
       const tip = await adapter.headCommit({ dir });
 
       expect(tip).not.toBe(older);
@@ -73,7 +46,7 @@ describe(
     });
 
     it('still branches from HEAD when no start point is given', async () => {
-      const dir = await cloneMain();
+      const dir = await cloneMain({ adapter, sandbox });
       const before = await adapter.headCommit({ dir });
 
       await adapter.createBranch({ dir, branch: FACTORY_BRANCH });
@@ -96,10 +69,10 @@ describe(
     );
 
     it('refuses a commit that is not in the clone and creates no branch', async () => {
-      const dir = await cloneMain();
+      const dir = await cloneMain({ adapter, sandbox });
       const before = await adapter.headCommit({ dir });
       // The clone follows one branch, so a commit that exists only on another one is not in it.
-      const elsewhere = await commitOnRemote({ branch: OTHER_BRANCH, label: 'elsewhere' });
+      const elsewhere = await sandbox.commitOnRemote({ branch: OTHER_BRANCH, label: 'elsewhere' });
 
       for (const startPoint of [MISSING_COMMIT, elsewhere]) {
         await expect(

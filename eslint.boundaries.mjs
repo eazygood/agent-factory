@@ -4,8 +4,9 @@ const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/repo-manager.ts': 'repo-repository\\.ts$',
   'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
   'apps/api/src/managers/run-manager.ts': 'run-(claim-|lease-)?repository\\.ts$',
-  // The usage half of run-manager, split out to keep both files under the line limit.
+  // Two halves of run-manager, split out to keep each file under the line limit.
   'apps/api/src/managers/run-manager-usage.ts': 'run-usage-repository\\.ts$',
+  'apps/api/src/managers/run-manager-commits.ts': 'run-pushed-commits-repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
   'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
 };

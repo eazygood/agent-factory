@@ -131,7 +131,8 @@ export const createHeadlessAgent = ({
   name: HEADLESS_AGENT_NAME,
   simulated: false,
   workTicket: async (input) => {
-    const { runId, ticket, workspacePath, controlPath, signal, env, writeLog, reportStep } = input;
+    const { runId, ticket, brief, workspacePath, controlPath, signal, env, writeLog, reportStep } =
+      input;
 
     if (workspacePath === null) {
       throw new Error('The headless agent needs a workspace');
@@ -178,7 +179,7 @@ export const createHeadlessAgent = ({
         mounts: [{ hostPath: controlPath, containerPath: AGENT_CONTROL_MOUNT, readOnly: true }],
         addHosts,
         env,
-        command: agentCommand({ prompt: buildAgentPrompt({ ticket }) }),
+        command: agentCommand({ prompt: buildAgentPrompt({ ticket, brief }) }),
         timeoutMs: AGENT_TIMEOUT_MS,
         signal,
         onLine,

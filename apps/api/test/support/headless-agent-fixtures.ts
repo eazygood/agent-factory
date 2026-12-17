@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { onTestFinished, vi } from 'vitest';
 
 import { createHeadlessAgent } from '../../src/adapters/headless-agent-adapter.ts';
-import type { AgentStep } from '../../src/entities/coding-agent.ts';
+import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
+import type { AgentStep, SessionBrief } from '../../src/entities/coding-agent.ts';
 import type {
   ContainerLine,
   RunContainer,
@@ -16,7 +17,7 @@ import type { Ticket } from '../../src/entities/ticket.ts';
 import { CONTAINER_OWNER } from './container-fixtures.ts';
 
 export const API_KEY = 'sk-ant-api03-headless-test-key';
-export const WORKSPACE = '/tmp/agent-factory/run-1/repo';
+export const WORKSPACE = '/tmp/agent-factory/run-1/claim-1/session';
 export const ADD_HOSTS = ['host.docker.internal:host-gateway'];
 export const RUN_ID = 1;
 
@@ -30,6 +31,7 @@ export const ticket: Ticket = {
   stage: 'in_progress',
   createdAt: new Date(),
   updatedAt: new Date(),
+  hasMergeConflicts: false,
 };
 
 export const EXITED_CLEANLY: RunContainerResult = { exitCode: 0, timedOut: false, aborted: false };
@@ -107,6 +109,7 @@ type StartInput = {
   controlPath?: string | null;
   signal?: AbortSignal;
   env?: Record<string, string>;
+  brief?: SessionBrief;
 };
 
 // Starts the agent and hands back its pending result, for tests that expect it to reject.
@@ -117,12 +120,14 @@ export const startAgent = ({
   controlPath = makeControlDir(),
   signal = new AbortController().signal,
   env = { ANTHROPIC_API_KEY: API_KEY },
+  brief = FIRST_SESSION_BRIEF,
 }: StartInput) => {
   const runContainer = scriptedContainer(container);
   const written: string[] = [];
   const agent = createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER });
   const work = agent.workTicket({
     ticket,
+    brief,
     workspacePath,
     signal,
     runId: RUN_ID,

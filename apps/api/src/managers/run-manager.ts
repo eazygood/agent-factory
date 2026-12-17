@@ -5,8 +5,9 @@ import * as runClaimRepository from '../repositories/run-claim-repository.ts';
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
-// The usage reads and writes live in run-manager-usage.ts to keep each file short; they are
-// re-exported here, so callers still reach every one as runManager.<name>.
+// The usage and pushed-commit reads and writes live in their own files to keep each one short;
+// they are re-exported here, so callers still reach every one as runManager.<name>.
+export * from './run-manager-commits.ts';
 export * from './run-manager-usage.ts';
 
 // The one way other managers reach runs, so the table has a single owner even
@@ -116,6 +117,9 @@ export const renewLease = ({
 }: Lease & { timeoutMs?: number | undefined }): Promise<Run | null> =>
   runLeaseRepository.renewLease({ db, runId, workerId, timeoutMs });
 
+export const confirmLease = ({ db, runId, workerId }: Lease): Promise<Run | null> =>
+  runLeaseRepository.confirmLease({ db, runId, workerId });
+
 export const recordWorkspace = ({
   db,
   runId,
@@ -150,6 +154,14 @@ export const finishFenced = ({
 }: Lease & { status: 'succeeded' | 'failed' }): Promise<Run | null> =>
   runLeaseRepository.finishFenced({ db, runId, workerId, status });
 
+export const incrementSessionsFenced = ({
+  db,
+  runId,
+  workerId,
+  maxSessions,
+}: Lease & { maxSessions: number }): Promise<Run | null> =>
+  runLeaseRepository.incrementSessionsFenced({ db, runId, workerId, maxSessions });
+
 export const findManyExpired = ({
   db,
   agent,
@@ -159,6 +171,22 @@ export const findManyExpired = ({
   agent: string;
   leaseMs: number;
 }): Promise<Run[]> => runLeaseRepository.findManyExpired({ db, agent, leaseMs });
+
+export const requeueExpired = ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => runLeaseRepository.requeueExpired({ db, runId });
+
+export const failExpired = ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => runLeaseRepository.failExpired({ db, runId });
 
 export const findOneByPullRequest = ({
   db,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { recordPullRequestClosed } from '../../src/managers/github/outcome-manager.ts';
-import { PULL_REQUEST } from '../support/fake-run-ports.ts';
+import { PULL_REQUEST, TREE_HASH } from '../support/fake-run-ports.ts';
 import { finishedMessages, readStage, runScenario } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import { CONFIG_REPO } from '../support/repo-config-fixtures.ts';
@@ -40,7 +40,7 @@ describe('workClaimedHeadlessRun: publish failures', () => {
   it('fails without opening a pull request when the push fails', async () => {
     const { events, fake, branch } = await runScenario({
       db,
-      ports: { git: { pushBranch: rejecting } },
+      ports: { git: { pushCommit: rejecting } },
     });
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
@@ -90,14 +90,16 @@ describe('workClaimedHeadlessRun: publish failures', () => {
   it.each([
     ['exporting the patch', { sandbox: { exportPatch: rejecting } }],
     ['minting the publish token', { github: { mintInstallationToken: rejectsSecondMint() } }],
-    ['applying the patch', { git: { applyAndCommit: rejecting } }],
+    ['applying the patch', { git: { applyPatch: rejectsSecondApply() } }],
+    ['fetching the branch', { git: { fetchRemoteBranch: rejecting } }],
+    ['committing the tree', { git: { createCommitFromTree: rejecting } }],
     ['listing the committed paths', { git: { changedPaths: rejecting } }],
   ])('fails with the publish message when %s throws', async (_name, ports) => {
     const { events, fake } = await runScenario({ db, ports });
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
     expect(JSON.stringify(events)).not.toContain(FAILURE_TEXT);
-    expect(fake.namesOf()).not.toContain('git.pushBranch');
+    expect(fake.namesOf()).not.toContain('git.pushCommit');
   });
 
   it('still succeeds when the workspace cannot be removed afterwards', async () => {
@@ -111,6 +113,17 @@ describe('workClaimedHeadlessRun: publish failures', () => {
     expect(fake.lines.join('\n')).toContain(FAILURE_TEXT);
   });
 });
+
+// The first apply is the checks', the second is publishing's.
+function rejectsSecondApply() {
+  let applied = 0;
+
+  return () => {
+    applied += 1;
+
+    return applied === 1 ? Promise.resolve(TREE_HASH) : rejecting();
+  };
+}
 
 // The first mint is the clone's, the second is publishing's.
 function rejectsSecondMint() {

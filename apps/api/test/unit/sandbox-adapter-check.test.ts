@@ -2,34 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { AGENT_IMAGE } from '../../src/entities/run-constants.ts';
-import type { SandboxPort } from '../../src/entities/run-ports.ts';
 import { fakeRunContainer, printing } from '../support/fake-run-container.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
 import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
+import {
+  SANDBOX_CHECK_TIMEOUT_MS,
+  CHECK_CHECKOUT_PATH,
+  checkInput,
+} from '../support/sandbox-check-fixtures.ts';
 
-const REPO_PATH = '/work/run-4/repo';
-const RUN_ID = 4;
-const CHECK_TIMEOUT_MS = 90_000;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-
-const checkInput = (overrides: Partial<Parameters<SandboxPort['runCheck']>[0]> = {}) => {
-  const written: string[] = [];
-
-  return {
-    written,
-    input: {
-      runId: RUN_ID,
-      repoPath: REPO_PATH,
-      command: 'pnpm test && echo "done; ok"',
-      timeoutMs: CHECK_TIMEOUT_MS,
-      signal: new AbortController().signal,
-      writeLog: (line: string) => {
-        written.push(line);
-      },
-      ...overrides,
-    },
-  };
-};
 
 describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   it('runs the check in the agent image on the checkout, with no environment at all', async () => {
@@ -41,8 +23,8 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({
       image: AGENT_IMAGE,
-      workspacePath: REPO_PATH,
-      timeoutMs: CHECK_TIMEOUT_MS,
+      workspacePath: CHECK_CHECKOUT_PATH,
+      timeoutMs: SANDBOX_CHECK_TIMEOUT_MS,
     });
     expect(inputs[0]?.env).toStrictEqual({});
     expect(inputs[0]?.signal).toBe(input.signal);
@@ -92,25 +74,33 @@ describe('createSandbox.runCheck output and result', { timeout: REAL_GIT_TEST_TI
   });
 
   it.each([
-    ['0', { exitCode: 0, timedOut: false, aborted: false }, { exitCode: 0, timedOut: false }],
-    ['1', { exitCode: 1, timedOut: false, aborted: false }, { exitCode: 1, timedOut: false }],
+    [
+      '0',
+      { exitCode: 0, timedOut: false, aborted: false },
+      { exitCode: 0, timedOut: false, rawOutputTail: '' },
+    ],
+    [
+      '1',
+      { exitCode: 1, timedOut: false, aborted: false },
+      { exitCode: 1, timedOut: false, rawOutputTail: '' },
+    ],
     [
       'null',
       { exitCode: null, timedOut: false, aborted: false },
-      { exitCode: null, timedOut: false },
+      { exitCode: null, timedOut: false, rawOutputTail: '' },
     ],
     [
       'a timeout',
       { exitCode: null, timedOut: true, aborted: false },
-      { exitCode: null, timedOut: true },
+      { exitCode: null, timedOut: true, rawOutputTail: '' },
     ],
     [
       'a stop',
       { exitCode: null, timedOut: false, aborted: true },
-      { exitCode: null, timedOut: false },
+      { exitCode: null, timedOut: false, rawOutputTail: '' },
     ],
   ])(
-    'maps a container that ended with %s to exitCode and timedOut only',
+    'maps a container that ended with %s to exitCode, timedOut and the output tail only',
     async (_name, result, expected) => {
       const { runContainer } = fakeRunContainer({ script: () => result });
 

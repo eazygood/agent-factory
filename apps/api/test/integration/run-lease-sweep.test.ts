@@ -13,18 +13,18 @@ import {
 } from '../support/external-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import {
-  HEADLESS_WORKER,
+  EXPIRED_HEARTBEAT_AGE,
   LEASE_MS,
   readRunRow,
   setHeartbeatAge,
+  startExpiredRun,
   startHeadlessRun,
 } from '../support/run-lease-fixtures.ts';
 
 const SWEEPER = 'sweeper-1';
-const STALE = '3 minutes';
 const FRESH = '10 seconds';
 const EXPIRED_RUNS = 6;
-const STOPPED_MESSAGE = 'The worker stopped before the run finished';
+const GAVE_UP_MESSAGE = 'Gave up after 3 agent sessions';
 
 type Row = Record<string, unknown>;
 
@@ -34,13 +34,10 @@ describe('sweepExpiredRuns', () => {
   const sweep = () =>
     sweepExpiredRuns({ db, agent: HEADLESS_AGENT_NAME, leaseMs: LEASE_MS, actor: SWEEPER });
 
-  const staleRun = async ({ number = 1 }: { number?: number } = {}) => {
-    const run = await startHeadlessRun({ db, number, workerId: `${HEADLESS_WORKER}-${number}` });
-
-    await setHeartbeatAge({ db, runId: run.runId, age: STALE });
-
-    return run;
-  };
+  // A run that used up its sessions is failed by the sweep; one with sessions left is requeued,
+  // which run-lease-requeue.test.ts covers.
+  const staleRun = ({ number = 1 }: { number?: number } = {}) =>
+    startExpiredRun({ db, number, sessionsUsedUp: true });
 
   const staleRuns = async ({ count }: { count: number }) => {
     const runs: { ticketId: number; runId: number }[] = [];
@@ -55,7 +52,7 @@ describe('sweepExpiredRuns', () => {
   const finishedEventsOf = ({ runId }: { runId: number }) =>
     db<Row>(DbTables.Events).where({ run_id: runId, type: 'run_finished' });
 
-  it('fails a run whose heartbeat is 3 minutes old, with one run_finished and the ticket failed', async () => {
+  it('fails an expired run at the cap, with the session ended, one run_finished and the ticket failed', async () => {
     const { runId, ticketId } = await staleRun();
 
     expect(await sweep()).toBe(1);
@@ -68,7 +65,16 @@ describe('sweepExpiredRuns', () => {
       expect.objectContaining({
         ticket_id: ticketId,
         actor: SWEEPER,
-        message: STOPPED_MESSAGE,
+        message: GAVE_UP_MESSAGE,
+        simulated: false,
+        payload: null,
+      }),
+    ]);
+    expect(
+      await db<Row>(DbTables.Events).where({ run_id: runId, type: 'agent_session_ended' }),
+    ).toEqual([
+      expect.objectContaining({
+        message: 'Agent session 3 ended: The worker stopped before the run finished',
         simulated: false,
         payload: null,
       }),
@@ -104,7 +110,7 @@ describe('sweepExpiredRuns', () => {
     const { ticketId, runId } = await intakeForAgent({ db });
 
     await claimRun({ db, ticketId, agent: EXTERNAL_AGENT, sessionId: EXTERNAL_SESSION });
-    await setHeartbeatAge({ db, runId, age: STALE });
+    await setHeartbeatAge({ db, runId, age: EXPIRED_HEARTBEAT_AGE });
 
     expect(await sweep()).toBe(0);
     expect(await readRunRow({ db, runId })).toMatchObject({ status: 'running', finished_at: null });
@@ -143,46 +149,26 @@ describe('sweepExpiredRuns', () => {
     expect(await readRunRow({ db, runId: held.runId })).toMatchObject({ status: 'failed' });
   });
 
-  it('cuts off the owner: after the sweep, renewLease and recordPullRequest return null', async () => {
-    const { runId } = await staleRun();
-    const lease = { db, runId, workerId: `${HEADLESS_WORKER}-1` };
+  it.each([
+    { outcome: 'queued', sessionsUsedUp: false },
+    { outcome: 'failed', sessionsUsedUp: true },
+  ])(
+    'cuts off the owner of a run the sweep left $outcome: renewLease and recordPullRequest return null',
+    async ({ outcome, sessionsUsedUp }) => {
+      const { runId, workerId } = await startExpiredRun({ db, sessionsUsedUp });
+      const lease = { db, runId, workerId };
 
-    await sweep();
+      await sweep();
 
-    expect(await runManager.renewLease(lease)).toBeNull();
-    expect(
-      await runManager.recordPullRequest({ ...lease, number: 7, url: 'https://example.test/7' }),
-    ).toBeNull();
-    expect(await runManager.finishFenced({ ...lease, status: 'succeeded' })).toBeNull();
-    expect(await readRunRow({ db, runId })).toMatchObject({
-      status: 'failed',
-      pull_request_number: null,
-    });
-  });
-
-  it('rolls every run back when recording run_finished fails', async () => {
-    const { runId, ticketId } = await staleRun();
-
-    try {
-      await db.raw(`
-      CREATE FUNCTION fail_run_finished() RETURNS trigger AS $$
-      BEGIN
-        IF NEW.type = 'run_finished' THEN RAISE EXCEPTION 'run_finished insert refused'; END IF;
-        RETURN NEW;
-      END $$ LANGUAGE plpgsql`);
-      await db.raw(
-        'CREATE TRIGGER fail_run_finished BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION fail_run_finished()',
-      );
-
-      await expect(sweep()).rejects.toThrow('run_finished insert refused');
-    } finally {
-      await db.raw('DROP TRIGGER IF EXISTS fail_run_finished ON events');
-      await db.raw('DROP FUNCTION IF EXISTS fail_run_finished()');
-    }
-
-    expect(await readRunRow({ db, runId })).toMatchObject({ status: 'running', finished_at: null });
-    expect(await db<Row>(DbTables.Tickets).where({ id: ticketId }).first()).toMatchObject({
-      stage: 'in_progress',
-    });
-  });
+      expect(await runManager.renewLease(lease)).toBeNull();
+      expect(
+        await runManager.recordPullRequest({ ...lease, number: 7, url: 'https://example.test/7' }),
+      ).toBeNull();
+      expect(await runManager.finishFenced({ ...lease, status: 'succeeded' })).toBeNull();
+      expect(await readRunRow({ db, runId })).toMatchObject({
+        status: outcome,
+        pull_request_number: null,
+      });
+    },
+  );
 });

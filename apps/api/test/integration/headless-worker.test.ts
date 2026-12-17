@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 
 import { SIMULATED_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import { WORKER_STOPPED_MESSAGE } from '../../src/entities/run-constants.ts';
+import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { fakeRunPorts, PULL_REQUEST } from '../support/fake-run-ports.ts';
 import {
   finishedMessages,
@@ -22,6 +22,7 @@ import { useHeadlessWorkers } from '../support/headless-worker-harness.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import {
   OTHER_WORKER,
+  exhaustSessions,
   readRunRow,
   setHeartbeatAge,
   startHeadlessRun,
@@ -47,16 +48,18 @@ describe('runHeadlessWorker: working runs', { timeout: TEST_TIMEOUT_MS }, () => 
       intervalMs: WAIT_INTERVAL_MS,
     });
 
-  it('fails an expired run of another worker as soon as it starts', async () => {
+  it('fails an expired run of another worker, with no sessions left, as soon as it starts', async () => {
     const { ticketId, runId } = await startHeadlessRun({ db, workerId: OTHER_WORKER });
 
+    // With a session left the sweep would requeue the run and this worker would claim it.
+    await exhaustSessions({ db, runId });
     await setHeartbeatAge({ db, runId, age: EXPIRED_AGE });
     workers.start({ intervals: { sweepMs: NO_PERIODIC_SWEEP_MS } });
     await untilStatus({ runId, status: 'failed' });
 
     expect(await readStage({ db, ticketId })).toBe('failed');
     expect(finishedMessages({ events: await readEvents({ db, ticketId }) })).toEqual([
-      WORKER_STOPPED_MESSAGE,
+      RUN_FAILURES.gaveUp,
     ]);
   });
 

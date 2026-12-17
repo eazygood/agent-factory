@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WORKER_STOPPED_MESSAGE } from '../../src/entities/run-constants.ts';
+import { RUN_REQUEUED_MESSAGE } from '../../src/entities/run-constants.ts';
 import * as runLeaseManager from '../../src/managers/run-lease-manager.ts';
 import { finishedMessages, readEvents } from '../support/github-run-fixtures.ts';
 import {
@@ -53,7 +53,7 @@ describe('runHeadlessWorker: the periodic sweep', { timeout: TEST_TIMEOUT_MS }, 
     return run;
   };
 
-  it('fails an expired run that appears after it started', async () => {
+  it('requeues an expired run that appears after it started', async () => {
     const sweep = vi.spyOn(runLeaseManager, 'sweepExpiredRuns');
 
     workers.start({ intervals: { pollMs: LONG_POLL_MS } });
@@ -61,11 +61,14 @@ describe('runHeadlessWorker: the periodic sweep', { timeout: TEST_TIMEOUT_MS }, 
 
     const { ticketId, runId } = await expiredRunOfAnotherWorker();
 
-    await until({ check: async () => (await readRunRow({ db, runId })).status === 'failed' });
+    await until({ check: async () => (await readRunRow({ db, runId })).status === 'queued' });
 
-    expect(finishedMessages({ events: await readEvents({ db, ticketId }) })).toEqual([
-      WORKER_STOPPED_MESSAGE,
-    ]);
+    const events = await readEvents({ db, ticketId });
+
+    expect(finishedMessages({ events })).toEqual([]);
+    expect(
+      events.filter(({ type }) => type === 'run_requeued').map(({ message }) => message),
+    ).toEqual([RUN_REQUEUED_MESSAGE]);
   });
 
   it('logs a sweep that throws and goes on sweeping and working', async () => {
@@ -80,7 +83,7 @@ describe('runHeadlessWorker: the periodic sweep', { timeout: TEST_TIMEOUT_MS }, 
     const expired = await expiredRunOfAnotherWorker();
 
     await until({
-      check: async () => (await readRunRow({ db, runId: expired.runId })).status === 'failed',
+      check: async () => (await readRunRow({ db, runId: expired.runId })).status === 'queued',
     });
 
     await until({
