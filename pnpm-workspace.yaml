@@ -4,3 +4,13 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# jest-dom augments the `vitest` module without declaring it, so it would type whichever vitest
+# is hoisted; as a peer it resolves the copy of the workspace that imports it.
+packageExtensions:
+  '@testing-library/jest-dom':
+    peerDependencies:
+      vitest: '*'
+    peerDependenciesMeta:
+      vitest:
+        optional: true
