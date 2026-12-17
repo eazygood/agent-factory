@@ -179,20 +179,22 @@ describe('createGithubApp timeouts', () => {
   });
 });
 
-describe('createGithubApp', () => {
-  it('is assignable to GithubPort', () => {
-    const { app } = setup({ replies: {} });
-    const port: GithubPort = app;
+// Typed against the port, so adding a method to GithubPort fails the typecheck until it is listed.
+const PORT_METHODS: Record<keyof GithubPort, true> = {
+  botIdentity: true,
+  fetchDefaultBranch: true,
+  fetchIssue: true,
+  findPullRequestByBranch: true,
+  mintInstallationToken: true,
+  openPullRequest: true,
+  requestReview: true,
+  updatePullRequest: true,
+};
 
-    expect(Object.keys(port).sort()).toEqual([
-      'botIdentity',
-      'fetchDefaultBranch',
-      'fetchIssue',
-      'findPullRequestByBranch',
-      'mintInstallationToken',
-      'openPullRequest',
-      'requestReview',
-      'updatePullRequest',
-    ]);
+describe('createGithubApp', () => {
+  it('offers every method of GithubPort and nothing else', () => {
+    const { app } = setup({ replies: {} });
+
+    expect(Object.keys(app).sort()).toEqual(Object.keys(PORT_METHODS).sort());
   });
 });

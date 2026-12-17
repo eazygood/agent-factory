@@ -11,7 +11,7 @@ import { recordEventWhileOwned } from './records.ts';
 import * as runManager from '../../run-manager.ts';
 
 // The next session's number, counted under the fence. Null when the lease is lost or the run has
-// used every session; a fenced failRun after it tells the two apart.
+// used every session; the fenced endRun that follows tells the two apart.
 export const startNextSession = async ({ ctx }: { ctx: RunContext }): Promise<number | null> => {
   const run = await runManager.incrementSessionsFenced({
     db: ctx.db,

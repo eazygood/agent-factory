@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
+import { PUBLISH_ATTEMPTS } from '../../src/entities/run-constants.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
 import { fakeBranchRemote } from '../support/fake-branch-remote.ts';
@@ -140,5 +141,27 @@ describe('workClaimedHeadlessRun: what a publish retry starts from', () => {
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.stoppedByOperator]);
     expect(waits).toEqual([BACKOFF_MS[0]]);
     expect(fake.inputsOf('git.pushCommit')).toHaveLength(1);
+  });
+
+  it('ends as stopped by the operator when a stop lands during the last try', async () => {
+    const controller = new AbortController();
+    const claim = await claimConfiguredRun({ db });
+    const fake = fakeRunPorts({
+      git: {
+        pushCommit: () => {
+          if (fake.inputsOf('git.pushCommit').length === PUBLISH_ATTEMPTS) {
+            controller.abort();
+          }
+
+          return rejecting();
+        },
+      },
+    });
+    const run = await runHeadless({ db, claim, fake, signal: controller.signal });
+    const events = await readEvents({ db, ticketId: claim.ticket.id });
+
+    expect(run?.status).toBe('failed');
+    expect(finishedMessages({ events })).toEqual([RUN_FAILURES.stoppedByOperator]);
+    expect(fake.inputsOf('git.pushCommit')).toHaveLength(PUBLISH_ATTEMPTS);
   });
 });

@@ -8,6 +8,20 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 
 const EVENT_TYPES_MIGRATION = '20261216000002_event_types.ts';
 const CHECK_VIOLATION = '23514';
+// Frozen with the migration: the types the check allowed before it.
+const PREVIOUS_EVENT_TYPES = [
+  'ticket_created',
+  'run_queued',
+  'duplicate_ignored',
+  'run_claimed',
+  'file_inspected',
+  'edit_prepared',
+  'check_ran',
+  'run_finished',
+  'pull_request_opened',
+  'pull_request_merged',
+  'pull_request_closed',
+];
 const REPAIR_LOOP_EVENT_TYPES = [
   'agent_session_started',
   'agent_session_ended',
@@ -66,6 +80,10 @@ describe('event types migration', () => {
       await expect(insertEvent({ ticketId, type: 'agent_session_started' })).rejects.toMatchObject({
         code: CHECK_VIOLATION,
       });
+
+      for (const type of PREVIOUS_EVENT_TYPES) {
+        await expect(insertEvent({ ticketId, type })).resolves.toBeDefined();
+      }
     } finally {
       await db.migrate.latest();
     }

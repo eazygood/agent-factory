@@ -13,6 +13,7 @@ import {
   runHeadless,
 } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
+import { readRunRow } from '../support/run-lease-fixtures.ts';
 import { messagesOf } from '../support/session-loop-fixtures.ts';
 
 describe('workClaimedHeadlessRun: checks and stopping', () => {
@@ -136,6 +137,8 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
     expect(run?.status).toBe('failed');
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.stoppedByOperator]);
     expect(fake.namesOf()).not.toContain('sandbox.runCheck');
+    expect(messagesOf({ events, type: 'agent_session_ended' })).toEqual([]);
+    expect((await readRunRow({ db, runId: claim.run.id })).sessions_started).toBe(1);
   });
 
   it('does not start the agent when the run was already stopped', async () => {

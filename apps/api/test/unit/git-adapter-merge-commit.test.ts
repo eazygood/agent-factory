@@ -4,31 +4,21 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
+import { TOKEN } from '../support/git-adapter-calls.ts';
 import {
   AUTHOR,
   BASE_BRANCH,
   OTHER_BRANCH,
   REAL_GIT_TEST_TIMEOUT_MS,
+  cloneMain,
   git,
   useGitSandbox,
 } from '../support/git-fixtures.ts';
 
-const TOKEN = 'ghs_gitTokenValue123';
 const COMMIT_MESSAGE = 'AF-9: merge elsewhere into the branch';
 const NOT_AN_OBJECT_ID = ['--amend', '', 'main', 'HEAD', 'abc123'];
 const sandbox = useGitSandbox();
 const adapter = createGitAdapter();
-
-const cloneMain = async () => {
-  await adapter.cloneBranch({
-    url: sandbox.remote(),
-    branch: BASE_BRANCH,
-    dir: sandbox.workDir(),
-    token: TOKEN,
-  });
-
-  return sandbox.workDir();
-};
 
 // A commit whose tree is HEAD of `dir` plus an edit of the README.
 const commitReadmeEdit = async ({ dir, parents }: { dir: string; parents: string[] }) => {
@@ -49,7 +39,7 @@ const commitReadmeEdit = async ({ dir, parents }: { dir: string; parents: string
 
 describe('createGitAdapter.createCommitFromTree', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   const mergeTwoParents = async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const firstParent = await adapter.headCommit({ dir });
     const remoteTip = await sandbox.commitOnRemote({ branch: OTHER_BRANCH, label: 'elsewhere' });
     const secondParent = await adapter.fetchRemoteBranch({
@@ -93,7 +83,7 @@ describe('createGitAdapter.createCommitFromTree', { timeout: REAL_GIT_TEST_TIMEO
   });
 
   it('makes a commit with one parent', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const parent = await adapter.headCommit({ dir });
     const tree = await adapter.treeOfCommit({ dir, commit: parent });
 
@@ -111,7 +101,7 @@ describe('createGitAdapter.createCommitFromTree', { timeout: REAL_GIT_TEST_TIMEO
   });
 
   it('keeps a message that starts with "-" as the message', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const parent = await adapter.headCommit({ dir });
     const tree = await adapter.treeOfCommit({ dir, commit: parent });
 
@@ -148,7 +138,7 @@ describe('createGitAdapter.createCommitFromTree', { timeout: REAL_GIT_TEST_TIMEO
 
 describe('createGitAdapter.treeOfCommit', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   it('returns the tree the commit was made from', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const { tree, commit } = await commitReadmeEdit({
       dir,
       parents: [await adapter.headCommit({ dir })],
@@ -158,7 +148,7 @@ describe('createGitAdapter.treeOfCommit', { timeout: REAL_GIT_TEST_TIMEOUT_MS },
   });
 
   it('returns the tree of HEAD for the commit HEAD points at', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const head = await adapter.headCommit({ dir });
 
     expect(await adapter.treeOfCommit({ dir, commit: head })).toBe(

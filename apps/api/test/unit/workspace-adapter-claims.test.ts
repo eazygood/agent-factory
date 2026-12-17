@@ -55,17 +55,20 @@ describe('createWorkspaceAdapter claim numbers', () => {
   );
 
   it('keeps a path-traversal claim number out of every path', async () => {
+    // Unchecked, this number climbs out of the workspace root and lands on `outside/checks`.
     const outside = join(workspace.sandbox, 'outside');
-    const hostile = '../../outside' as unknown as number;
+    const hostile = 'x/../../../outside' as unknown as number;
 
-    await mkdir(outside);
+    await mkdir(join(outside, 'checks'), { recursive: true });
+    await writeFile(join(outside, 'checks', 'precious'), 'data');
     await workspace.seedRun({ name: 'run-7' });
 
     await expect(workspace.adapter().prepare({ runId: 7, claimNumber: hostile })).rejects.toThrow();
     await expect(
       workspace.adapter().resetCheckout({ runId: 7, claimNumber: hostile, checkout: 'check' }),
     ).rejects.toThrow();
-    expect(await exists({ path: outside })).toBe(true);
+    expect(await readdir(outside)).toEqual(['checks']);
+    expect(await readFile(join(outside, 'checks', 'precious'), 'utf8')).toBe('data');
   });
 
   it('checks the claim number before the run id', async () => {

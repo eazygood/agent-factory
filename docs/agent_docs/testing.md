@@ -115,6 +115,7 @@ outside the process.
 - `git-fixtures.ts`, `stub-git.ts` and `hostile-patches.ts`: real git. `useGitSandbox()` makes a
   bare remote with a seed commit and clones of it, so the git adapter runs real `git`.
   `useStubGit()` puts a `git` that sleeps `STUB_SLEEP_SECONDS` on the `PATH`, to prove the timeout.
+  `cloneMain` clones the remote's base branch into the sandbox's work directory.
   `git-commit-fixtures.ts` builds commits from trees alone in the sandbox's base clone, and
   `env-logging-git.ts` is a `git` that logs each call's arguments and `GIT_CONFIG_*` variables
   before it runs the real one.
@@ -283,8 +284,9 @@ Unit tests, no database:
   `redaction.test.ts`: directories and the log are owner-only, each claim has a directory of its own
   and the claims of a run share one log, a claim number is validated and a path-traversal one never
   reaches a path, `resetCheckout` empties one checkout and leaves the other claims, the log,
-  `control/` and `publish/` alone, `remove` deletes every claim directory and keeps the run
-  directory and its log, retention removes run directories past the age and follows no symlink, the
+  `control/` and `publish/` alone and rejects a claim that was never prepared (it makes no claim
+  directory), `remove` deletes every claim directory and those of the layout from before claims, and
+  keeps the run directory, its log and anything else in it, retention removes run directories past the age and follows no symlink, the
   log redacts every registered secret and token shape before it writes (a secret registered later
   applies to later lines only) and `redact` does the same to a text without touching the disk, and
   the reader serves only an absolute path inside the workspaces directory.
@@ -353,16 +355,21 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
   run merges onto the branch it finds, and the pushed tree is exactly the one the checks ran on; a
   branch with commits the factory did not make is refused and not retried; a crash between recording
   a commit and pushing it does not block the next run, and a push that landed but timed out is
-  recognised; a failing push, pull request or review request is tried again, at most three tries;
+  recognised; a failing push, pull request or review request is tried again, at most three tries,
+  and a pull request opened (or reopened) by an earlier try is still recorded as opened (reopened);
   a change under `.github/`, a commit that changes no path and a tree other than the tested one fail
   on the first try, while a publish clone that cannot be made is retried; every try starts from an
   empty publish directory, does not commit twice when an earlier push landed, does not go on once
   the sweep has taken the run, and a stop during the wait ends the run as stopped by the operator.
+  A stop or a lost lease that lands in the wait before the next try ends the run before any git or
+  GitHub call (`-publish-attempt-start`). A retry builds on a commit it finds on the branch only
+  when that commit is the factory's and carries the tested tree (`-publish-tip-reuse`).
 - `github-run-pull-request.test.ts`, `-publish-clearance`, with `fake-pull-requests.ts`: the first
   publish opens a pull request, a later run updates the open one and reopens a closed one (opening a
-  new one when GitHub refuses the reopen), a merged one fails the run without a reopen, a pull
-  request opened before a crash is found by its branch, and a ticket whose earlier pull request
-  used a run-id branch gets a new one; every pull request write is cleared against a stop and a
+  new one when GitHub refuses the reopen; any other reopen failure is retried and opens no second
+  pull request, `-pull-request-reopen`), a merged one fails the run at once, with no reopen, no
+  wait and no second try, a pull request opened before a crash is found by its branch, and a ticket
+  whose earlier pull request used a run-id branch gets a new one; every pull request write is cleared against a stop and a
   lost lease right before it, so neither lands while the lookup or a refused reopen is awaited, and
   no review is requested when a stop lands while the pull request is opened.
 - `github-run-stop.test.ts`, `github-run-lease.test.ts`: a stop (operator) or a lost lease at each
@@ -371,8 +378,8 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 - `github-run-lock-order.test.ts`: with `query-capture.ts`, no agent step sits inside a transaction
   that writes the run, and the run row is written before the event in every session, check and
   success transaction and when the run gives up.
-- `run-lease.test.ts`, `run-lease-sweep.test.ts`, `-requeue`, `-sweep-rollback`,
-  `run-lease-migration.test.ts`, `run-renew-timeout.test.ts`: renewal and finish are fenced on
+- `run-lease.test.ts`, `run-lease-sweep.test.ts`, `-requeue`, `-give-up-guard`,
+  `-sweep-rollback`, `run-lease-migration.test.ts`, `run-renew-timeout.test.ts`: renewal and finish are fenced on
   `worker_id` and `running`; the sweep requeues a run whose heartbeat is 3 minutes old while it has
   sessions left, ending its session and recording `run_requeued`, and a worker claims it again and
   restarts it; it fails the run at the cap with the session ended, one `run_finished` and the
@@ -393,16 +400,16 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
 - `github-outcome.test.ts`: a merged pull request on a `factory/issue-` branch moves the ticket to
   Done and a closed one to Failed, each with one event and the run left as it was; the event goes on
   the ticket's latest run when a retry shared the pull request, and never on a later run of another
-  repo with the same number; a redelivery records one event; another branch, an unknown number,
+  repo with the same number, whose ticket stays in review; a redelivery records one event; another branch, an unknown number,
   another repo's number and an unreadable payload change nothing; a relabel after a closed PR
   queues a new run.
 - `run-pushed-commits.test.ts`: `appendPushedCommit` records commits in order and a commit once,
   and returns null and records nothing for another worker or a run no longer running;
   `findPushedCommitsForTicket` lists the commits of every run of the ticket and of no other.
 - `run-sessions-migration.test.ts`, `event-types-migration.test.ts`: the session columns arrive with
-  their defaults and go on the way down; the `events.type` check accepts every event type the
-  contracts know and refuses one nobody declared, and `down` steps past rows of the new types and
-  brings the old check back.
+  their defaults, refuse null and go on the way down; the `events.type` check accepts every event
+  type the contracts know and refuses one nobody declared, and `down` steps past rows of the new
+  types and brings the old check back, which still accepts the 11 earlier types.
 - `ticket-retry*.test.ts`: a retry queues a headless run with a fresh session budget, moves the
   ticket to `queued` and records `dashboard` as who queued it; an unknown ticket is refused as not
   found and writes nothing; two retries at once queue one run; the refusals come in a fixed order
@@ -426,7 +433,8 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
   its workspace path, whether it has a log and the sessions it started (zero before the first),
   never the log path itself; a simulated run carries none of the first three. A failed headless
   ticket is `retryable` on the board and on its timeline, and a failed simulated one, one in review
-  and one with no run are not. `run-find-by-ticket.test.ts` returns a ticket's runs newest first.
+  and one with no run are not, and a failed headless ticket is retryable with one or two of its
+  sessions started as well as with all three. `run-find-by-ticket.test.ts` returns a ticket's runs newest first.
 
 ## Usage monitoring tests
 
@@ -506,8 +514,9 @@ Integration tests, over Postgres:
 - `board-usage.test.ts`, `board-usage-state.test.ts`, with `board-usage-fixtures.ts`: a card totals
   its runs, flags `atLeast` and `costUnknown`, and has no total when no run reached the agent; the
   timeline lists the runs newest first; the SQL state of every combination of final write, unknown
-  calls and status agrees with `usageStateOf`, and a run marked incomplete stays `atLeast` for good; and, with `query-capture.ts`, the board
-  costs the same number of queries for 1 ticket and for 20, with exactly one aggregate query.
+  calls, status and the incomplete mark agrees with `usageStateOf` (a running run marked incomplete
+  is `atLeast` and not `live`), and a run marked incomplete stays `atLeast` for good; and, with
+  `query-capture.ts`, the board costs the same number of queries for 1 ticket and for 20, with exactly one aggregate query.
 - `headless-worker-proxy.test.ts`: the worker starts the proxy before it claims, stops it after the
   run in flight and not before, and when the proxy cannot start it fails at once, claiming and
   sweeping nothing.
@@ -527,8 +536,9 @@ or `SKIP LOCKED`:
   events; the same number in two repos gives two tickets (`intake.test.ts`);
 - 8 concurrent claimers on one queued run: exactly one wins; 20 runs and 5 claimers: every run
   claimed exactly once; a run locked by another transaction is skipped, not waited on; a claim
-  counts one claim and one session, and a run at the session cap is never claimed
-  (`claiming.test.ts`);
+  counts one claim and one session (`claiming.test.ts`); a run at the session cap is never
+  claimed, one with a session left is, and a capped run ahead in the queue does not block the one
+  behind it (`claiming-session-cap.test.ts`);
 - the simulated worker skips a run reserved for another agent and takes the next unreserved one
   (`agent-reservation.test.ts`);
 - many concurrent claims of one reserved ticket: exactly one wins, the rest get 409
@@ -545,7 +555,9 @@ or `SKIP LOCKED`:
   is skipped and swept once released, and after the sweep, whether it requeued the run or failed it,
   the old owner's `renewLease` and `recordPullRequest` return null (`run-lease-sweep.test.ts`);
 - a run whose worker died is requeued once, and when it is no longer running by the time the
-  requeue reaches it, the requeue leaves it alone (`run-lease-requeue.test.ts`);
+  requeue reaches it, the requeue leaves it alone (`run-lease-requeue.test.ts`); a run with no
+  session left that finished after the sweep read it is not failed over again
+  (`run-lease-give-up-guard.test.ts`);
 - two retries of one failed ticket at once, whether the same request twice or fired together, queue
   one run, and the second gets a refusal (`ticket-retry.test.ts`);
 - a renewal on a run row someone else has locked rejects within about a second and cancels its
@@ -593,7 +605,8 @@ the header, and each session start is a divider that shows only its message and 
 when the server marked it. `ticket-card.test.tsx` adds the button beside the card link and never
 inside it, on a failed retryable ticket only, and the sessions count on a card whose run started
 one. In `packages/contracts`, `workflow.test.ts` covers the event types and `ticket.test.ts` the
-`sessionsStarted` and `retryable` fields.
+`sessionsStarted` and `retryable` fields (`retryable` is a boolean: `null`, `0` and `1` are
+refused).
 
 ## The `/factory` skill: a manual walkthrough
 

@@ -27,9 +27,17 @@ describe('github factory label on a ticket that already exists', () => {
   const db = () => app().db;
   const label = (options: { title?: string; deliveryId?: string } = {}) =>
     labelIssue({ app: app(), ...options });
+  // These tests label one issue, so the table holds one ticket; its id scopes every update below.
+  const onlyTicketId = async () => {
+    const [ticket] = await readRows({ db: db(), table: DbTables.Tickets });
+
+    return Number(ticket?.id);
+  };
   const setStates = async ({ ticket, run }: { ticket: TicketStage; run: RunStatus }) => {
-    await db()(DbTables.Tickets).update({ stage: ticket });
-    await db()(DbTables.Runs).update({ status: run });
+    const ticketId = await onlyTicketId();
+
+    await db()(DbTables.Tickets).where({ id: ticketId }).update({ stage: ticket });
+    await db()(DbTables.Runs).where({ ticket_id: ticketId }).update({ status: run });
   };
   const lastEvent = async () => (await readRows({ db: db(), table: DbTables.Events })).at(-1);
 
@@ -64,7 +72,9 @@ describe('github factory label on a ticket that already exists', () => {
 
   it('a relabel retry gets a fresh session budget', async () => {
     await setStates({ ticket: 'failed', run: 'failed' });
-    await db()(DbTables.Runs).update({ sessions_started: MAX_AGENT_SESSIONS });
+    await db()(DbTables.Runs)
+      .where({ ticket_id: await onlyTicketId() })
+      .update({ sessions_started: MAX_AGENT_SESSIONS });
 
     await label({ deliveryId: RETRY_DELIVERY_ID });
     const claim = await claimNextRun({

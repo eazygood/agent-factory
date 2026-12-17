@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { blockBetween, occurrences, promptFor } from '../support/agent-prompt-fixtures.ts';
+import {
+  blockBetween,
+  lookalikesIn,
+  occurrences,
+  promptFor,
+} from '../support/agent-prompt-fixtures.ts';
 
 const OPEN = '<untrusted_issue>';
 const CLOSE = '</untrusted_issue>';
 const TITLE_MAX = 500;
 const BODY_MAX = 20_000;
-// Any spelling a reader could take for a delimiter; only the template's own two may remain.
-const DELIMITER_LOOKALIKE = /<\s*\/?\s*untrusted_issue/gi;
 
 const issueBlock = ({ text }: { text: string }) => blockBetween({ text, open: OPEN, close: CLOSE });
 
@@ -71,7 +74,7 @@ describe('buildAgentPrompt escaping', () => {
 
     expect(occurrences({ text, needle: OPEN })).toBe(1);
     expect(occurrences({ text, needle: CLOSE })).toBe(1);
-    expect([...text.matchAll(DELIMITER_LOOKALIKE)]).toHaveLength(2);
+    expect(lookalikesIn({ text })).toBe(2);
   });
 
   it('escapes the closing delimiter in the body to the exact entity form', () => {
@@ -150,12 +153,12 @@ describe('buildAgentPrompt caps', () => {
     expect(text).not.toMatch(/title truncated/i);
   });
 
-  it('cannot be made to close the block by cutting a delimiter in half', () => {
+  it('puts the truncation note on a new line, so it cannot complete a delimiter the cap cut', () => {
     const body = `${'b'.repeat(BODY_MAX - 5)}</unt${'x'.repeat(100)}`;
     const text = promptFor({ body });
 
-    expect(occurrences({ text, needle: CLOSE })).toBe(1);
-    expect(issueBlock({ text })).toContain('</unt');
+    expect(issueBlock({ text })).toContain(`</unt\n[body truncated at ${BODY_MAX} characters]`);
+    expect(lookalikesIn({ text })).toBe(2);
   });
 
   it('escapes delimiters that sit before the cap and drops those after it', () => {

@@ -170,9 +170,10 @@ writer can never reopen it. The sweep selects
 selected, so a simulated or external run, which never renews, is never swept; a NULL `heartbeat_at`
 (a run claimed before the migration) never expires. What the sweep does to a run it selected
 depends on the sessions left. Below 3, `requeueExpired` sets `status = 'queued'` and clears
-`worker_id`, `heartbeat_at` and `claimed_at`, so any worker can claim the run again. At 3 the run is
-failed. Either way the run row changes first and the events, which also write the ticket row,
-second: the order every run-ending write uses. Details in
+`worker_id`, `heartbeat_at` and `claimed_at`, so any worker can claim the run again. At 3,
+`failExpired` fails it. Both carry the guard `status = 'running'` as well as the row lock, and
+write nothing more when the run is no longer running. Either way the run row changes first and the
+events, which also write the ticket row, second: the order every run-ending write uses. Details in
 [`architecture.md`](architecture.md#lease-and-sweep).
 
 The outcome webhook finds a run by the repo's `github_id` and `runs.pull_request_number`, joining

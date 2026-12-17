@@ -13,8 +13,19 @@ import type { PublishAttemptResult } from './publish-attempt.ts';
 import { clearToPublish } from './publish-clearance.ts';
 import { endRun } from './records.ts';
 
+const ABORT_ERROR_NAME = 'AbortError';
+
+const isAbortError = ({ error }: { error: unknown }): boolean =>
+  error instanceof Error && error.name === ABORT_ERROR_NAME;
+
 export const abortableSleep: WaitBeforeNextAttempt = async ({ delayMs, signal }) => {
-  await sleep(delayMs, undefined, { signal }).catch(() => undefined);
+  try {
+    await sleep(delayMs, undefined, { signal });
+  } catch (error: unknown) {
+    if (!isAbortError({ error })) {
+      throw error;
+    }
+  }
 };
 
 // Each attempt starts with the ownership and stop check, so a stop that cut a wait short or a

@@ -42,7 +42,8 @@ const retryInTransaction = async ({
     throw new TicketNotFoundError({ ticketId });
   }
 
-  // isTicketRetryable below checks the stage too; this guard is what gives the specific refusal.
+  // isTicketRetryable, the one predicate the board uses too, checks the stage as well; this guard
+  // only exists to give a ticket that is not failed its own refusal.
   if (ticket.stage !== 'failed') {
     return refuse({ refusal: 'not_failed' });
   }

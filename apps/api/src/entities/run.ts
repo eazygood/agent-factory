@@ -32,7 +32,8 @@ export type Run = {
   logPath: string | null;
   // claimCount is how many times a worker took the run, requeues included. sessionsStarted is how
   // many agent sessions began: a claim adds one to both, a later session in the same claim only to
-  // sessionsStarted. The claim stops handing the run out once it reaches MAX_AGENT_SESSIONS.
+  // sessionsStarted. The claim stops handing the run out once sessionsStarted reaches
+  // MAX_AGENT_SESSIONS.
   sessionsStarted: number;
   claimCount: number;
   pushedCommits: string[];

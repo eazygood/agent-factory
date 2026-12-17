@@ -94,4 +94,8 @@ describe('TicketCardSchema', () => {
     expect(TicketCardSchema.safeParse(withoutRetryable).success).toBe(false);
     expect(TicketCardSchema.safeParse({ ...CARD, retryable: 'yes' }).success).toBe(false);
   });
+
+  it.each([null, 0, 1])('rejects a retryable of %s', (retryable) => {
+    expect(TicketCardSchema.safeParse({ ...CARD, retryable }).success).toBe(false);
+  });
 });

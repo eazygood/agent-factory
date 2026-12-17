@@ -486,7 +486,9 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   9. Finish the run `succeeded`, write `pull_request_opened`, `pull_request_updated` or
      `pull_request_reopened` (stage `review`) then `run_finished`, and remove every `claim-<n>/`
      directory. The log stays. A run that fails keeps its checkouts for a post-mortem (the ticket
-     page shows the path) until the ticket's next run removes them, or the retention does.
+     page shows the path) until the ticket's next run removes them, or the retention does. A try
+     that follows one which made the pull request finds it open; the event still says what the
+     first try did, so a pull request this run opened is recorded as opened, once.
 - **The session loop.** A run has at most `MAX_AGENT_SESSIONS` (3) agent sessions, counted over
   all its claims in `runs.sessions_started`: the claim counts the first, and each later one is
   counted by a fenced update that refuses past the cap. A session is one agent run in a fresh
@@ -582,8 +584,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   The whole of it is tried `PUBLISH_ATTEMPTS` (3) times, waiting `PUBLISH_BACKOFF_MS` (5 s, then
   20 s) between tries; the wait ends at once on a stop. A transient failure is tried again: the
   clone, the fetch, the commit, the push, the GitHub calls. A final one is not: a tree mismatch,
-  foreign commits, a gate-2 refusal, a stop or a lost lease end the run on the first try. Only the
-  last try's failure reaches the timeline, as the fixed message.
+  foreign commits, a gate-2 refusal, a merged pull request on the branch, a stop or a lost lease end
+  the run on the first try. Only the last try's failure reaches the timeline, as the fixed message.
 
 - **Publish is fenced.** Each try renews the lease and checks the signal first
   (`clearToPublish`), and so does every write to GitHub: the push, each pull request write

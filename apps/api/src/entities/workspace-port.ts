@@ -21,12 +21,14 @@ export type WorkspacePort = {
   // checkouts, the base clone and the publish clone are left absent for their creator.
   prepare: (input: { runId: number; claimNumber: number }) => Promise<PreparedWorkspace>;
   // Empties one checkout of the claim and recreates it, owner-only; the others stay as they are.
+  // The claim must have been prepared: otherwise this rejects and creates nothing.
   resetCheckout: (input: {
     runId: number;
     claimNumber: number;
     checkout: CheckoutKind;
   }) => Promise<void>;
-  // Deletes every claim's directories, clones included; the run log stays.
+  // Deletes every claim's directories, clones included, and those of the layout from before
+  // claims; the run log and anything else in the run directory stay.
   remove: (input: { runId: number }) => Promise<void>;
   // Deletes whole run directories, log included, whose directory is older than `days`. Resolves
   // with how many it removed.

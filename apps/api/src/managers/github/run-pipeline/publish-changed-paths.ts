@@ -1,6 +1,6 @@
 import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { attempt } from './context.ts';
+import { settle } from './context.ts';
 import {
   publishDone,
   publishEnded,
@@ -17,7 +17,7 @@ export const checkChangedPaths = async ({
   prepared,
   commit,
 }: PublishTarget & { commit: string }): Promise<PublishAttemptResult<'checked'>> => {
-  const changed = await attempt({
+  const changed = await settle({
     ctx,
     what: 'changed paths',
     action: () =>

@@ -79,6 +79,7 @@ const requeueRun = async ({
   return true;
 };
 
+// False when the run was no longer running, as for requeueRun.
 const giveUpOnRun = async ({
   db,
   run,
@@ -87,8 +88,13 @@ const giveUpOnRun = async ({
   db: Knex.Transaction;
   run: Run;
   actor: string;
-}): Promise<void> => {
-  await runManager.updateOne({ db, runId: run.id, status: 'failed' });
+}): Promise<boolean> => {
+  const failed = await runManager.failExpired({ db, runId: run.id });
+
+  if (failed === null) {
+    return false;
+  }
+
   await recordSessionEnded({ db, run, actor });
   await recordSweepEvent({
     db,
@@ -98,6 +104,8 @@ const giveUpOnRun = async ({
     message: RUN_FAILURES.gaveUp,
     stage: 'failed',
   });
+
+  return true;
 };
 
 // What a sweep does to one run whose worker stopped renewing its lease: requeue it while it has
@@ -116,7 +124,5 @@ export const endExpiredRun = async ({
     return requeueRun({ db, run, actor });
   }
 
-  await giveUpOnRun({ db, run, actor });
-
-  return true;
+  return giveUpOnRun({ db, run, actor });
 };

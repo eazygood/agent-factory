@@ -149,6 +149,23 @@ export const requeueExpired = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
+// The sweep's write for a run whose worker died and which has no session left: the guard is the
+// same as for requeueExpired. Null means the run was no longer running.
+export const failExpired = async ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running' })
+    .update({ status: 'failed', finished_at: db.raw('clock_timestamp()') })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
+
 // A run has no repo of its own, so the repo comes through its ticket. The repo's status is not
 // filtered: the outcome of a pull request on a disconnected repo is still a fact. The latest run
 // wins because a ticket's runs share one pull request.

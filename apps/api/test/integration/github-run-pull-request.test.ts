@@ -4,6 +4,7 @@ import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { fakePullRequests, type StoredPullRequest } from '../support/fake-pull-requests.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
+import { recordingWaits } from '../support/fake-waits.ts';
 import {
   LINT_CHECK,
   TESTS_CHECK,
@@ -111,11 +112,18 @@ describe('workClaimedHeadlessRun: one pull request per issue', () => {
     expect(typesOf(events)).toEqual(['pull_request_opened']);
   });
 
-  it('fails when the pull request was merged, without retrying a reopen', async () => {
+  it('fails when the pull request was merged, without a wait or a second try', async () => {
+    const waits = recordingWaits();
     const github = fakePullRequests({ existing: [earlier({ state: 'closed', merged: true })] });
-    const { events, fake } = await runScenario({ db, ports: { github: github.github } });
+    const { events, fake } = await runScenario({
+      db,
+      ports: { github: github.github },
+      waitBeforeNextAttempt: waits.waitBeforeNextAttempt,
+    });
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.publishFailed]);
+    expect(waits.delays).toEqual([]);
+    expect(fake.inputsOf('git.pushCommit')).toHaveLength(1);
     expect(fake.namesOf()).not.toContain('github.openPullRequest');
     expect(fake.inputsOf('github.updatePullRequest')).toEqual([]);
   });

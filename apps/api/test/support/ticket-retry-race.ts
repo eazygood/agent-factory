@@ -7,7 +7,8 @@ const POLL_INTERVAL_MS = 10;
 const BLOCKED_TIMEOUT_MS = 5_000;
 const CONCURRENT_RETRIES = 2;
 
-// The statement they wait on is `createOneIfNoneActive` in run-repository.ts.
+// Counts the run inserts waiting on a lock; the insert is `createOneIfNoneActive` in
+// run-repository.ts.
 const countBlockedRunInserts = async ({ db }: { db: Knex }): Promise<number> => {
   const result = await db.raw<{ rows: { blocked: number }[] }>(
     `SELECT count(*)::int AS blocked FROM pg_stat_activity

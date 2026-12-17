@@ -180,6 +180,14 @@ export const requeueExpired = ({
   runId: number;
 }): Promise<Run | null> => runLeaseRepository.requeueExpired({ db, runId });
 
+export const failExpired = ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => runLeaseRepository.failExpired({ db, runId });
+
 export const findOneByPullRequest = ({
   db,
   repoGithubId,

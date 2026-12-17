@@ -2,9 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { GitAdapter } from '../../src/adapters/git/git-adapter.ts';
-import { AUTHOR, BASE_BRANCH, type GitSandbox } from './git-fixtures.ts';
-
-const TOKEN = 'ghs_gitTokenValue123';
+import { AUTHOR, cloneMain, type GitSandbox } from './git-fixtures.ts';
 
 // Clones the remote's base branch into the sandbox's work directory and builds three commits there
 // from trees alone: `first` and `rival` both sit on the base commit and neither contains the other,
@@ -16,9 +14,7 @@ export const commitsInBaseClone = async ({
   adapter: GitAdapter;
   sandbox: GitSandbox;
 }) => {
-  const dir = sandbox.workDir();
-
-  await adapter.cloneBranch({ url: sandbox.remote(), branch: BASE_BRANCH, dir, token: TOKEN });
+  const dir = await cloneMain({ adapter, sandbox });
 
   const base = await adapter.headCommit({ dir });
   const baseTree = await adapter.treeOfCommit({ dir, commit: base });

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildAgentPrompt } from '../../src/adapters/agent-prompt.ts';
-import { HEADLESS_AGENT_NAME, type SessionBrief } from '../../src/entities/coding-agent.ts';
+import {
+  FIRST_SESSION_BRIEF,
+  HEADLESS_AGENT_NAME,
+  type SessionBrief,
+} from '../../src/entities/coding-agent.ts';
 import { runAgent, stdout, ticket } from '../support/headless-agent-fixtures.ts';
 
 const FINISHED = { status: 'succeeded', message: 'The agent finished' };
@@ -126,10 +130,11 @@ describe('createHeadlessAgent session brief', () => {
     expect(promptGiven({ command })).toContain('FAIL src/map-limit.test.ts');
   });
 
-  it('gives a first session the prompt without any brief lines', async () => {
+  it('gives a first session the prompt built for the first session brief', async () => {
     const { runContainer } = await runAgent({ container: {} });
     const command = runContainer.mock.calls[0]?.[0].command ?? [];
 
+    expect(promptGiven({ command })).toBe(buildAgentPrompt({ ticket, brief: FIRST_SESSION_BRIEF }));
     expect(promptGiven({ command })).not.toContain('previous session');
   });
 });

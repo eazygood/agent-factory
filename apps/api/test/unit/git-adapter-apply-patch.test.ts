@@ -5,27 +5,15 @@ import { describe, expect, it } from 'vitest';
 
 import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
 import {
-  BASE_BRANCH,
   BINARY_BYTES,
   REAL_GIT_TEST_TIMEOUT_MS,
+  cloneMain,
   git,
   useGitSandbox,
 } from '../support/git-fixtures.ts';
 
-const TOKEN = 'ghs_gitTokenValue123';
 const sandbox = useGitSandbox();
 const adapter = createGitAdapter();
-
-const cloneMain = async () => {
-  await adapter.cloneBranch({
-    url: sandbox.remote(),
-    branch: BASE_BRANCH,
-    dir: sandbox.workDir(),
-    token: TOKEN,
-  });
-
-  return sandbox.workDir();
-};
 
 type Edit = (input: { dir: string }) => Promise<void>;
 
@@ -55,7 +43,7 @@ const treeFromControlClone = ({ patch }: { patch: string }) => {
 
 describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   it.each([[''], ['  \n']])('returns the tree of HEAD for the empty patch %j', async (patch) => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     const tree = await adapter.applyPatch({ dir, patch });
 
@@ -65,7 +53,7 @@ describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   it.each(Object.entries(EDITS))(
     'returns the tree git builds for %s, which differs from the tree of HEAD',
     async (_, edit) => {
-      const dir = await cloneMain();
+      const dir = await cloneMain({ adapter, sandbox });
       const patch = await sandbox.makePatch({ edit });
 
       const tree = await adapter.applyPatch({ dir, patch });
@@ -76,7 +64,7 @@ describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   );
 
   it('leaves the change staged and the tree in the object store, with HEAD unmoved', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const head = await adapter.headCommit({ dir });
     const patch = await sandbox.makePatch({ edit: shoutReadme });
 
@@ -90,7 +78,7 @@ describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   it('returns the tree of HEAD when the patch applies but leaves the tree as it was', async () => {
     const section = (from: string, to: string) =>
       `diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,2 +1,2 @@\n-${from}\n+${to}\n world\n`;
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     const tree = await adapter.applyPatch({
       dir,
@@ -101,7 +89,7 @@ describe('createGitAdapter.applyPatch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, (
   });
 
   it('rejects a patch that does not apply with a generic error, never quoting git or the patch', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const patch = [
       'diff --git a/nope.txt b/nope.txt',
       '--- a/nope.txt',

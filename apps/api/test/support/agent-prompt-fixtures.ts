@@ -35,6 +35,13 @@ export const promptFor = ({
 }: { title?: string; body?: string | null; brief?: SessionBrief } = {}): string =>
   buildAgentPrompt({ ticket: ticketWith({ title, body }), brief });
 
+// Any spelling a reader could take for a delimiter, whatever the case or the spaces around the
+// slash. Only the template's own pairs may remain in a prompt.
+export const DELIMITER_LOOKALIKE = /<\s*\/?\s*untrusted_(?:issue|check_output)/gi;
+
+export const lookalikesIn = ({ text }: { text: string }): number =>
+  [...text.matchAll(DELIMITER_LOOKALIKE)].length;
+
 export const occurrences = ({ text, needle }: { text: string; needle: string }): number =>
   text.split(needle).length - 1;
 

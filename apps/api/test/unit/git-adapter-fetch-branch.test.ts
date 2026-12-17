@@ -3,29 +3,18 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createGitAdapter } from '../../src/adapters/git/git-adapter.ts';
+import { TOKEN } from '../support/git-adapter-calls.ts';
 import {
-  BASE_BRANCH,
   OTHER_BRANCH,
   REAL_GIT_TEST_TIMEOUT_MS,
+  cloneMain,
   git,
   useGitSandbox,
 } from '../support/git-fixtures.ts';
 
-const TOKEN = 'ghs_gitTokenValue123';
 const FACTORY_BRANCH = 'factory/af-9-change';
 const sandbox = useGitSandbox();
 const adapter = createGitAdapter();
-
-const cloneMain = async () => {
-  await adapter.cloneBranch({
-    url: sandbox.remote(),
-    branch: BASE_BRANCH,
-    dir: sandbox.workDir(),
-    token: TOKEN,
-  });
-
-  return sandbox.workDir();
-};
 
 const hasObject = ({ dir, object }: { dir: string; object: string }) => {
   try {
@@ -39,7 +28,7 @@ const hasObject = ({ dir, object }: { dir: string; object: string }) => {
 
 describe('createGitAdapter.fetchRemoteBranch', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
   it('returns null for a branch the remote does not have', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     expect(
       await adapter.fetchRemoteBranch({ dir, branch: FACTORY_BRANCH, token: TOKEN }),
@@ -47,7 +36,7 @@ describe('createGitAdapter.fetchRemoteBranch', { timeout: REAL_GIT_TEST_TIMEOUT_
   });
 
   it('returns the tip of a branch the remote has, and the tip is then present locally', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
     const remoteTip = await sandbox.commitOnRemote({ branch: OTHER_BRANCH, label: 'elsewhere' });
 
     expect(hasObject({ dir, object: remoteTip })).toBe(false);
@@ -59,7 +48,7 @@ describe('createGitAdapter.fetchRemoteBranch', { timeout: REAL_GIT_TEST_TIMEOUT_
   });
 
   it('finds a branch with a slash in its name', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     git({ cwd: dir, args: ['push', '--quiet', 'origin', `HEAD:refs/heads/${FACTORY_BRANCH}`] });
 
@@ -69,7 +58,7 @@ describe('createGitAdapter.fetchRemoteBranch', { timeout: REAL_GIT_TEST_TIMEOUT_
   });
 
   it('does not mistake a branch whose name ends with the wanted ref for that branch', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     git({
       cwd: dir,
@@ -82,7 +71,7 @@ describe('createGitAdapter.fetchRemoteBranch', { timeout: REAL_GIT_TEST_TIMEOUT_
   });
 
   it('rejects when the remote cannot be reached, instead of reporting a missing branch', async () => {
-    const dir = await cloneMain();
+    const dir = await cloneMain({ adapter, sandbox });
 
     git({ cwd: dir, args: ['remote', 'set-url', 'origin', join(sandbox.root(), 'gone.git')] });
 

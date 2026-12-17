@@ -25,7 +25,9 @@ const usageChanges = ({ db, usage }: { db: DbExecutor; usage: ModelUsage }) => (
   usage_updated_at: db.raw('clock_timestamp()'),
 });
 
-const USAGE_COUNTER_COLUMNS = [
+// The columns of usageCounters that hold a token or call count; models and cost_usd are not
+// counts and are handled apart below.
+const TOKEN_AND_CALL_COUNT_COLUMNS = [
   'input_tokens',
   'output_tokens',
   'cache_write_5m_tokens',
@@ -39,7 +41,7 @@ const USAGE_COUNTER_COLUMNS = [
 // written yet. A null cost after the first start is a model with no price, so it must stay null.
 const countersAtSessionStart = ({ db }: { db: DbExecutor }) => ({
   ...Object.fromEntries(
-    USAGE_COUNTER_COLUMNS.map((column) => [column, db.raw('COALESCE(??, 0)', [column])]),
+    TOKEN_AND_CALL_COUNT_COLUMNS.map((column) => [column, db.raw('COALESCE(??, 0)', [column])]),
   ),
   models: db.raw(`COALESCE(models, '{}')`),
   cost_usd: db.raw('CASE WHEN agent_started_at IS NULL THEN 0 ELSE cost_usd END'),
@@ -88,13 +90,13 @@ export const recordFinalUsage = ({
     changes: { ...usageChanges({ db, usage }), usage_final_at: db.raw('clock_timestamp()') },
   });
 
-// usageStateOf in SQL: an incomplete run is `at_least` whatever else is true; no final write is
-// `live` while the run is running and `at_least` after; with a final write it is `at_least` only
-// when a call went uncounted. A null count reads as 0, as it does in run-row.
+// usageStateOf in SQL: an incomplete run is `at_least` whatever else is true, so never `live`; no
+// final write is `live` while the run is running and `at_least` after; with a final write it is
+// `at_least` only when a call went uncounted. A null count reads as 0, as it does in run-row.
 const AT_LEAST_SQL = `usage_incomplete
   OR (usage_final_at IS NULL AND status <> 'running')
   OR (usage_final_at IS NOT NULL AND COALESCE(unknown_calls, 0) > 0)`;
-const LIVE_SQL = `status = 'running' AND usage_final_at IS NULL`;
+const LIVE_SQL = `NOT usage_incomplete AND status = 'running' AND usage_final_at IS NULL`;
 
 // pg returns sum() as a string, and bool_or() as a boolean.
 type UsageTotalRow = {

@@ -11,6 +11,9 @@ const WORKSPACE_DIRECTORY_MODE = 0o700;
 // The control directory holds what the agent's container must reach, so it is not owner-only.
 const CONTROL_DIRECTORY_MODE = 0o755;
 const RUN_DIRECTORY = /^run-\d+$/;
+const CLAIM_DIRECTORY = /^claim-\d+$/;
+// A run directory from before claims held these beside its log; `remove` still cleans them.
+const OLDER_LAYOUT_DIRECTORIES = ['repo', 'publish', 'control'];
 const BASE_DIRECTORY = 'base';
 const SESSION_DIRECTORY = 'session';
 const CHECKS_DIRECTORY = 'checks';
@@ -132,7 +135,8 @@ export const createWorkspaceAdapter = ({
       const path = join(claimDirectory({ runId, claimNumber }), checkoutDirectory({ checkout }));
 
       await removeTree({ path });
-      await mkdir(path, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
+      // Not recursive: a claim that was never prepared must fail, not appear half-made.
+      await mkdir(path, { mode: WORKSPACE_DIRECTORY_MODE });
     },
     remove: async ({ runId }) => {
       const dir = runDirectory({ runId });
@@ -143,7 +147,10 @@ export const createWorkspaceAdapter = ({
         return;
       }
 
-      const entries = (await readdir(dir)).filter((name) => name !== LOG_FILE);
+      // Only what the adapter makes goes, so a file someone left in the run directory stays.
+      const entries = (await readdir(dir)).filter(
+        (name) => CLAIM_DIRECTORY.test(name) || OLDER_LAYOUT_DIRECTORIES.includes(name),
+      );
 
       for (const name of entries) {
         await removeTree({ path: join(dir, name) });

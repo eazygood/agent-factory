@@ -1,6 +1,6 @@
 import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { attempt, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
 import { endRun } from './records.ts';
 
 // What the export container found in the session checkout. Only a stop halts the export, so a
@@ -21,7 +21,7 @@ const exportSessionPatch = async ({
   ctx: RunContext;
   prepared: Prepared;
 }): Promise<Step<PatchExport>> => {
-  const exported = await attempt({
+  const exported = await settle({
     ctx,
     what: 'patch export',
     action: () =>
@@ -57,7 +57,7 @@ const gatePatch = async ({
   ctx: RunContext;
   patch: string;
 }): Promise<Step<string>> => {
-  const named = await attempt({
+  const named = await settle({
     ctx,
     what: 'patch paths',
     action: () => ctx.ports.git.exportPatchPaths({ patch }),

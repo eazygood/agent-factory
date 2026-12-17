@@ -7,18 +7,19 @@ import type { RunPorts } from '../../../entities/run-ports.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { attempt, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
+import { settle, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
 import { abortableSleep } from './publish-retry.ts';
-import { failRun } from './records.ts';
+import { endRun } from './records.ts';
 import { runSessionLoop } from './session-loop.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
 import * as repoManager from '../../repo-manager.ts';
 
-// A failure before the workspace names the log's path has no log to write to. Its redact is the
-// identity: nothing that runs before the workspace produces output that needs scrubbing.
-const UNREDACTED_LOG: RunLog = {
+// A failure before the workspace names the log's path has no log to write to, so this one discards
+// every line. Its redact is the identity: nothing that runs before the workspace produces output
+// that needs scrubbing.
+const DISCARDING_LOG: RunLog = {
   addSecret: () => undefined,
   write: () => undefined,
   redact: (text) => text,
@@ -108,15 +109,15 @@ export const workClaimedHeadlessRun = async ({
     signal,
     limits: { signal },
     logger,
-    runLog: UNREDACTED_LOG,
+    runLog: DISCARDING_LOG,
     waitBeforeNextAttempt,
   };
 
   if (repo.checks.length === 0) {
-    return failRun({ ctx: bare, message: RUN_FAILURES.noChecks });
+    return (await endRun({ ctx: bare, message: RUN_FAILURES.noChecks })).run;
   }
 
-  const workspace = await attempt({
+  const workspace = await settle({
     ctx: bare,
     what: 'workspace',
     action: () =>
@@ -124,7 +125,7 @@ export const workClaimedHeadlessRun = async ({
   });
 
   if (!workspace.ok) {
-    return failRun({ ctx: bare, message: RUN_FAILURES.cloneFailed });
+    return (await endRun({ ctx: bare, message: RUN_FAILURES.cloneFailed })).run;
   }
 
   const runLog = ports.log.open({ path: workspace.value.logPath });

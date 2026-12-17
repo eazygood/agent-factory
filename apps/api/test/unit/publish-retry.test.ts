@@ -27,6 +27,14 @@ describe('abortableSleep', () => {
     await expect(waiting).resolves.toBeUndefined();
   });
 
+  it('lets an error that is not the abort surface', async () => {
+    const notADelay = 'soon' as unknown as number;
+
+    await expect(
+      abortableSleep({ delayMs: notADelay, signal: new AbortController().signal }),
+    ).rejects.toThrow(TypeError);
+  });
+
   it('waits for the delay while nothing aborts', async () => {
     const started = performance.now();
 

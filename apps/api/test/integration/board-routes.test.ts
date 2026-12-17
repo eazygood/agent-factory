@@ -120,6 +120,17 @@ describe('board routes', () => {
     });
   });
 
+  it.each([1, MAX_AGENT_SESSIONS - 1])(
+    'marks a failed ticket retryable whatever its run has left, here %s sessions started',
+    async (sessionsStarted) => {
+      await seedRetryableTicket({ db: app.db, sessionsStarted });
+
+      const [card] = await readBoard();
+
+      expect(card).toMatchObject({ retryable: true, currentRun: { sessionsStarted } });
+    },
+  );
+
   it('does not mark a failed simulated ticket retryable', async () => {
     await seedRetryableTicket({ db: app.db, agent: SIMULATED_AGENT_NAME });
 

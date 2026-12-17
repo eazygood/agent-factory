@@ -1,6 +1,6 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Run } from '../../../entities/run.ts';
-import { attempt, type Prepared, type RunContext } from './context.ts';
+import { settle, type Prepared, type RunContext } from './context.ts';
 import { mintToken } from './prepare.ts';
 import {
   publishDone,
@@ -10,7 +10,12 @@ import {
 } from './publish-attempt.ts';
 import { clearToPublish } from './publish-clearance.ts';
 import { buildPublishCommit } from './publish-commit.ts';
-import { upsertPullRequest, type PublishedPullRequest } from './publish-pull-request.ts';
+import {
+  carryFirstChange,
+  upsertPullRequest,
+  type FirstPullRequest,
+  type PublishedPullRequest,
+} from './publish-pull-request.ts';
 import { withPublishRetries } from './publish-retry.ts';
 import { endRun } from './records.ts';
 import { recordPullRequestNumber, succeedRun } from './records-success.ts';
@@ -22,6 +27,7 @@ type PublishAttemptInput = {
   prepared: Prepared;
   change: TestedChange;
   token: string;
+  firstPullRequest: FirstPullRequest;
 };
 
 const requestReview = ({
@@ -33,7 +39,7 @@ const requestReview = ({
   number: number;
   token: string;
 }) =>
-  attempt({
+  settle({
     ctx,
     what: 'review request',
     action: () =>
@@ -49,7 +55,7 @@ const requestReview = ({
 // The workspace is only worth keeping while the run needs a post-mortem; a failed removal must
 // not undo a pull request that exists.
 const removeWorkspace = async ({ ctx }: { ctx: RunContext }): Promise<void> => {
-  await attempt({
+  await settle({
     ctx,
     what: 'workspace removal',
     action: () => ctx.ports.workspace.remove({ runId: ctx.claim.run.id }),
@@ -64,6 +70,7 @@ const publishAttempt = async ({
   prepared,
   change,
   token,
+  firstPullRequest,
 }: PublishAttemptInput): Promise<PublishAttemptResult<PublishedPullRequest>> => {
   const commit = await buildPublishCommit({ ctx, prepared, change, token });
 
@@ -77,7 +84,7 @@ const publishAttempt = async ({
     return publishEnded({ run: beforePush.run });
   }
 
-  const pushed = await attempt({
+  const pushed = await settle({
     ctx,
     what: 'push',
     action: () =>
@@ -96,17 +103,17 @@ const publishAttempt = async ({
 
   ctx.runLog.write(`Pushed branch ${prepared.branch}`);
 
-  const upserted = await attempt({
+  const upsertCall = await settle({
     ctx,
     what: 'pull request',
     action: () => upsertPullRequest({ ctx, prepared, reports: change.reports, token }),
   });
 
-  if (!upserted.ok) {
+  if (!upsertCall.ok) {
     return publishRetryable;
   }
 
-  const upsertStep = upserted.value;
+  const upsertStep = upsertCall.value;
 
   if (!upsertStep.ok) {
     return publishEnded({ run: upsertStep.run });
@@ -122,9 +129,10 @@ const publishAttempt = async ({
     return publishEnded({ run: beforeReview.run });
   }
 
-  const reviewed = await requestReview({ ctx, number: upsertStep.value.number, token });
+  const pullRequest = carryFirstChange({ first: firstPullRequest, pullRequest: upsertStep.value });
+  const reviewed = await requestReview({ ctx, number: pullRequest.number, token });
 
-  return reviewed.ok ? publishDone(upsertStep.value) : publishRetryable;
+  return reviewed.ok ? publishDone(pullRequest) : publishRetryable;
 };
 
 // Null means the lease was lost at one of the ownership checks, or in a fenced write. The branch
@@ -138,15 +146,17 @@ export const publishRun = async ({
   prepared: Prepared;
   change: TestedChange;
 }): Promise<Run | null> => {
-  const minted = await attempt({ ctx, what: 'token', action: () => mintToken({ ctx }) });
+  const minted = await settle({ ctx, what: 'token', action: () => mintToken({ ctx }) });
 
   if (!minted.ok) {
     return (await endRun({ ctx, message: RUN_FAILURES.publishFailed })).run;
   }
 
+  const firstPullRequest: FirstPullRequest = { current: null };
   const publishStep = await withPublishRetries({
     ctx,
-    attemptPublish: () => publishAttempt({ ctx, prepared, change, token: minted.value }),
+    attemptPublish: () =>
+      publishAttempt({ ctx, prepared, change, token: minted.value, firstPullRequest }),
   });
 
   if (!publishStep.ok) {

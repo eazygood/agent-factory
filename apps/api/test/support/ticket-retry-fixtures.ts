@@ -19,11 +19,13 @@ export const seedRetryableTicket = async ({
   stage = 'failed',
   runStatus = 'failed',
   agent = HEADLESS_AGENT_NAME,
+  sessionsStarted = MAX_AGENT_SESSIONS,
 }: {
   db: Knex;
   stage?: TicketStage;
   runStatus?: RunStatus;
   agent?: string;
+  sessionsStarted?: number;
 }): Promise<{ ticketId: number; repoId: number }> => {
   const repo = await seedConfigRepo({ db });
   const { ticketId } = await intakeIssue({
@@ -34,7 +36,7 @@ export const seedRetryableTicket = async ({
   await db(DbTables.Tickets).where({ id: ticketId }).update({ stage });
   await db(DbTables.Runs)
     .where({ ticket_id: ticketId })
-    .update({ status: runStatus, sessions_started: MAX_AGENT_SESSIONS });
+    .update({ status: runStatus, sessions_started: sessionsStarted });
 
   return { ticketId, repoId: repo.id };
 };

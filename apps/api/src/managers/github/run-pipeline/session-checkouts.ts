@@ -1,5 +1,5 @@
 import type { CheckoutKind } from '../../../entities/workspace-port.ts';
-import { attempt, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
 import { couldNotClone } from './records.ts';
 
 // Both checkouts are emptied and cloned afresh from the host-only base clone, so host git never
@@ -42,7 +42,7 @@ export const prepareSessionCheckout = async ({
   previousPatch: string | null;
 }): Promise<Step<'ready'>> => {
   const dir = prepared.sessionCheckoutPath;
-  const ready = await attempt({
+  const ready = await settle({
     ctx,
     what: 'session checkout',
     action: async () => {
@@ -69,7 +69,7 @@ export const prepareCheckCheckout = async ({
   patch: string;
 }): Promise<Step<string>> => {
   const dir = prepared.checkCheckoutPath;
-  const tree = await attempt({
+  const tree = await settle({
     ctx,
     what: 'check checkout',
     action: async () => {

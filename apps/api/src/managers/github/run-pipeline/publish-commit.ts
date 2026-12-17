@@ -1,7 +1,7 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import * as runManager from '../../run-manager.ts';
 import { commitSubject } from './commit.ts';
-import { attempt } from './context.ts';
+import { settle } from './context.ts';
 import {
   publishDone,
   publishEnded,
@@ -22,7 +22,7 @@ const findTrustedBranchTip = async ({
   prepared,
   token,
 }: PublishTarget & { token: string }): Promise<PublishAttemptResult<string | null>> => {
-  const fetched = await attempt({
+  const fetched = await settle({
     ctx,
     what: 'branch fetch',
     action: () =>
@@ -112,7 +112,7 @@ export const buildPublishCommit = async ({
   change: TestedChange;
   token: string;
 }): Promise<PublishAttemptResult<string>> => {
-  const patchedTree = await attempt({
+  const patchedTree = await settle({
     ctx,
     what: 'publish clone',
     action: () => checkoutPatchedTree({ ctx, prepared, change, token }),
@@ -140,7 +140,7 @@ export const buildPublishCommit = async ({
   // Read afresh, not from the claim: the claim's copy is from before an earlier attempt.
   const run = await runManager.findOne({ db: ctx.db, runId: ctx.claim.run.id });
   const ownCommits = run?.pushedCommits ?? [];
-  const built = await attempt({
+  const built = await settle({
     ctx,
     what: 'commit',
     action: async () =>

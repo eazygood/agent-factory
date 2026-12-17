@@ -1,6 +1,6 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
-import { attempt, proceed, type RunContext, type Step } from './context.ts';
+import { proceed, settle, type RunContext, type Step } from './context.ts';
 import { couldNotClone, endRun } from './records.ts';
 import { repoSlug } from './repo-address.ts';
 import * as ticketManager from '../../ticket-manager.ts';
@@ -16,7 +16,7 @@ export const refreshIssue = async ({
   token: string;
 }): Promise<Step<Ticket>> => {
   const { ticket } = ctx.claim;
-  const fetched = await attempt({
+  const fetched = await settle({
     ctx,
     what: 'issue fetch',
     action: () =>

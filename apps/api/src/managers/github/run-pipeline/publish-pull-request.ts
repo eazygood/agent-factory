@@ -1,7 +1,9 @@
+import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import { GithubRequestError } from '../../../errors/github-request-error.ts';
 import type { CheckReport } from './checks.ts';
 import { proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { clearToPublish } from './publish-clearance.ts';
+import { endRun } from './records.ts';
 import { repoSlug } from './repo-address.ts';
 
 const HTTP_UNPROCESSABLE_ENTITY = 422;
@@ -10,6 +12,25 @@ export type PublishedPullRequest = {
   number: number;
   url: string;
   change: 'opened' | 'updated' | 'reopened';
+};
+
+// What the run's first try did to its pull request, kept across the tries of one claim. A later
+// try finds that pull request open and calls the same work an update, so the first change is the
+// one the run records.
+export type FirstPullRequest = { current: PublishedPullRequest | null };
+
+export const carryFirstChange = ({
+  first,
+  pullRequest,
+}: {
+  first: FirstPullRequest;
+  pullRequest: PublishedPullRequest;
+}): PublishedPullRequest => {
+  if (first.current?.number !== pullRequest.number) {
+    first.current = pullRequest;
+  }
+
+  return first.current;
 };
 
 type PullRequestInput = {
@@ -117,8 +138,9 @@ const reopenPullRequest = async ({
 };
 
 // One pull request per issue, found by its branch: an open one gets the new description, a closed
-// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure; a
-// stop or a lost lease found before a write comes back as a halted step, which no retry changes.
+// one is reopened, and a branch that never had one gets a new one. Throws on a GitHub failure,
+// which a retry may get past. A stop, a lost lease or a merged pull request comes back as a
+// halted step: no retry changes any of them.
 export const upsertPullRequest = async (
   input: PullRequestInput,
 ): Promise<Step<PublishedPullRequest>> => {
@@ -135,7 +157,9 @@ export const upsertPullRequest = async (
   }
 
   if (existing.merged) {
-    throw new Error(`Pull request #${existing.number} on ${prepared.branch} is already merged`);
+    ctx.runLog.write(`Pull request #${existing.number} on ${prepared.branch} is already merged`);
+
+    return endRun({ ctx, message: RUN_FAILURES.publishFailed });
   }
 
   if (existing.state === 'closed') {

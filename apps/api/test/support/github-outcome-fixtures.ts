@@ -132,3 +132,14 @@ export const seedOtherRepoRun = async ({ app }: { app: FastifyInstance }): Promi
     pull_request_url: OTHER_REPO_PULL_REQUEST_URL,
   });
 };
+
+// `merged` is not a boolean, so the webhook schema refuses the whole payload.
+export const deliverUnreadablePullRequestClosed = ({ app }: { app: FastifyInstance }) => {
+  const payload = pullRequestClosed({ merged: true });
+
+  return deliver({
+    app,
+    event: 'pull_request',
+    payload: { ...payload, pull_request: { ...payload.pull_request, merged: 'yes' } },
+  });
+};

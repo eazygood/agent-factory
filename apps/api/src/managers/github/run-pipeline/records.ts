@@ -101,13 +101,7 @@ const failureMessage = ({ ctx, message }: { ctx: RunContext; message: string }):
 
 // The run row is written first, as the sweep does, and the event after it. Null means the run
 // is no longer this worker's: nothing was written.
-export const failRun = ({
-  ctx,
-  message,
-}: {
-  ctx: RunContext;
-  message: string;
-}): Promise<Run | null> =>
+const failRun = ({ ctx, message }: { ctx: RunContext; message: string }): Promise<Run | null> =>
   withTransaction({
     db: ctx.db,
     callback: async (trx) => {
@@ -133,12 +127,13 @@ export const failRun = ({
     },
   });
 
-// The step every refusal and every end of a run goes through: the run fails with a fixed message
-// and the caller returns the halted step. A stop requested by the operator outranks `message`.
+// Every refusal and every failure of a run goes through here: the run fails with a fixed message
+// and the caller returns the halted step, or its `run`. A stop requested by the operator outranks
+// `message`.
 export const endRun = async ({ ctx, message }: { ctx: RunContext; message: string }) =>
   halted({ run: await failRun({ ctx, message }) });
 
 // A token, a clone or a checkout that fails, a missing installation included, is one class: the
-// repository could not be cloned. A failed issue fetch, which comes first, ends the same way.
+// repository could not be cloned. A failed issue fetch ends the same way.
 export const couldNotClone = ({ ctx }: { ctx: RunContext }) =>
   endRun({ ctx, message: RUN_FAILURES.cloneFailed });

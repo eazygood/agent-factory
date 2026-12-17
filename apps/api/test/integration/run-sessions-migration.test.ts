@@ -7,6 +7,7 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 
 const RUN_SESSIONS_MIGRATION = '20261216000001_run_sessions.ts';
 const SESSION_COLUMNS = ['claim_count', 'pushed_commits', 'sessions_started', 'usage_incomplete'];
+const NOT_NULL_VIOLATION = '23502';
 
 type SessionRow = {
   sessions_started: number;
@@ -43,6 +44,14 @@ describe('run sessions migration', () => {
       usage_incomplete: false,
     });
     expect(await readSessionColumns()).toEqual(SESSION_COLUMNS);
+  });
+
+  it.each(SESSION_COLUMNS)('refuses to set %s to null', async (column) => {
+    await intakeIssue({ db, intake: sampleIntake() });
+
+    await expect(db(DbTables.Runs).update({ [column]: null })).rejects.toMatchObject({
+      code: NOT_NULL_VIOLATION,
+    });
   });
 
   it('drops the columns on the way down and brings them back on the way up', async () => {

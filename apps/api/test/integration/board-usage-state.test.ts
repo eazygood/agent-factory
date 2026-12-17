@@ -8,10 +8,18 @@ import { readBoard, readTimeline, seedTicket, usageOf } from '../support/board-u
 const UNKNOWN_CALLS = 2;
 
 // Every status a started run can have, with and without the final write, with and without a
-// call whose usage could not be read: the SQL on the board must agree with usageStateOf on each.
+// call whose usage could not be read, marked incomplete or not: the SQL on the board must agree
+// with usageStateOf on each.
 const COMBINATIONS = (['running', 'succeeded', 'failed'] as const).flatMap((status) =>
   [true, false].flatMap((finalWritten) =>
-    [0, UNKNOWN_CALLS].map((unknownCalls) => ({ status, finalWritten, unknownCalls })),
+    [0, UNKNOWN_CALLS].flatMap((unknownCalls) =>
+      [false, true].map((usageIncomplete) => ({
+        status,
+        finalWritten,
+        unknownCalls,
+        usageIncomplete,
+      })),
+    ),
   ),
 );
 
@@ -20,9 +28,9 @@ describe('the state of an attempt on the board', () => {
   const db = () => app().db;
 
   it.each(COMBINATIONS)(
-    'agrees with usageStateOf for $status, final write $finalWritten, $unknownCalls unknown calls',
-    async ({ status, finalWritten, unknownCalls }) => {
-      const { ticketId } = await seedTicket({
+    'agrees with usageStateOf for $status, final write $finalWritten, $unknownCalls unknown calls, incomplete $usageIncomplete',
+    async ({ status, finalWritten, unknownCalls, usageIncomplete }) => {
+      const { ticketId, runIds } = await seedTicket({
         db: db(),
         attempts: [
           {
@@ -32,11 +40,16 @@ describe('the state of an attempt on the board', () => {
           },
         ],
       });
+
+      await db()(DbTables.Runs)
+        .where({ id: runIds[0] })
+        .update({ usage_incomplete: usageIncomplete });
+
       const state = usageStateOf({
         status,
         usageFinalAt: finalWritten ? new Date() : null,
         unknownCalls,
-        usageIncomplete: false,
+        usageIncomplete,
       });
 
       const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);

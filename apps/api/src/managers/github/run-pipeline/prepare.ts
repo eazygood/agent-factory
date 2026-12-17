@@ -1,7 +1,7 @@
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
-import { attempt, halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { halted, proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
 import { refreshIssue } from './issue-refresh.ts';
 import { couldNotClone } from './records.ts';
 import { cloneUrl, repoSlug } from './repo-address.ts';
@@ -91,7 +91,7 @@ export const prepareRun = async ({
     return lost();
   }
 
-  const minted = await attempt({ ctx, what: 'token', action: () => mintToken({ ctx }) });
+  const minted = await settle({ ctx, what: 'token', action: () => mintToken({ ctx }) });
 
   if (!minted.ok) {
     return couldNotClone({ ctx });
@@ -104,7 +104,7 @@ export const prepareRun = async ({
     return refreshed;
   }
 
-  const cloned = await attempt({
+  const cloned = await settle({
     ctx,
     what: 'clone',
     action: () => cloneBase({ ctx, token, workspace }),
