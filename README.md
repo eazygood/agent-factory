@@ -247,7 +247,7 @@ pnpm tracing:up
 
 Langfuse is the `tracing` profile in `compose.yaml`: its web server and worker, ClickHouse, MinIO, Redis and a Postgres of its own, separate from the factory's. Only this command starts it. `docker compose up -d --wait postgres` and the tests never do. The first start pulls several GB of images and runs Langfuse's database migrations before the web server answers; the command waits for every service to be healthy, and allows the web server about 10 minutes. Then open http://localhost:3100.
 
-The profile has never been seen reaching healthy (on a 2 GiB Colima VM it ran out of memory first), so the `langfuse-web` and `langfuse-worker` healthchecks are untested against a live Langfuse. If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
+The profile has never been seen reaching healthy (on a 2 GiB Colima VM, available memory fell from about 1.6 GB to about 0.1 GB within a minute and the attempt was stopped), so the `langfuse-web` and `langfuse-worker` healthchecks are untested against a live Langfuse. If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
 
 Only the web server publishes a port, on `127.0.0.1:3100`; `LANGFUSE_PORT` in `.env` changes it, and `LANGFUSE_BASE_URL` below must then match. The passwords and secrets in `compose.yaml` are placeholders for an instance reachable from this machine only. Do not point anything on a network at it.
 
@@ -280,7 +280,7 @@ Langfuse starts empty, and the compose file creates no project or keys, so each 
 
 5. Restart `pnpm dev` and the worker: both read `.env` when they start.
 
-The worker needs the base URL and both keys, all or none; a partial set stops the process at start. The API needs the base URL and the project id. A headless worker that has the base URL and the project id but no keys also stops at start, because it would otherwise run untraced while the dashboard showed no links. A blank value counts as unset. Only runs that start after this get a trace: an earlier run, a simulated run and a `/factory` run have no trace and no link. Unset all four and the links disappear; nothing else changes.
+The worker needs the base URL and both keys, all or none; a partial set stops the process at start. The API needs the base URL and the project id. A headless worker that has the base URL and the project id but no keys also stops at start, because it would otherwise run untraced while the dashboard showed no links. A blank value counts as unset. The exporter also merges `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` from the worker's environment into the headers it sends to Langfuse (its own headers win), so do not leave them set in the shell that starts the worker. Only runs that start after this get a trace: an earlier run, a simulated run and a `/factory` run have no trace and no link. Unset all four and the links disappear; nothing else changes.
 
 ### Stop it
 

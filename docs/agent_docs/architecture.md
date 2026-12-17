@@ -1117,8 +1117,10 @@ Tracing may lose spans but never change a run.
 - **Misconfiguration is refused, not ignored.** `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and
   `LANGFUSE_SECRET_KEY` must be all set or all unset. A headless worker that has the base URL and
   `LANGFUSE_PROJECT_ID` (what the API needs for links) but no keys stops at start with a fixed
-  message, because it would run untraced while the dashboard offered links. The secret key joins the
-  worker's redaction list and never reaches the agent's container or the proxy.
+  message, because it would run untraced while the dashboard offered links. A base URL with
+  credentials, a query or a fragment, and a project id with anything but letters, digits, `-` and
+  `_`, are refused too, since both end up in a link. The secret key joins the worker's redaction
+  list and never reaches the agent's container or the proxy.
 
 ### Trace links on the API
 

@@ -92,7 +92,7 @@ services:
       # 3100, not 3000: the factory API is on 3000.
       - '127.0.0.1:${LANGFUSE_PORT:-3100}:3000'
     healthcheck:
-      # Untested against a live Langfuse (it ran out of memory first on 2 GiB): suspect this probe first.
+      # Untested against a live Langfuse (on 2 GiB, available memory fell from about 1.6 GB to about 0.1 GB first): suspect this probe first.
       # Official v3 compose has none. The first start runs the Postgres and ClickHouse migrations
       # before the server listens, which takes minutes on a small VM, hence the long retry window.
       # The probe uses $HOSTNAME because Next.js binds to it, not to 127.0.0.1.
@@ -108,7 +108,7 @@ services:
     depends_on: *langfuse-depends-on
     environment: *langfuse-env
     healthcheck:
-      # Untested against a live Langfuse (it ran out of memory first on 2 GiB): suspect this probe first.
+      # Untested against a live Langfuse (on 2 GiB, available memory fell from about 1.6 GB to about 0.1 GB first): suspect this probe first.
       # Official v3 compose has none. The worker's health route is on its own port, 3030.
       test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3030/api/health']
       interval: 10s

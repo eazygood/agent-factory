@@ -578,16 +578,22 @@ Unit tests, no database:
   call carries no model name and no cost, and a call whose usage was not read carries neither usage
   nor cost; the session, claim and trace totals are metadata, never a cost field; a session with an
   unknown call or a lost final write, and a trace that is not `exact`, are marked cost incomplete.
-- `claim-trace-guard.test.ts`: a span processor that throws never reaches the caller; no exported
-  attribute is free text.
+- `claim-trace-guard.test.ts`: a span processor that throws never reaches the caller; a claim whose
+  outcome cannot be described is still ended; no exported attribute is free text.
+- `claim-outcome-guard.test.ts`: an outcome that cannot be worked out is reported as a worker
+  error, logged with the fixed message and no error text, and a lost lease is `lease_lost`.
 - `otel-run-tracing-shutdown.test.ts`: a span processor that never finishes holds shutdown for its
   bound and no longer, and one that finishes at once leaves no timer behind.
 - `langfuse-tracing-adapter.test.ts`: spans go to `/api/public/otel/v1/traces` with Basic auth; a
   base URL with a trailing slash gives the same path; a refusing Langfuse logs a fixed message and
-  nothing it said; a hanging one cannot hold shutdown past its bound or slow the recording.
+  nothing it said; a hanging one cannot hold shutdown past its bound, recording never waits for it
+  (nothing is awaited while it hangs), and what the exporter holds stays within the queue bound.
 - `config-tracing.test.ts`: no Langfuse variable means tracing and links are off, blank counts as
   unset, the three worker variables are all or none, a project id needs a base URL, a base URL that
   is not http or https is refused, and a headless worker with links but no keys refuses to start.
+- `config-tracing-link-parts.test.ts`: a base URL with credentials, a query or a fragment, and a
+  project id with anything but letters, digits, `-` and `_`, are refused, and the message never
+  echoes the value; a base URL with a path and a cuid-like project id are kept.
 - `worker-runtime-tracing.test.ts`: a headless worker without Langfuse hands out no trace id, and
   with it does; the secret key is on the run log's redaction list; a simulated worker is not
   stopped by links alone; the run log link in a trace uses `localhost` and the API port.
@@ -602,11 +608,17 @@ Integration tests (Postgres):
   nor erases it.
 - `github-run-tracing.test.ts`: a passing run is one claim, one session with its calls and checks,
   and publish; a run whose check fails once has a repair session; a run claimed without a trace id
-  records nothing; a lost lease ends the claim as `lease_lost`; a tracer whose every method throws
-  leaves the run's outcome and events unchanged.
+  records nothing; a lost lease ends the claim as `lease_lost`, with the spans of the work done; a
+  tracer whose every method throws, or whose claim cannot start, leaves the run's outcome and
+  events unchanged and logs only the fixed `tracing failed`.
+- `github-run-tracing-outage.test.ts`: the real adapter against `fake-langfuse` in `hang` and in
+  `refuse` mode, with an export under way during the run: the run's outcome and timeline equal
+  those of the same run with tracing off, the pipeline logs nothing, only a span count reaches the
+  adapter's log, and `shutdown()` returns before its hard bound.
 - `github-run-tracing-allowlist.test.ts`: a fake secret and the issue's title and body are planted
   in the issue, the agent's log, its final message and errors and a failing check's output; none
-  of them is in any exported span.
+  of them is in any exported span, nor in the bytes sent to `fake-langfuse` (which also hold span
+  links, the resource and the scope).
 - `headless-worker-tracing.test.ts`: a worker's claim stores a trace id, and the worker flushes its
   traces after the proxy has stopped, on the normal path and when its loop throws.
 - `run-summary-fields.test.ts`: `traceUrl` is null without Langfuse configuration or without a
@@ -1129,7 +1141,7 @@ acceptance exists to catch.
 Each result stays "not yet run" until someone has run the step against a real Langfuse and written
 down what they saw.
 
-1. **Start Langfuse.** `pnpm tracing:up`, open `http://127.0.0.1:3100`, create a project and a key
+1. **Start Langfuse.** `pnpm tracing:up`, open `http://localhost:3100`, create a project and a key
    pair, put the four `LANGFUSE_*` variables in `.env`, restart `pnpm dev` and the worker. Result:
    not yet run.
 2. **A clear issue to a pull request.** Open the trace from the ticket page ("Open trace" beside
