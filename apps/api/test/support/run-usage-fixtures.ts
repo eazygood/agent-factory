@@ -7,6 +7,7 @@ import {
 } from '../../src/entities/coding-agent.ts';
 import { EMPTY_USAGE, type ModelUsage } from '../../src/entities/model-usage.ts';
 import type { ModelAccessPort } from '../../src/entities/run-ports.ts';
+import { NO_CLAIM_TRACE } from '../../src/entities/run-tracing.ts';
 import type { Run } from '../../src/entities/run.ts';
 import type { Prepared, RunContext } from '../../src/managers/github/run-pipeline/context.ts';
 import * as repoManager from '../../src/managers/repo-manager.ts';
@@ -136,6 +137,7 @@ export const phaseInput = async ({
       limits: { signal },
       logger: capturingLogger(),
       runLog: fake.log,
+      trace: NO_CLAIM_TRACE,
       waitBeforeNextAttempt: instantWait,
     },
     agent,

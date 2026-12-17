@@ -49,13 +49,16 @@ export const capturingLogger = (): CapturingLogger => {
 };
 
 // A connected repo with an installation, the checks a test names, and a queued headless run
-// claimed by WORKER, so it is `running` with a heartbeat as the real worker leaves it.
+// claimed by WORKER, so it is `running` with a heartbeat as the real worker leaves it. A claim
+// with a `traceId` is one a worker with tracing on made.
 export const claimConfiguredRun = async ({
   db,
   checks = [TESTS_CHECK],
+  traceId = null,
 }: {
   db: Knex;
   checks?: RepoCheck[];
+  traceId?: string | null;
 }): Promise<ClaimedRun> => {
   const repo = await seedConfigRepo({ db });
 
@@ -68,7 +71,7 @@ export const claimConfiguredRun = async ({
     },
   });
 
-  const claim = await claimNextRun({ db, workerId: WORKER, agent: headlessAgent() });
+  const claim = await claimNextRun({ db, workerId: WORKER, agent: headlessAgent(), traceId });
 
   return claim!;
 };
@@ -142,6 +145,7 @@ export const runScenario = async ({
   title,
   agent,
   waitBeforeNextAttempt,
+  traceId,
 }: {
   db: Knex;
   ports?: PortOverrides;
@@ -149,8 +153,9 @@ export const runScenario = async ({
   title?: string;
   agent?: CodingAgent;
   waitBeforeNextAttempt?: WaitBeforeNextAttempt;
+  traceId?: string;
 }) => {
-  const claim = await claimConfiguredRun({ db, checks });
+  const claim = await claimConfiguredRun({ db, checks, traceId });
   const fake = fakeRunPorts(
     title === undefined
       ? ports

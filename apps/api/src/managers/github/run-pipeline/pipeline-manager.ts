@@ -7,6 +7,7 @@ import type { RunPorts } from '../../../entities/run-ports.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
+import { WORKER_ERROR_OUTCOME, claimOutcomeOf, startClaimTrace } from './claim-tracing.ts';
 import { settle, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
@@ -43,7 +44,12 @@ const workPreparedClaim = async ({
     return tested.run;
   }
 
-  return publishRun({ ctx, prepared, change: tested.value });
+  const startedAt = new Date();
+  const run = await publishRun({ ctx, prepared, change: tested.value });
+
+  ctx.trace.recordPublish({ startedAt, endedAt: new Date(), status: run?.status ?? 'lease_lost' });
+
+  return run;
 };
 
 const runPipeline = async ({
@@ -64,6 +70,46 @@ const runPipeline = async ({
   const { prepared, ticket } = preparation.value;
 
   return workPreparedClaim({ ctx: { ...ctx, claim: { ...ctx.claim, ticket } }, agent, prepared });
+};
+
+// Everything after the repo has loaded, so the claim's trace covers every way the claim ends.
+const workClaim = async ({
+  ctx,
+  agent,
+  secrets,
+}: {
+  ctx: RunContext;
+  agent: CodingAgent;
+  secrets: readonly string[];
+}): Promise<Run | null> => {
+  const { ports, claim } = ctx;
+
+  if (ctx.repo.checks.length === 0) {
+    return (await endRun({ ctx, message: RUN_FAILURES.noChecks })).run;
+  }
+
+  const workspace = await settle({
+    ctx,
+    what: 'workspace',
+    action: () =>
+      ports.workspace.prepare({ runId: claim.run.id, claimNumber: claim.run.claimCount }),
+  });
+
+  if (!workspace.ok) {
+    return (await endRun({ ctx, message: RUN_FAILURES.cloneFailed })).run;
+  }
+
+  const runLog = ports.log.open({ path: workspace.value.logPath });
+
+  try {
+    for (const secret of secrets) {
+      runLog.addSecret(secret);
+    }
+
+    return await runPipeline({ ctx: { ...ctx, runLog }, agent, workspace: workspace.value });
+  } finally {
+    await runLog.close();
+  }
 };
 
 // Drives one claimed run to a finished one, or returns null when the lease was lost and nothing
@@ -99,44 +145,34 @@ export const workClaimedHeadlessRun = async ({
     throw new Error(`Repo ${claim.ticket.repoId} for run ${claim.run.id} is missing`);
   }
 
-  const bare: RunContext = {
-    db,
-    claim,
-    repo,
-    ports,
-    workerId,
-    owner,
-    signal,
-    limits: { signal },
-    logger,
-    runLog: DISCARDING_LOG,
-    waitBeforeNextAttempt,
-  };
-
-  if (repo.checks.length === 0) {
-    return (await endRun({ ctx: bare, message: RUN_FAILURES.noChecks })).run;
-  }
-
-  const workspace = await settle({
-    ctx: bare,
-    what: 'workspace',
-    action: () =>
-      ports.workspace.prepare({ runId: claim.run.id, claimNumber: claim.run.claimCount }),
-  });
-
-  if (!workspace.ok) {
-    return (await endRun({ ctx: bare, message: RUN_FAILURES.cloneFailed })).run;
-  }
-
-  const runLog = ports.log.open({ path: workspace.value.logPath });
+  const trace = startClaimTrace({ ports, claim, repo, workerId, logger });
+  // Stays a worker error unless the claim returns, so a throw still ends the claim's span.
+  let outcome = WORKER_ERROR_OUTCOME;
 
   try {
-    for (const secret of secrets) {
-      runLog.addSecret(secret);
-    }
+    const run = await workClaim({
+      ctx: {
+        db,
+        claim,
+        repo,
+        ports,
+        workerId,
+        owner,
+        signal,
+        limits: { signal },
+        logger,
+        runLog: DISCARDING_LOG,
+        trace,
+        waitBeforeNextAttempt,
+      },
+      agent,
+      secrets,
+    });
 
-    return await runPipeline({ ctx: { ...bare, runLog }, agent, workspace: workspace.value });
+    outcome = claimOutcomeOf({ run });
+
+    return run;
   } finally {
-    await runLog.close();
+    trace.end(outcome);
   }
 };

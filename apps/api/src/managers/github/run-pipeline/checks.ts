@@ -3,7 +3,7 @@ import { CHECK_TIMEOUT_MS } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import type { CheckResult } from '../../../entities/run-ports.ts';
 import type { Run } from '../../../entities/run.ts';
-import { halted, proceed, settle, type RunContext, type Step } from './context.ts';
+import { halted, proceed, settle, type RunContext, type Settled, type Step } from './context.ts';
 import { WORKER_SOURCE, endRun, recordEventWhileOwned } from './records.ts';
 
 export type CheckReport = { name: string; exitCode: number };
@@ -59,6 +59,39 @@ const recordCheck = ({
     payload: { command, exitCode, source: WORKER_SOURCE },
   });
 
+// A sandbox that threw ran nothing, so the check has no exit code.
+const traceCheck = ({
+  ctx,
+  name,
+  startedAt,
+  result,
+}: {
+  ctx: RunContext;
+  name: string;
+  startedAt: Date;
+  result: Settled<CheckResult>;
+}): void => {
+  const endedAt = new Date();
+
+  if (!result.ok) {
+    ctx.trace.recordCheck({
+      name,
+      startedAt,
+      endedAt,
+      exitCode: null,
+      timedOut: false,
+      outcome: 'not-run',
+    });
+
+    return;
+  }
+
+  const { exitCode, timedOut } = result.value;
+  const { outcome } = verdict({ name, result: result.value });
+
+  ctx.trace.recordCheck({ name, startedAt, endedAt, exitCode, timedOut, outcome });
+};
+
 // Each check records its own result as it finishes, so the timeline shows how far a run got. The
 // first check that does not exit 0 ends the round: later checks would only bury its output.
 export const runChecks = async ({
@@ -75,6 +108,7 @@ export const runChecks = async ({
       return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
+    const startedAt = new Date();
     const result = await settle({
       ctx,
       what: `check "${name}"`,
@@ -88,6 +122,8 @@ export const runChecks = async ({
           writeLog: ctx.runLog.write,
         }),
     });
+
+    traceCheck({ ctx, name, startedAt, result });
 
     if (ctx.signal.aborted) {
       return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });

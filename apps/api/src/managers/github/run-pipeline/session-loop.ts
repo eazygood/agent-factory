@@ -44,6 +44,9 @@ const runSessionsFrom = async ({
     return halted({ run: null });
   }
 
+  ctx.trace.startSession({ sessionNumber, kind: brief.kind });
+
+  // A session that ends the run is left open: the claim's end closes it.
   const session = await runSession({ ctx, agent, prepared, brief, previousPatch });
 
   if (!session.ok) {
@@ -51,10 +54,14 @@ const runSessionsFrom = async ({
   }
 
   if (session.value.kind === 'tested') {
+    ctx.trace.endSession({ failure: null });
+
     return proceed(session.value.change);
   }
 
   const { failure, failedCheck, patch } = session.value;
+
+  ctx.trace.endSession({ failure });
 
   if (!(await recordSessionEnded({ ctx, sessionNumber, failure }))) {
     return halted({ run: null });
