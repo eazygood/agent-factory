@@ -117,7 +117,8 @@ Six migrations build the schema:
   ([below](#sessions-on-runs)). All are `NOT NULL` with defaults, so every existing run reads as one
   that never started a session. It adds no index, no event type and no table.
 - `apps/api/migrations/20261216000002_event_types.ts` widens the `events.type` check with the five
-  types the repair loop writes (below). It adds no column.
+  types the repair loop writes (below). It adds no column. Its `down` refuses, naming the count,
+  while any event of those types exists: events are history, so it never deletes them.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens

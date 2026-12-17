@@ -36,9 +36,21 @@ export const up = async (knex: Knex): Promise<void> => {
   await replaceEventTypeCheck({ knex, values: EVENT_TYPES });
 };
 
-// Restoring the narrower check fails while a row holds a type it lacks, and every integration
-// suite starts by rolling back, so those rows go first.
+// Events are history, so stepping down refuses rather than delete them: the narrower check would
+// fail on any row with a type it lacks. The count and the check change share the migration's
+// transaction.
 export const down = async (knex: Knex): Promise<void> => {
-  await knex('events').whereIn('type', REPAIR_LOOP_EVENT_TYPES).delete();
+  const row = await knex('events')
+    .whereIn('type', REPAIR_LOOP_EVENT_TYPES)
+    .count({ total: '*' })
+    .first<{ total: string }>();
+  const count = Number(row?.total ?? 0);
+
+  if (count > 0) {
+    throw new Error(
+      `Refusing to roll back ${EVENT_TYPE_CHECK}: ${count} events use a repair-loop type and are kept`,
+    );
+  }
+
   await replaceEventTypeCheck({ knex, values: PREVIOUS_EVENT_TYPES });
 };

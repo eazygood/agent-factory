@@ -24,8 +24,8 @@ script creates `agent_factory_test` beside the dev database, so the suite never 
 CI sets the same variable against its Postgres service.
 
 A file that needs the schema calls `useMigratedDatabase()`
-(`apps/api/test/support/integration-db.ts`). It returns a `Knex` handle, rolls back and
-re-migrates before the file's first test, empties every table (`TRUNCATE ... RESTART IDENTITY
+(`apps/api/test/support/integration-db.ts`). It returns a `Knex` handle, empties the tables that
+exist, rolls back and re-migrates before the file's first test, empties every table (`TRUNCATE ... RESTART IDENTITY
 CASCADE`) before each test, and closes the pool afterwards. Files run serially
 (`fileParallelism: false`) because they share the one schema.
 
@@ -414,8 +414,10 @@ Integration tests, through the real managers over Postgres with `fakeRunPorts`:
   `findPushedCommitsForTicket` lists the commits of every run of the ticket and of no other.
 - `run-sessions-migration.test.ts`, `event-types-migration.test.ts`: the session columns arrive with
   their defaults, refuse null and go on the way down; the `events.type` check accepts every event
-  type the contracts know and refuses one nobody declared, and `down` steps past rows of the new
-  types and brings the old check back, which still accepts the 11 earlier types.
+  type the contracts know and refuses one nobody declared; with no rows of the new types `down`
+  brings the old check back, which still accepts the 11 earlier types and refuses a new one, and
+  `up` widens it again; with such a row `down` throws, naming the count, and keeps the row and the
+  wide check.
 - `ticket-retry*.test.ts`: a retry queues a headless run with a fresh session budget, moves the
   ticket to `queued` and records `dashboard` as who queued it; an unknown ticket is refused as not
   found and writes nothing; two retries at once queue one run; the refusals come in a fixed order

@@ -66,28 +66,43 @@ describe('event types migration', () => {
     });
   });
 
-  it('steps down past rows that use the new types and brings the check back', async () => {
+  it('steps down with no repair-loop events, bringing the narrow check back, and up again', async () => {
     const ticketId = await intakeTicketId();
-
-    for (const type of REPAIR_LOOP_EVENT_TYPES) {
-      await insertEvent({ ticketId, type });
-    }
 
     try {
       await db.migrate.down({ name: EVENT_TYPES_MIGRATION });
 
-      expect(await db(DbTables.Events).whereIn('type', REPAIR_LOOP_EVENT_TYPES)).toEqual([]);
-      await expect(insertEvent({ ticketId, type: 'agent_session_started' })).rejects.toMatchObject({
-        code: CHECK_VIOLATION,
-      });
-
       for (const type of PREVIOUS_EVENT_TYPES) {
         await expect(insertEvent({ ticketId, type })).resolves.toBeDefined();
       }
+      await expect(insertEvent({ ticketId, type: 'agent_session_started' })).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+      });
     } finally {
       await db.migrate.latest();
     }
 
-    await expect(insertEvent({ ticketId, type: 'agent_session_started' })).resolves.toBeDefined();
+    for (const type of REPAIR_LOOP_EVENT_TYPES) {
+      await expect(insertEvent({ ticketId, type })).resolves.toBeDefined();
+    }
+  });
+
+  it('refuses to step down while a repair-loop event exists, naming how many', async () => {
+    const ticketId = await intakeTicketId();
+    const [kept, alsoKept] = REPAIR_LOOP_EVENT_TYPES;
+
+    await insertEvent({ ticketId, type: kept! });
+    await insertEvent({ ticketId, type: alsoKept! });
+
+    try {
+      await expect(db.migrate.down({ name: EVENT_TYPES_MIGRATION })).rejects.toThrow(
+        /\b2 events\b/,
+      );
+
+      expect(await db(DbTables.Events).whereIn('type', REPAIR_LOOP_EVENT_TYPES)).toHaveLength(2);
+      await expect(insertEvent({ ticketId, type: 'run_requeued' })).resolves.toBeDefined();
+    } finally {
+      await db.migrate.latest();
+    }
   });
 });
