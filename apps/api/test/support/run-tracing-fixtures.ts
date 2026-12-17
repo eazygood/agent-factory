@@ -13,7 +13,9 @@ export const TRACE_ID_FORMAT = /^[0-9a-f]{32}$/;
 
 // Hands each session two metered calls before it closes the session, as the proxy does once the
 // agent's calls are done.
-export const meteringModelAccess = (): Partial<ModelAccessPort> => {
+export const meteringModelAccess = ({
+  callsPerSession = CALLS_PER_SESSION,
+}: { callsPerSession?: number } = {}): Partial<ModelAccessPort> => {
   let onCall: ((call: MeteredCall) => void) | null = null;
 
   return {
@@ -23,7 +25,7 @@ export const meteringModelAccess = (): Partial<ModelAccessPort> => {
       return { env: {}, billing: 'api_key', secrets: [] };
     },
     close: () => {
-      for (let call = 0; call < CALLS_PER_SESSION; call += 1) {
+      for (let call = 0; call < callsPerSession; call += 1) {
         onCall?.(pricedCall());
       }
 
@@ -51,3 +53,9 @@ export const throwingTracing = (): RunTracingPort => {
 
   return { ...createNoTracing(), startClaim: () => trace };
 };
+
+// A tracing port whose claim cannot even start, as a bug in the tracer's setup would leave it.
+export const unstartableTracing = (): RunTracingPort => ({
+  ...createNoTracing(),
+  startClaim: traceBroke,
+});

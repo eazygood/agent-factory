@@ -146,6 +146,7 @@ export const runScenario = async ({
   agent,
   waitBeforeNextAttempt,
   traceId,
+  logger,
 }: {
   db: Knex;
   ports?: PortOverrides;
@@ -154,6 +155,7 @@ export const runScenario = async ({
   agent?: CodingAgent;
   waitBeforeNextAttempt?: WaitBeforeNextAttempt;
   traceId?: string;
+  logger?: Logger;
 }) => {
   const claim = await claimConfiguredRun({ db, checks, traceId });
   const fake = fakeRunPorts(
@@ -164,7 +166,7 @@ export const runScenario = async ({
           github: { fetchIssue: () => Promise.resolve({ ...ISSUE, title }), ...ports?.github },
         },
   );
-  const run = await runHeadless({ db, claim, fake, agent, waitBeforeNextAttempt });
+  const run = await runHeadless({ db, claim, fake, agent, logger, waitBeforeNextAttempt });
   const events = await readEvents({ db, ticketId: claim.ticket.id });
 
   return { claim, fake, run, events, branch: `factory/issue-${ISSUE_NUMBER}` };

@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createLangfuseTracing } from '../../src/adapters/tracing/langfuse-tracing-adapter.ts';
-import { TRACE_SHUTDOWN_TIMEOUT_MS } from '../../src/adapters/tracing/tracing-limits.ts';
+import {
+  TRACE_EXPORT_BATCH_MAX_SPANS,
+  TRACE_QUEUE_MAX_SPANS,
+  TRACE_SHUTDOWN_TIMEOUT_MS,
+} from '../../src/adapters/tracing/tracing-limits.ts';
 import type { RunTracingPort } from '../../src/entities/run-tracing.ts';
 import {
   REFUSAL_BODY,
@@ -18,8 +22,10 @@ const OTLP_TRACES_PATH = '/api/public/otel/v1/traces';
 const SHUTDOWN_SLACK_MS = 1_000;
 // Short enough that a hanging server is given up on well inside the test's own timeout.
 const SHORT_EXPORT_TIMEOUT_MS = 300;
-const MODEL_CALLS = 500;
-const MAX_RECORD_MS = 5;
+// Twice the queue, so the spans beyond it have to be dropped.
+const MODEL_CALLS = TRACE_QUEUE_MAX_SPANS * 2;
+// One batch goes out at once, when the first batch fills, and the shutdown flush sends the queue.
+const MAX_EXPORT_REQUESTS = 1 + TRACE_QUEUE_MAX_SPANS / TRACE_EXPORT_BATCH_MAX_SPANS;
 const EXPORT_FAILED = 'trace export failed';
 
 describe('createLangfuseTracing', () => {
@@ -132,7 +138,7 @@ describe('createLangfuseTracing', () => {
     );
   });
 
-  it('recording spans while Langfuse hangs returns at once', async () => {
+  it('recording spans never waits for a Langfuse that hangs, and what it holds is bounded', async () => {
     const { tracing, server } = await tracingFor({
       behavior: 'hang',
       exportTimeoutMs: SHORT_EXPORT_TIMEOUT_MS,
@@ -140,19 +146,18 @@ describe('createLangfuseTracing', () => {
     const claim = tracing.startClaim({
       claim: claimFacts({ traceId: tracing.newTraceId() ?? '' }),
     });
-    const slowest = { ms: 0 };
 
     claim.startSession({ sessionNumber: 1, kind: 'first' });
 
     for (let call = 0; call < MODEL_CALLS; call += 1) {
-      const startedAt = performance.now();
-
       claim.recordModelCall(pricedCall());
-      slowest.ms = Math.max(slowest.ms, performance.now() - startedAt);
     }
 
-    expect(slowest.ms).toBeLessThan(MAX_RECORD_MS);
+    // Nothing was awaited: the server has not even been given a turn to read the first request.
+    expect(server.seen).toHaveLength(0);
+
     await tracing.shutdown();
     expect(server.seen.length).toBeGreaterThan(0);
+    expect(server.seen.length).toBeLessThanOrEqual(MAX_EXPORT_REQUESTS);
   });
 });

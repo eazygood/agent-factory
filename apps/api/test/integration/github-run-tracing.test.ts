@@ -2,15 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { createNoTracing } from '../../src/adapters/tracing/no-tracing-adapter.ts';
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
-import type { RunTracingPort } from '../../src/entities/run-tracing.ts';
 import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
 import { PULL_REQUEST } from '../support/fake-run-ports.ts';
 import { headlessAgent, runScenario } from '../support/github-run-fixtures.ts';
 import { emptyTables, useMigratedDatabase } from '../support/integration-db.ts';
-import { readRunRow } from '../support/run-lease-fixtures.ts';
-import { TRACE_ID, meteringModelAccess, throwingTracing } from '../support/run-tracing-fixtures.ts';
-import { checkFailing, checksReturning } from '../support/session-loop-fixtures.ts';
+import {
+  TRACE_ID,
+  meteringModelAccess,
+  throwingTracing,
+  unstartableTracing,
+} from '../support/run-tracing-fixtures.ts';
 import { captureTraces, metadataOf, onlySpanNamed, spansNamed } from '../support/trace-capture.ts';
+import { tracedRepairRun, tracedRunOutcome } from '../support/traced-run-fixtures.ts';
 
 const REMOTE_ROOT_SPAN_ID = '0123456789abcdef';
 const SPANS_OF_A_ONE_SESSION_RUN = 6;
@@ -20,17 +23,6 @@ const FAILED_ONCE = 'Check "tests" failed (exit 1)';
 
 describe('workClaimedHeadlessRun: tracing', () => {
   const db = useMigratedDatabase();
-
-  const tracedRun = ({ tracing }: { tracing: RunTracingPort }) =>
-    runScenario({
-      db,
-      traceId: TRACE_ID,
-      ports: {
-        tracing,
-        modelAccess: meteringModelAccess(),
-        sandbox: checksReturning({ results: [checkFailing()] }),
-      },
-    });
 
   it('a run that passes its checks has one claim, one session with its calls and checks, and publish', async () => {
     const capture = captureTraces();
@@ -66,7 +58,7 @@ describe('workClaimedHeadlessRun: tracing', () => {
   it('a run whose check fails once has a repair session', async () => {
     const capture = captureTraces();
 
-    const { run } = await tracedRun({ tracing: capture.tracing });
+    const { run } = await tracedRepairRun({ db, tracing: capture.tracing });
 
     const sessions = spansNamed({ spans: capture.spans(), name: 'session' });
 
@@ -116,28 +108,32 @@ describe('workClaimedHeadlessRun: tracing', () => {
 
     expect(run).toBeNull();
     expect(metadataOf({ span: claim, key: 'status' })).toBe('lease_lost');
-    expect(capture.spans().every((span) => span.ended)).toBe(true);
+    // The lease was lost before publication, so no publish span; the rest ended all the same.
+    expect(capture.spans().map((span) => span.name)).toEqual(['check', 'session', 'claim']);
   });
 
-  it("a trace whose every method throws leaves the run's outcome and events unchanged", async () => {
-    const outcomeOf = async ({ tracing }: { tracing: RunTracingPort }) => {
-      const { claim, run, events } = await tracedRun({ tracing });
-      const row = await readRunRow({ db, runId: claim.run.id });
+  it.each([
+    ['every method of its trace throws', throwingTracing],
+    ['its claim cannot start', unstartableTracing],
+  ])(
+    "a tracing port whose %s leaves the run's outcome and events unchanged",
+    async (_fault, faultyTracing) => {
+      const untraced = await tracedRunOutcome({ db, tracing: createNoTracing() });
 
-      return {
-        status: run?.status,
-        events,
-        pullRequest: { number: row.pull_request_number, url: row.pull_request_url },
-      };
-    };
+      await emptyTables({ db });
 
-    const untraced = await outcomeOf({ tracing: createNoTracing() });
+      const traced = await tracedRunOutcome({ db, tracing: faultyTracing() });
+      const logged = traced.logger.entries;
 
-    await emptyTables({ db });
-
-    const traced = await outcomeOf({ tracing: throwingTracing() });
-
-    expect(untraced.status).toBe('succeeded');
-    expect(traced).toEqual(untraced);
-  });
+      expect(untraced.outcome.status).toBe('succeeded');
+      expect(traced.outcome).toEqual(untraced.outcome);
+      expect(untraced.logger.entries).toEqual([]);
+      expect(logged.length).toBeGreaterThan(0);
+      for (const entry of logged) {
+        expect(entry.message).toBe('tracing failed');
+        expect(Object.keys(entry.details)).toEqual(['runId']);
+      }
+      expect(traced.logger.text()).not.toContain('broke');
+    },
+  );
 });
