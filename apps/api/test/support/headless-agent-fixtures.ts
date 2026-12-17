@@ -31,6 +31,7 @@ export const ticket: Ticket = {
   stage: 'in_progress',
   createdAt: new Date(),
   updatedAt: new Date(),
+  hasMergeConflicts: false,
 };
 
 export const EXITED_CLEANLY: RunContainerResult = { exitCode: 0, timedOut: false, aborted: false };

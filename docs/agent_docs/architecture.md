@@ -103,12 +103,14 @@ boundary, opens it, and hands the executor down.
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `run-lease-manager` and the six in `managers/github/`) own no table. They call entity managers,
+  `run-lease-manager` and the seven in `managers/github/`) own no table. They call entity managers,
   and open the transaction where several writes must land together. `ticket-retry-manager` is the
   dashboard's "Try again" (see [Retry](#retry-from-the-dashboard)). The GitHub ones live in
   `managers/github/`, so they carry no `github-` prefix: `webhook-manager` (the signed delivery and
-  its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager` and
-  `outcome-manager`. `run-pipeline/pipeline-manager` is the headless run. Its helpers sit beside
+  its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager`,
+  `outcome-manager` and `merge-conflict-manager` (the badge, see
+  [Merge conflicts](#merge-conflicts-on-open-pull-requests)). `run-pipeline/pipeline-manager` is
+  the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
   session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
   `agent-phase`, `agent-call`, `usage-saver` and `checks` (the sessions), `publish` and the
@@ -725,6 +727,42 @@ other failure once the signal is aborted), and the worker exits. The second sign
 not on a timer. It removes whole `run-<id>` directories, log included, whose modification time is
 older than that, never following symlinks. `runs.log_path` is not cleared, so a ticket page whose
 log was removed still offers "View log", which then answers 404.
+
+## Merge conflicts on open pull requests
+
+The factory never merges a pull request, so one it opened can fall behind `master` and start to
+conflict. The dashboard shows it: a ticket in Review whose open pull request conflicts with the
+default branch carries a **Merge conflicts** badge on its card, its table row and its ticket
+page, and the card's status line reads "The pull request has merge conflicts". It only shows
+the fact. Nothing resolves the conflict, queues a run or changes "Try again".
+
+- **Who looks.** Only a headless worker. Its maintenance timer (`worker/headless-maintenance.ts`)
+  runs `refreshMergeConflicts` every `RUN_LEASE_SWEEP_INTERVAL_MS` (60 s) and once at start, so
+  the badge can lag the real state by about a minute. The check has its own non-overlapping
+  slot, apart from the lease sweep's: a GitHub call that hangs holds up the next conflict check
+  and nothing else, and `stop()` waits for one in flight. The simulated worker and external
+  `claude-code` sessions never check.
+- **What it asks.** `merge-conflict-manager` takes the tickets in `review` and the latest run of
+  each. A ticket with no pull request number, or in a repo that is disconnected or has no
+  installation, is skipped. It mints one installation token per repo for the whole pass, then
+  asks `fetchPullRequestMergeStatus` (`GET /pulls/<n>`) once per ticket, one at a time. The
+  adapter folds GitHub's answer into four values: `conflicting` (`mergeable: false`),
+  `mergeable`, `unknown` (`mergeable: null`, which GitHub reports while it has not worked it out
+  yet) and `closed`. Only `conflicting` and `mergeable` change anything; the other two leave the
+  flag as it was and the next pass asks again. "Behind but clean" counts as `mergeable`.
+- **One writer per flip.** The flag and its event are written in one transaction.
+  `ticketManager.updateOneMergeConflicts` is a conditional `UPDATE`, and only the caller whose
+  update changed a row calls `timelineManager.recordEvent`. Two workers that see the same change
+  therefore write one event, and a pass that finds nothing new writes nothing. The events are
+  `pull_request_conflicted` ("The pull request has merge conflicts") and
+  `pull_request_conflicts_cleared` ("The pull request no longer has merge conflicts"), with the
+  run id and `{ pullRequestNumber }` as payload. Both messages are fixed.
+- **When the flag ends.** Besides the check clearing it, any write that moves the ticket to a
+  stage clears it (`ticket-repository.updateOne`), so a merged, closed or retried ticket never
+  keeps a badge. A guarded move that does not happen keeps the flag.
+- **Failures.** A token that cannot be minted is logged once and its repo skipped for the pass. A
+  failing ticket is logged with its id and the pass goes on. None of the error text reaches the
+  timeline ([rule](../../CLAUDE.md#critical-rules)); it goes to the worker's log.
 
 ## Usage monitoring
 

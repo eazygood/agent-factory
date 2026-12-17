@@ -33,6 +33,7 @@ erDiagram
         text body "nullable"
         text_array labels
         varchar stage "queued | in_progress | review | done | failed"
+        boolean has_merge_conflicts "default false, true only while in review"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -103,7 +104,14 @@ worker, each as a [fenced write](#fenced-writes-and-the-lease). The four session
 (`sessions_started`, `claim_count`, `pushed_commits`, `usage_incomplete`) are in
 [Sessions on runs](#sessions-on-runs), the usage columns in [their own section](#usage-on-runs).
 
-Six migrations build the schema:
+`tickets.has_merge_conflicts` is a fact about the pull request the ticket is in review with, so
+only a ticket in `review` can have it. The worker sets and clears it with one conditional `UPDATE`
+(`updateOneMergeConflicts`: `stage = 'review' AND has_merge_conflicts <> ?`), and the rows changed
+say whether this caller flipped it, which is what lets exactly one worker write the event. Any
+other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
+(see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
+
+Seven migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -119,6 +127,10 @@ Six migrations build the schema:
 - `apps/api/migrations/20261216000002_event_types.ts` widens the `events.type` check with the five
   types the repair loop writes (below). It adds no column. Its `down` refuses, naming the count,
   while any event of those types exists: events are history, so it never deletes them.
+- `apps/api/migrations/20261217000001_merge_conflicts.ts` adds `tickets.has_merge_conflicts`
+  (`NOT NULL`, default `false`, so no backfill) and widens the `events.type` check with
+  `pull_request_conflicted` and `pull_request_conflicts_cleared`. Its `down` refuses, naming the
+  count, while any event of those two types exists.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -126,7 +138,9 @@ a constraint change rather than a type change. The GitHub intake migration widen
 `pull_request_opened`, `pull_request_merged`, `pull_request_closed`). It drops and re-adds each
 check under its Postgres default name, `<table>_<column>_check`. The event types migration widens
 `events.type` once more, with `agent_session_started`, `agent_session_ended`, `run_requeued`,
-`pull_request_updated` and `pull_request_reopened`, the same way. The order of the values in
+`pull_request_updated` and `pull_request_reopened`, the same way, and the merge conflicts
+migration adds `pull_request_conflicted` and `pull_request_conflicts_cleared`. The order of the
+values in
 `packages/contracts/src/workflow.ts` matches the checks as the latest migration leaves them.
 
 ## Why each constraint exists
@@ -312,9 +326,10 @@ pnpm db:migrate       # apply, via apps/api/src/migrate.ts
 - An applied migration is never edited. Add a new one.
 - A `down` that narrows a `CHECK` first moves the rows that hold a value the old check lacks
   (`review` back to `in_progress`, `disconnected` to `connected`) and deletes the events of the
-  types the old check lacks (`pull_request_*`; `agent_session_*`, `run_requeued`,
-  `pull_request_updated` and `pull_request_reopened`), or the narrower check would fail. Every
-  integration suite starts by rolling back, so this runs often.
+  three `pull_request_*` types the old check lacks, or the narrower check would fail. Every
+  integration suite starts by rolling back, so this runs often. The two newest migrations (repair
+  loop event types, merge conflicts) do not delete: their `down` refuses while events of their
+  types exist.
 - After pulling a branch with a new migration, run `pnpm db:migrate` against the dev database. A
   worker on the old schema fails at its first claim: the claim writes `claim_count` and
   `sessions_started`, which it does not have.

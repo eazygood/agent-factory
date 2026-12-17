@@ -72,10 +72,21 @@ const CARD = {
   latestEvent: null,
   usageTotal: null,
   retryable: false,
+  hasMergeConflicts: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
 };
 
 describe('TicketCardSchema', () => {
+  it('carries whether the pull request has merge conflicts', () => {
+    expect(TicketCardSchema.parse({ ...CARD, hasMergeConflicts: true }).hasMergeConflicts).toBe(
+      true,
+    );
+  });
+
+  it.each([undefined, null, 0, 'yes'])('rejects a hasMergeConflicts of %s', (hasMergeConflicts) => {
+    expect(TicketCardSchema.safeParse({ ...CARD, hasMergeConflicts }).success).toBe(false);
+  });
+
   it('carries the three fields on the current run', () => {
     const card = TicketCardSchema.parse(CARD);
 

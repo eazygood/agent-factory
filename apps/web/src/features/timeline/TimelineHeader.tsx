@@ -2,6 +2,7 @@ import type { TicketTimeline } from '@agent-factory/contracts';
 import { Link, useCanGoBack, useRouter } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
 
+import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
 import { StagePill } from '../../shared/StagePill.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
@@ -36,6 +37,7 @@ export const TimelineHeader = ({ ticket }: { ticket: TicketTimeline['ticket'] })
       <h1 className={styles.title}>{ticket.title}</h1>
       <p className={styles.status}>
         <StagePill stage={ticket.stage} />
+        {ticket.hasMergeConflicts && <MergeConflictsBadge />}
         {ticket.currentRun && (
           <span className={styles.run}>
             {`Run #${ticket.currentRun.id} · ${ticket.currentRun.workerId ?? 'unassigned'}`}

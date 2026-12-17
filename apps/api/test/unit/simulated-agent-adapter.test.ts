@@ -19,6 +19,7 @@ const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
   stage: 'in_progress',
   createdAt: new Date(),
   updatedAt: new Date(),
+  hasMergeConflicts: false,
 });
 
 const work = async ({

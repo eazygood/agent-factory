@@ -1,77 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { GithubApp } from '../../src/adapters/github/github-app-adapter.ts';
 import { GITHUB_REQUEST_TIMEOUT_MS } from '../../src/entities/run-constants.ts';
-import type { CallLimits, GithubPort } from '../../src/entities/run-ports.ts';
-import { INSTALLATION_TOKEN, setupGithubApp as setup } from '../support/github-app-setup.ts';
+import type { GithubPort } from '../../src/entities/run-ports.ts';
+import { setupGithubApp as setup } from '../support/github-app-setup.ts';
+import { CALLS, NAMES, REPLIES } from '../support/github-limit-calls.ts';
 
-const INSTALLATION_ID = 7;
-const REPO = 'acme/widgets';
 const LOWER_TIMEOUT_MS = 5_000;
 const ABOVE_CAP_TIMEOUT_MS = GITHUB_REQUEST_TIMEOUT_MS * 4;
-const HTTP_CREATED = 201;
-
-const REPLIES = {
-  [`POST /app/installations/${INSTALLATION_ID}/access_tokens`]: {
-    status: HTTP_CREATED,
-    body: { token: INSTALLATION_TOKEN },
-  },
-  'GET /repos/acme/widgets': { body: { default_branch: 'main' } },
-  'POST /repos/acme/widgets/pulls': {
-    status: HTTP_CREATED,
-    body: { number: 3, html_url: 'https://github.com/acme/widgets/pull/3' },
-  },
-  'POST /repos/acme/widgets/pulls/3/requested_reviewers': { status: HTTP_CREATED, body: {} },
-  'GET /repos/acme/widgets/pulls': { body: [] },
-  'PATCH /repos/acme/widgets/pulls/3': { body: {} },
-  'GET /repos/acme/widgets/issues/3': { body: { title: 'x', body: null, state: 'open' } },
-};
-
-// Every method that takes limits and makes one request, each calling its own route. botIdentity
-// makes two, so github-app-adapter-identity.test.ts holds its limits tests.
-const CALLS: Record<string, (input: { app: GithubApp; limits: CallLimits }) => Promise<unknown>> = {
-  mintInstallationToken: ({ app, limits }) =>
-    app.mintInstallationToken({ installationId: INSTALLATION_ID, repo: REPO, ...limits }),
-  fetchDefaultBranch: ({ app, limits }) =>
-    app.fetchDefaultBranch({ token: INSTALLATION_TOKEN, repo: REPO, ...limits }),
-  openPullRequest: ({ app, limits }) =>
-    app.openPullRequest({
-      token: INSTALLATION_TOKEN,
-      repo: REPO,
-      head: 'factory/af-9',
-      base: 'main',
-      title: 'AF-9: x',
-      body: 'body',
-      ...limits,
-    }),
-  requestReview: ({ app, limits }) =>
-    app.requestReview({
-      token: INSTALLATION_TOKEN,
-      repo: REPO,
-      number: 3,
-      reviewer: 'octocat',
-      ...limits,
-    }),
-  findPullRequestByBranch: ({ app, limits }) =>
-    app.findPullRequestByBranch({
-      token: INSTALLATION_TOKEN,
-      repo: REPO,
-      branch: 'factory/issue-3',
-      ...limits,
-    }),
-  updatePullRequest: ({ app, limits }) =>
-    app.updatePullRequest({
-      token: INSTALLATION_TOKEN,
-      repo: REPO,
-      number: 3,
-      body: 'body',
-      reopen: false,
-      ...limits,
-    }),
-  fetchIssue: ({ app, limits }) =>
-    app.fetchIssue({ token: INSTALLATION_TOKEN, repo: REPO, number: 3, ...limits }),
-};
-const NAMES = Object.keys(CALLS);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -184,6 +119,7 @@ const PORT_METHODS: Record<keyof GithubPort, true> = {
   botIdentity: true,
   fetchDefaultBranch: true,
   fetchIssue: true,
+  fetchPullRequestMergeStatus: true,
   findPullRequestByBranch: true,
   mintInstallationToken: true,
   openPullRequest: true,

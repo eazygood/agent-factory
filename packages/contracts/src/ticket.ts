@@ -45,6 +45,9 @@ export const TicketCardSchema = z.object({
   usageTotal: UsageTotalSchema.nullable(),
   // Decided by the server, so the dashboard never re-derives the rule behind "Try again".
   retryable: z.boolean(),
+  // True while the ticket waits in review on a pull request that conflicts with the default
+  // branch; the worker sets it and any move to another stage clears it.
+  hasMergeConflicts: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 

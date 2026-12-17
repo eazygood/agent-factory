@@ -25,6 +25,7 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   latestEvent: null,
   usageTotal: null,
   retryable: false,
+  hasMergeConflicts: false,
   updatedAt: new Date().toISOString(),
   ...overrides,
 });

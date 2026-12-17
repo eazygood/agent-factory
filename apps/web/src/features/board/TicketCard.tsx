@@ -2,6 +2,7 @@ import type { TicketCard as TicketCardData } from '@agent-factory/contracts';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
+import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
@@ -44,6 +45,7 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
             {card.repo.owner}/{card.repo.name}
           </span>
           {card.currentRun && <RunBadge run={card.currentRun} />}
+          {card.hasMergeConflicts && <MergeConflictsBadge />}
         </span>
         <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
         {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}

@@ -9,9 +9,10 @@ const REPAIR_LOOP_EVENT_TYPES = [
   'pull_request_updated',
   'pull_request_reopened',
 ];
+const MERGE_CONFLICT_EVENT_TYPES = ['pull_request_conflicted', 'pull_request_conflicts_cleared'];
 
 describe('EventTypeSchema', () => {
-  it.each(REPAIR_LOOP_EVENT_TYPES)('accepts %s', (type) => {
+  it.each([...REPAIR_LOOP_EVENT_TYPES, ...MERGE_CONFLICT_EVENT_TYPES])('accepts %s', (type) => {
     expect(EventTypeSchema.parse(type)).toBe(type);
   });
 

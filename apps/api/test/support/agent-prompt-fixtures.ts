@@ -12,6 +12,7 @@ export const ticketWith = ({ title, body }: { title: string; body: string | null
   stage: 'in_progress',
   createdAt: new Date(),
   updatedAt: new Date(),
+  hasMergeConflicts: false,
 });
 
 type LooseBrief = {

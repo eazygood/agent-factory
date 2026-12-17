@@ -43,3 +43,22 @@ export const updateOne = ({
 
 export const findMany = ({ db, repoId }: { db: Knex; repoId: number | null }): Promise<Ticket[]> =>
   ticketRepository.findMany({ db, repoId });
+
+export const updateOneMergeConflicts = ({
+  db,
+  ticketId,
+  hasMergeConflicts,
+}: {
+  db: Knex;
+  ticketId: number;
+  hasMergeConflicts: boolean;
+}): Promise<boolean> =>
+  ticketRepository.updateOneMergeConflicts({ db, ticketId, hasMergeConflicts });
+
+export const findManyByStage = ({
+  db,
+  stage,
+}: {
+  db: Knex;
+  stage: TicketStage;
+}): Promise<Ticket[]> => ticketRepository.findManyByStage({ db, stage });

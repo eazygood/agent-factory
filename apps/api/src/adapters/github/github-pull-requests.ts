@@ -19,10 +19,20 @@ const ListedPullRequestSchema = z.object({
   merged_at: z.string().nullable(),
 });
 const ListedPullRequestsSchema = z.array(ListedPullRequestSchema);
+// `mergeable` is null while GitHub computes it, and false only for a conflict; a failing check or
+// a missing review does not change it.
+const PullRequestMergeabilitySchema = z.object({
+  state: z.enum(['open', 'closed']),
+  mergeable: z.boolean().nullable(),
+});
 
 type PullRequestCalls = Pick<
   GithubPort,
-  'openPullRequest' | 'requestReview' | 'findPullRequestByBranch' | 'updatePullRequest'
+  | 'openPullRequest'
+  | 'requestReview'
+  | 'findPullRequestByBranch'
+  | 'fetchPullRequestMergeStatus'
+  | 'updatePullRequest'
 >;
 
 export const createPullRequestCalls = ({
@@ -77,6 +87,26 @@ export const createPullRequestCalls = ({
       state: newest.state,
       merged: newest.merged_at !== null,
     };
+  },
+  fetchPullRequestMergeStatus: async ({ token, repo, number, ...limits }) => {
+    const { owner, name } = splitRepoSlug({ repo });
+    const { state, mergeable } = await requester.sendForJson({
+      method: 'GET',
+      path: `/repos/${owner}/${name}/pulls/${number}`,
+      token,
+      schema: PullRequestMergeabilitySchema,
+      ...limits,
+    });
+
+    if (state === 'closed') {
+      return 'closed';
+    }
+
+    if (mergeable === null) {
+      return 'unknown';
+    }
+
+    return mergeable ? 'mergeable' : 'conflicting';
   },
   updatePullRequest: async ({ token, repo, number, body, reopen, ...limits }) => {
     const { owner, name } = splitRepoSlug({ repo });

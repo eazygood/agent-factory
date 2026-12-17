@@ -88,6 +88,10 @@ export type PullRequestState = {
   merged: boolean;
 };
 
+// 'unknown' is GitHub still working out whether the pull request merges, which it does lazily
+// after the base moves; the answer comes on a later request.
+export type PullRequestMergeStatus = 'conflicting' | 'mergeable' | 'unknown' | 'closed';
+
 export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
 
 export type GithubPort = {
@@ -117,6 +121,11 @@ export type GithubPort = {
   findPullRequestByBranch: (
     input: { token: string; repo: string; branch: string } & CallLimits,
   ) => Promise<PullRequestState | null>;
+  // Only conflicts with the base count: a pull request that is behind it, or blocked by checks
+  // or reviews, is 'mergeable' here.
+  fetchPullRequestMergeStatus: (
+    input: { token: string; repo: string; number: number } & CallLimits,
+  ) => Promise<PullRequestMergeStatus>;
   // Replaces the description; `reopen` also moves a closed pull request back to open.
   updatePullRequest: (
     input: {

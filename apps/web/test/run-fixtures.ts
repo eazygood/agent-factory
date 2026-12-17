@@ -28,6 +28,7 @@ export const buildCard = (overrides: Partial<TicketCard> = {}): TicketCard => ({
   latestEvent: null,
   usageTotal: null,
   retryable: false,
+  hasMergeConflicts: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
   ...overrides,
 });

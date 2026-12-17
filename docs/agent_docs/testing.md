@@ -4,10 +4,10 @@
 
 | Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------- | --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` flag, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` and `hasMergeConflicts` flags, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor) |
 | Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers and the Try again button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers, the Try again button and the merge conflicts badge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 Integration covers:
 
@@ -20,6 +20,10 @@ Integration covers:
   `github-run-pull-request`);
 - the lease and its sweep, which requeues or fails a run (`run-lease*`, `headless-worker*`), and
   the retry route (`ticket-retry*`);
+- the merge conflict badge: the migration (`merge-conflicts-migration`), the ticket flag and its
+  conditional flip (`ticket-merge-conflicts`), the check and its one event per flip
+  (`merge-conflict-manager`), the worker's timer (`headless-worker-merge-conflicts`) and the board
+  and timeline output (`board-merge-conflicts`);
 - the recorded pushed commits, the pull request outcome (`github-outcome`) and the run log route;
 - the usage writes and the board's usage totals, orphan-container cleanup and the worker's model
   proxy.
@@ -638,6 +642,10 @@ module defines, since the tests do not process CSS and a missing class would pas
 `sessionsStarted` and `retryable` fields (`retryable` is a boolean: `null`, `0` and `1` are
 refused).
 
+The merge conflict badge adds `merge-conflicts-badge.test.tsx`: the badge shows inside the card
+link, in the table row's stage cell and in the ticket page's header only when `hasMergeConflicts`
+is true, and on the card it adds no link, so the PR chip stays the one link beside the card's own.
+
 ## The `/factory` skill: a manual walkthrough
 
 The skill is a prompt, not code, so no test runs it. The HTTP calls it makes are covered by the
@@ -935,6 +943,24 @@ be retried`, a simulated Done ticket the same 409, no credentials 401, an unknow
 - **A failed retry loses the card's PR chip**, because the pull request number is on an earlier run.
 - **Some events sit under the wrong session divider.** `Run queued again…` and `Claimed by…` render
   under the previous session's divider on the timeline.
+
+### Merge conflict badge
+
+**Not run against the real stack yet.** The automated tests fake GitHub's answer, so what they
+cannot show is GitHub's own `mergeable` value: that it is `null` for a moment after the base
+moves, and that it reads `false` for a pull request that really conflicts. The private test repo
+has an open pull request that conflicts with `master`; with a headless worker running (it spends
+nothing until a run is claimed, but it does claim any queued run, so clear the queue first):
+
+1. **The badge appears.** Within about a minute of the worker starting (it checks at start, then
+   every 60 s) the ticket's card in Review shows **Merge conflicts** and the status line "The
+   pull request has merge conflicts". The ticket page shows the badge and one
+   `pull_request_conflicted` event. Leave the worker running a few more minutes: no second event.
+2. **The badge clears.** Merge `master` into the pull request's branch by hand and push. Within
+   about a minute the badge is gone and the timeline gains one "The pull request no longer has
+   merge conflicts".
+3. **A stopped worker changes nothing.** Stop the worker and make the pull request conflict again:
+   the badge stays as it was until a headless worker runs again.
 
 ### What only the real thing can show
 

@@ -1,45 +1,12 @@
-import { TicketStageSchema } from '@agent-factory/contracts';
 import type { TicketStage } from '@agent-factory/contracts';
 
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
 import type { NewTicket, Ticket, TicketSnapshot } from '../entities/ticket.ts';
 import { DbTables } from './db-tables.ts';
+import { reverseTransform, transform } from './ticket-row.ts';
+import type { TicketRow } from './ticket-row.ts';
 
-type NewTicketRow = {
-  repo_id: number;
-  issue_number: number;
-  title: string;
-  body: string | null;
-  labels: string[];
-  stage: string;
-};
-
-type TicketRow = NewTicketRow & {
-  id: number;
-  created_at: Date;
-  updated_at: Date;
-};
-
-const transform = ({ ticket }: { ticket: NewTicket }): NewTicketRow => ({
-  repo_id: ticket.repoId,
-  issue_number: ticket.issueNumber,
-  title: ticket.title,
-  body: ticket.body,
-  labels: ticket.labels,
-  stage: ticket.stage,
-});
-
-const reverseTransform = ({ row }: { row: TicketRow }): Ticket => ({
-  id: row.id,
-  repoId: row.repo_id,
-  issueNumber: row.issue_number,
-  title: row.title,
-  body: row.body,
-  labels: row.labels,
-  stage: TicketStageSchema.parse(row.stage),
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
-});
+const WAITING_FOR_REVIEW: TicketStage = 'review';
 
 // Null means the unique (repo_id, issue_number) already holds a ticket: the constraint
 // decides, so no caller reads first and writes second.
@@ -109,6 +76,33 @@ const stageChange = ({
   return { stage: db.raw('CASE WHEN stage = ? THEN ? ELSE stage END', [onlyFromStage, stage]) };
 };
 
+// Conflicts are a fact about the pull request the ticket was in review with, so every move into
+// or out of a stage starts clean. A guarded move that finds another stage does not move, and
+// keeps the flag with the stage it still describes.
+const mergeConflictsChange = ({
+  db,
+  stage,
+  onlyFromStage,
+}: {
+  db: DbExecutor;
+  stage?: TicketStage;
+  onlyFromStage?: TicketStage;
+}) => {
+  if (!stage) {
+    return {};
+  }
+
+  if (!onlyFromStage) {
+    return { has_merge_conflicts: false };
+  }
+
+  return {
+    has_merge_conflicts: db.raw('CASE WHEN stage = ? THEN false ELSE has_merge_conflicts END', [
+      onlyFromStage,
+    ]),
+  };
+};
+
 // clock_timestamp(), not now(): inside a transaction now() is frozen at its start, which
 // would leave updated_at behind the events written after it.
 export const updateOne = async ({
@@ -128,6 +122,7 @@ export const updateOne = async ({
     .where({ id: ticketId })
     .update({
       ...stageChange({ db, stage, onlyFromStage }),
+      ...mergeConflictsChange({ db, stage, onlyFromStage }),
       ...(snapshot && { title: snapshot.title, body: snapshot.body }),
       ...(snapshot?.labels && { labels: snapshot.labels }),
       updated_at: db.raw('clock_timestamp()'),
@@ -146,6 +141,39 @@ export const findMany = async ({
     { column: 'id', order: 'desc' },
   ]);
   const rows = await (repoId === null ? query : query.where({ repo_id: repoId }));
+
+  return rows.map((row) => reverseTransform({ row }));
+};
+
+// True only for the caller that changed the value, so exactly one of several workers looking at
+// the same pull request goes on to record the event. A ticket outside review is left alone: its
+// pull request is no longer waiting on anyone.
+export const updateOneMergeConflicts = async ({
+  db,
+  ticketId,
+  hasMergeConflicts,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+  hasMergeConflicts: boolean;
+}): Promise<boolean> => {
+  const changed = await db(DbTables.Tickets)
+    .where({ id: ticketId, stage: WAITING_FOR_REVIEW })
+    .whereNot({ has_merge_conflicts: hasMergeConflicts })
+    .update({ has_merge_conflicts: hasMergeConflicts })
+    .returning('id');
+
+  return changed.length > 0;
+};
+
+export const findManyByStage = async ({
+  db,
+  stage,
+}: {
+  db: DbExecutor;
+  stage: TicketStage;
+}): Promise<Ticket[]> => {
+  const rows = await db<TicketRow>(DbTables.Tickets).where({ stage }).orderBy('id');
 
   return rows.map((row) => reverseTransform({ row }));
 };
