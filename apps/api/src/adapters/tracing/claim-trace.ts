@@ -8,7 +8,13 @@ import {
   type Tracer,
 } from '@opentelemetry/api';
 
-import { guardedClaimTrace, type ClaimFacts, type ClaimTrace } from '../../entities/run-tracing.ts';
+import {
+  TRACING_FAILED,
+  guardedClaimTrace,
+  type ClaimFacts,
+  type ClaimOutcome,
+  type ClaimTrace,
+} from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 import {
   checkAttributes,
@@ -96,6 +102,15 @@ export const createClaimTrace = ({
     closing?.span.end();
   };
 
+  // Kept apart from `end` so the claim span still ends, and is exported, if this throws.
+  const recordClaimOutcome = ({ outcome }: { outcome: ClaimOutcome }): void => {
+    try {
+      closeSession();
+    } finally {
+      claimSpan.span.setAttributes(claimEndAttributes({ outcome }));
+    }
+  };
+
   const claimTrace: ClaimTrace = {
     startSession: ({ sessionNumber, kind }) => {
       closeSession();
@@ -138,9 +153,8 @@ export const createClaimTrace = ({
       }),
     end: (outcome) => {
       try {
-        closeSession();
+        recordClaimOutcome({ outcome });
       } finally {
-        claimSpan.span.setAttributes(claimEndAttributes({ outcome }));
         claimSpan.span.end();
       }
     },
@@ -148,6 +162,6 @@ export const createClaimTrace = ({
 
   return guardedClaimTrace({
     trace: claimTrace,
-    onError: () => logger.warn({ runId: claim.runId }, 'tracing failed'),
+    onError: () => logger.warn({ runId: claim.runId }, TRACING_FAILED),
   });
 };

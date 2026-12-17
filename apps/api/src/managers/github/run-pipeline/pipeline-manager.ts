@@ -7,7 +7,11 @@ import type { RunPorts } from '../../../entities/run-ports.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
-import { WORKER_ERROR_OUTCOME, claimOutcomeOf, startClaimTrace } from './claim-tracing.ts';
+import {
+  WORKER_ERROR_OUTCOME,
+  claimOutcomeOrWorkerError,
+  startClaimTrace,
+} from './claim-tracing.ts';
 import { settle, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
 import { publishRun } from './publish.ts';
@@ -169,7 +173,7 @@ export const workClaimedHeadlessRun = async ({
       secrets,
     });
 
-    outcome = claimOutcomeOf({ run });
+    outcome = claimOutcomeOrWorkerError({ run, runId: claim.run.id, logger });
 
     return run;
   } finally {

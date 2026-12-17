@@ -1,22 +1,46 @@
 import { z } from 'zod';
 
 import type { LangfuseSettings } from '../adapters/tracing/langfuse-tracing-adapter.ts';
+import { withoutTrailingSlash } from '../adapters/tracing/without-trailing-slash.ts';
 
-const TRAILING_SLASHES = /\/+$/;
 const TOGETHER_NAMES = ['LANGFUSE_BASE_URL', 'LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY'] as const;
 const TOGETHER_MESSAGE =
   'LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY must be set together';
 const PROJECT_NEEDS_BASE_MESSAGE = 'LANGFUSE_BASE_URL is required when LANGFUSE_PROJECT_ID is set';
 const KEYS_NEEDED_FOR_LINKS_MESSAGE =
   'LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required when LANGFUSE_BASE_URL and LANGFUSE_PROJECT_ID are set';
+const BASE_URL_PARTS_MESSAGE =
+  'LANGFUSE_BASE_URL must not carry credentials, a query or a fragment';
+const PROJECT_ID_MESSAGE =
+  'LANGFUSE_PROJECT_ID may hold only letters, digits, hyphens and underscores';
+// Langfuse's ids are cuid-like. The id goes into a link's path, so nothing else may.
+const PROJECT_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+// The API builds links from the base URL, so credentials, a query or a fragment in it would be
+// emitted in every link.
+const hasOnlyOriginAndPath = (value: string): boolean => {
+  if (!URL.canParse(value)) {
+    return false;
+  }
+
+  const { username, password, search, hash } = new URL(value);
+
+  return !username && !password && !search && !hash;
+};
 
 // Read for every agent: the API builds trace links from the same variables, whichever agent it
 // serves, so a wrong value is refused rather than ignored.
 export const TRACING_ENV_SHAPE = {
-  LANGFUSE_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  LANGFUSE_BASE_URL: z
+    .url({ protocol: /^https?$/ })
+    .refine(hasOnlyOriginAndPath, { message: BASE_URL_PARTS_MESSAGE })
+    .optional(),
   LANGFUSE_PUBLIC_KEY: z.string().optional(),
   LANGFUSE_SECRET_KEY: z.string().optional(),
-  LANGFUSE_PROJECT_ID: z.string().optional(),
+  LANGFUSE_PROJECT_ID: z
+    .string()
+    .regex(PROJECT_ID_PATTERN, { message: PROJECT_ID_MESSAGE })
+    .optional(),
 };
 
 const TRACING_ENV_NAMES = Object.keys(TRACING_ENV_SHAPE);
@@ -32,9 +56,6 @@ export const omitEmptyTracingVars = ({ env }: { env: NodeJS.ProcessEnv }): NodeJ
       ([name, value]) => !(TRACING_ENV_NAMES.includes(name) && value === ''),
     ),
   );
-
-const withoutTrailingSlash = ({ url }: { url: string }): string =>
-  url.replace(TRAILING_SLASHES, '');
 
 // The issues name variables and carry fixed messages, never a value: the secret key must not
 // reach an error.

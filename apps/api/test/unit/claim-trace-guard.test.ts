@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createOtelRunTracing } from '../../src/adapters/tracing/otel-run-tracing.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import type { ClaimTrace } from '../../src/entities/run-tracing.ts';
+import type { ClaimOutcome, ClaimTrace } from '../../src/entities/run-tracing.ts';
 import { loggerCapture } from '../support/model-proxy-fixtures.ts';
 import {
   PRICED_MODEL,
@@ -142,6 +142,24 @@ describe('claim trace guard', () => {
       }
       expect(logger.text()).not.toContain('canary');
     }
+  });
+
+  it('a claim whose outcome cannot be described is still ended, and so exported', () => {
+    const { tracing, spans, logger } = captureTraces();
+    const claim = tracing.startClaim({ claim: claimFacts({ traceId: TRACE_ID }) });
+    const outcome: ClaimOutcome = {
+      status: 'succeeded',
+      get pullRequest(): never {
+        throw new Error('outcome canary');
+      },
+      usage: null,
+      usageState: null,
+    };
+
+    expect(() => claim.end(outcome)).not.toThrow();
+    expect(spans().map((span) => span.name)).toEqual(['claim']);
+    expect(logger.entries.map((entry) => entry.message)).toEqual(['tracing failed']);
+    expect(logger.text()).not.toContain('canary');
   });
 
   it('no exported attribute is free text', () => {

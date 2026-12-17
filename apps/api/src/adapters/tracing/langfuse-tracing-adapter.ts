@@ -11,14 +11,14 @@ import {
   TRACE_EXPORT_TIMEOUT_MS,
   TRACE_QUEUE_MAX_SPANS,
 } from './tracing-limits.ts';
+import { withoutTrailingSlash } from './without-trailing-slash.ts';
 
 export type LangfuseSettings = { baseUrl: string; publicKey: string; secretKey: string };
 
 const OTLP_TRACES_PATH = '/api/public/otel/v1/traces';
-const TRAILING_SLASHES = /\/+$/;
 const TRACE_EXPORT_FAILED = 'trace export failed';
 // Langfuse v4 shows directly sent spans at once only with this header; older versions ignore it.
-// https://langfuse.com/integrations/native/opentelemetry#real-time-ingestion
+// https://langfuse.com/docs/opentelemetry/get-started
 const INGESTION_VERSION_HEADER = 'x-langfuse-ingestion-version';
 const INGESTION_VERSION = '4';
 
@@ -60,7 +60,7 @@ export const createLangfuseTracing = ({
 }): RunTracingPort => {
   // The URL is given whole: the exporter appends no signal path to a `url` set in code.
   const exporter = new OTLPTraceExporter({
-    url: `${settings.baseUrl.replace(TRAILING_SLASHES, '')}${OTLP_TRACES_PATH}`,
+    url: `${withoutTrailingSlash({ url: settings.baseUrl })}${OTLP_TRACES_PATH}`,
     headers: {
       Authorization: basicAuthOf(settings),
       [INGESTION_VERSION_HEADER]: INGESTION_VERSION,

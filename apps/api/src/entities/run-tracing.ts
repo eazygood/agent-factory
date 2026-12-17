@@ -7,6 +7,9 @@ import type { RunFailureText } from './run-failures.ts';
 // Every type here is a typed field, never a bag of strings: what a trace may carry is fixed by
 // the allowlist (ids, numbers, fixed labels, check names, validated model ids), not by a caller.
 
+// The one message every tracing fault logs; the error itself is never logged.
+export const TRACING_FAILED = 'tracing failed';
+
 export type TracedTokens = Omit<CallUsage, 'model'>;
 
 export type MeteredCall = {

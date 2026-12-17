@@ -4,7 +4,7 @@ import { isValidTraceId } from '@opentelemetry/api';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { TracerProvider, type SpanProcessor } from '@opentelemetry/sdk-trace';
 
-import { NO_CLAIM_TRACE, type RunTracingPort } from '../../entities/run-tracing.ts';
+import { NO_CLAIM_TRACE, TRACING_FAILED, type RunTracingPort } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 import { createClaimTrace } from './claim-trace.ts';
 import { TRACE_SHUTDOWN_TIMEOUT_MS } from './tracing-limits.ts';
@@ -12,7 +12,6 @@ import { TRACE_SHUTDOWN_TIMEOUT_MS } from './tracing-limits.ts';
 const SERVICE_NAME = 'agent-factory-worker';
 const SERVICE_NAME_KEY = 'service.name';
 const TRACE_ID_BYTES = 16;
-const TRACING_FAILED = 'tracing failed';
 
 // All zeros is the one value of this length OTel rejects.
 const randomTraceId = (): string => {

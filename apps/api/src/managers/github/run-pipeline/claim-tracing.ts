@@ -3,6 +3,7 @@ import type { Repo } from '../../../entities/repo.ts';
 import type { RunPorts } from '../../../entities/run-ports.ts';
 import {
   NO_CLAIM_TRACE,
+  TRACING_FAILED,
   guardedClaimTrace,
   type ClaimOutcome,
   type ClaimTrace,
@@ -10,8 +11,6 @@ import {
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
-
-const TRACING_FAILED = 'tracing failed';
 
 export const WORKER_ERROR_OUTCOME: ClaimOutcome = {
   status: 'worker_error',
@@ -66,7 +65,7 @@ export const startClaimTrace = ({
 };
 
 // Null is the lost lease: the run is no longer this worker's to report on.
-export const claimOutcomeOf = ({ run }: { run: Run | null }): ClaimOutcome => {
+const claimOutcomeOf = ({ run }: { run: Run | null }): ClaimOutcome => {
   if (run === null) {
     return { status: 'lease_lost', pullRequest: null, usage: null, usageState: null };
   }
@@ -92,4 +91,24 @@ export const claimOutcomeOf = ({ run }: { run: Run | null }): ClaimOutcome => {
       usageIncomplete,
     }),
   };
+};
+
+// Describing the outcome is tracing's work, so a throw here must not change the run: the claim is
+// reported as a worker error, which is all its trace then knows.
+export const claimOutcomeOrWorkerError = ({
+  run,
+  runId,
+  logger,
+}: {
+  run: Run | null;
+  runId: number;
+  logger: Logger;
+}): ClaimOutcome => {
+  try {
+    return claimOutcomeOf({ run });
+  } catch {
+    logger.warn({ runId }, TRACING_FAILED);
+
+    return WORKER_ERROR_OUTCOME;
+  }
 };
