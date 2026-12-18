@@ -7,6 +7,7 @@ import {
   effectiveMonthlyBudgetUsd,
   effectiveRunCapUsd,
   MIN_SESSION_RESERVATION_USD,
+  reservationLimit,
   sessionChargeUsd,
   sessionShareUsd,
 } from '../../src/entities/budget.ts';
@@ -75,6 +76,29 @@ describe('sessionShareUsd', () => {
     expect(sessionShareUsd({ capUsd: 2, chargedUsd: 1.75, sessionNumber: 3, maxSessions: 3 })).toBe(
       0.25,
     );
+  });
+});
+
+describe('sessionShareUsd past the last session', () => {
+  it('is null instead of a share over a zero or negative count of sessions left', () => {
+    expect(
+      sessionShareUsd({ capUsd: 2, chargedUsd: 0, sessionNumber: 4, maxSessions: 3 }),
+    ).toBeNull();
+    expect(
+      sessionShareUsd({ capUsd: 2, chargedUsd: 0, sessionNumber: 5, maxSessions: 3 }),
+    ).toBeNull();
+  });
+});
+
+describe('reservationLimit', () => {
+  it('is the run cap when the whole wanted share was reserved', () => {
+    expect(reservationLimit({ wantedUsd: 0.67, reservedUsd: 0.67 })).toBe('run_cap');
+  });
+  it('is the run cap when only the column scale cut the share', () => {
+    expect(reservationLimit({ wantedUsd: 2 / 3, reservedUsd: 0.666666 })).toBe('run_cap');
+  });
+  it('is the repo budget when less than the share was left', () => {
+    expect(reservationLimit({ wantedUsd: 0.67, reservedUsd: 0.5 })).toBe('repo_budget');
   });
 });
 
