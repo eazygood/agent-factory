@@ -18,6 +18,8 @@ describe('loadConfig', () => {
       apiToken: null,
       smeeUrl: null,
       headless: null,
+      tracing: null,
+      traceLinks: null,
     });
   });
 

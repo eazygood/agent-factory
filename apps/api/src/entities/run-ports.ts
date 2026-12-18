@@ -1,5 +1,6 @@
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
+import type { MeteredCall, RunTracingPort } from './run-tracing.ts';
 import type { WorkspacePort } from './workspace-port.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
@@ -146,9 +147,14 @@ export type GithubPort = {
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call
 // the model: `env` for its container, the `secrets` the log must scrub, and how the calls bill.
 // It throws for a run that already has a session. `close` returns the run's final totals and
-// throws for a run that has none. `onUsage` receives the running totals after each call.
+// throws for a run that has none. `onUsage` receives the running totals after each call, and
+// `onCall` then receives that call on its own.
 export type ModelAccessPort = {
-  open: (input: { runId: number; onUsage: (usage: ModelUsage) => void }) => {
+  open: (input: {
+    runId: number;
+    onUsage: (usage: ModelUsage) => void;
+    onCall: (call: MeteredCall) => void;
+  }) => {
     env: Record<string, string>;
     billing: 'api_key';
     secrets: string[];
@@ -187,4 +193,5 @@ export type RunPorts = {
   janitor: ContainerJanitorPort;
   mountCheck: MountCheckPort;
   log: RunLogPort;
+  tracing: RunTracingPort;
 };

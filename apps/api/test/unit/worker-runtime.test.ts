@@ -42,6 +42,7 @@ const PORT_NAMES = [
   'janitor',
   'mountCheck',
   'log',
+  'tracing',
 ];
 
 describe('createWorkerRuntime', () => {
@@ -85,7 +86,7 @@ describe('createWorkerRuntime', () => {
     expect(runtime.agent.name).toBe('simulated');
   });
 
-  it('wires the headless agent and all eight ports for AGENT=claude-headless', () => {
+  it('wires the headless agent and all nine ports for AGENT=claude-headless', () => {
     const runtime = create({ env: headlessEnv() });
 
     expect(runtime.agent).toMatchObject({ name: 'claude-headless', simulated: false });

@@ -30,6 +30,7 @@ flowchart TB
     DOCKER["Docker: agent and check containers"]
     MODEL["Model API: Anthropic or OpenRouter"]
     LOGS[("Workspaces directory: run.log")]
+    LANGFUSE["Langfuse: optional, local compose profile"]
     SKILL["Claude Code session: /factory skill"]
     MAN["Managers"]
     REPO["Repositories"]
@@ -48,6 +49,8 @@ flowchart TB
     PROXY -->|"real credential swapped in"| MODEL
     AGENT -->|"headless only"| LOGS
     R -->|"GET /api/runs/:runId/log"| LOGS
+    AGENT -->|"headless only, optional: one trace per run"| LANGFUSE
+    UI -->|"Open trace link"| LANGFUSE
     MAN --> REPO --> DB
 ```
 
@@ -57,7 +60,8 @@ CLI reaches the API over HTTP, as GitHub's webhook does (through `pnpm smee`, se
 (see [External agents](#external-agents)). The worker is its own process with its own pool. With
 `AGENT=claude-headless` it also drives Docker and GitHub (see
 [The headless agent](#the-headless-agent)) and runs the model proxy that meters each run's token
-use (see [Usage monitoring](#usage-monitoring)).
+use (see [Usage monitoring](#usage-monitoring)). If Langfuse is configured it also exports one trace
+per run to it (see [Tracing](#tracing)); the API only builds the link to the trace.
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
 `repo`, `ticket`, `errors`).
@@ -115,7 +119,8 @@ boundary, opens it, and hands the executor down.
   session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
   `agent-phase`, `agent-call`, `usage-saver` and `checks` (the sessions), `publish` and the
   `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
-  `repo-address`. `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`.
+  `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
+  `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`.
   (`webhook-manager` is not `intake-manager`, which is the generic intake; `run-pipeline` is not
   `run-manager`, which owns the `runs` table.)
 - **One import point.** `managers/index.ts` re-exports every manager as a namespace, and
@@ -439,16 +444,17 @@ sequenceDiagram
 - **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port                   | Does                                                                                                                            | Adapter                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/`        | `workspace-adapter.ts`                                                                                                                  |
-| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                              | `sandbox-adapter.ts`                                                                                                                    |
-| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates | `adapters/git/`: `git-adapter.ts`, `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`          |
-| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review             | `adapters/github/`: `github-app-adapter.ts`, `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts` |
-| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                     |
-| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                     | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                         |
-| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                           | `adapters/docker/`: `mount-check-adapter.ts`                                                                                            |
-| `RunLogPort`           | open the redacting run log                                                                                                      | `run-log-adapter.ts`                                                                                                                    |
+| Port                   | Does                                                                                                                            | Adapter                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/`        | `workspace-adapter.ts`                                                                                                                         |
+| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                              | `sandbox-adapter.ts`                                                                                                                           |
+| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates | `adapters/git/`: `git-adapter.ts`, `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`                 |
+| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review             | `adapters/github/`: `github-app-adapter.ts`, `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts`        |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                            |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                     | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                                |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                           | `adapters/docker/`: `mount-check-adapter.ts`                                                                                                   |
+| `RunLogPort`           | open the redacting run log                                                                                                      | `run-log-adapter.ts`                                                                                                                           |
+| `RunTracingPort`       | a new trace id (null when off), one `ClaimTrace` per claim, a bounded shutdown flush                                            | `adapters/tracing/`: `langfuse-tracing-adapter.ts`, `otel-run-tracing.ts`, `claim-trace.ts`, `trace-attributes.ts`, or `no-tracing-adapter.ts` |
 
 Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `adapters/docker/docker-adapter.ts`), and every container they
@@ -827,10 +833,14 @@ the worker's error.
 ### The model-access seam
 
 `ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model/model-access-adapter.ts`) is
-how a manager reaches the proxy. `open({ runId, onUsage })` is synchronous and returns the
+how a manager reaches the proxy. `open({ runId, onUsage, onCall })` is synchronous and returns the
 container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set), `billing` and
 `secrets: [standIn]`; `close({ runId })` returns the run's final totals. `ModelAccessHost` (`start`,
 `stop`) is the worker's own and no manager sees it.
+
+`onUsage` gets the running totals after each call. `onCall` then gets that call on its own, with its
+times, model, tokens and cost, and is how the claim's trace records a model call (see [The proxy hands
+calls over after metering](#the-proxy-hands-calls-over-after-metering)).
 
 `runAgentPhase` (`managers/github/run-pipeline/agent-phase.ts`) is the only caller, once per
 agent session and in this order:
@@ -986,7 +996,146 @@ the lease sweep.
   records `api_key`, OpenRouter's included.
 - **OpenRouter's own reported cost is not used.** A model with no price-table entry has an unknown
   cost, even though the provider's reply may state one.
-- **Tracing the agent's work** is a later milestone.
+
+## Tracing
+
+Tracing is optional and belongs to the worker. A headless worker with Langfuse settings exports one
+trace per run, so a run's sessions, model calls, checks and pull request can be read in one place,
+and the dashboard links to it. It only observes: nothing here changes what a run does, how long it
+takes or what the timeline says. Setting it up is in the README's
+[Tracing with Langfuse](../../README.md#tracing-with-langfuse).
+
+### The port
+
+`RunTracingPort` (`entities/run-tracing.ts`) is a run port like the others in
+[the table](#the-headless-agent): `newTraceId()` (null when tracing is off), `startClaim` (returns
+the claim's `ClaimTrace`) and `shutdown()`. A `ClaimTrace` has one method per fact the pipeline
+reports: `startSession`, `recordModelCall`, `recordSessionUsage`, `endSession`, `recordCheck`,
+`recordPublish` and `end`. Each takes typed fields (an id, a number, a date, a fixed label), never a
+record of strings, so what a trace can carry is fixed by the types and not by a caller.
+
+`adapters/tracing/` implements it with plain OpenTelemetry, not Langfuse's SDK, so the destination
+stays swappable: only the exporter's URL, its auth header and the attribute names are Langfuse's.
+
+| File                          | Does                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `no-tracing-adapter.ts`       | The default: no trace id, a `ClaimTrace` that does nothing.                                                                   |
+| `langfuse-tracing-adapter.ts` | OTLP over HTTP to `<LANGFUSE_BASE_URL>/api/public/otel/v1/traces`, Basic auth, in a `BatchSpanProcessor` with bounded queues. |
+| `otel-run-tracing.ts`         | The provider, new trace ids, and a shutdown that gives up after `TRACE_SHUTDOWN_TIMEOUT_MS`.                                  |
+| `claim-trace.ts`              | The spans of one claim.                                                                                                       |
+| `trace-attributes.ts`         | Every attribute a span can carry, by name: the allowlist below.                                                               |
+| `tracing-limits.ts`           | The queue, batch, delay and timeout bounds.                                                                                   |
+
+`worker-runtime.ts` picks the adapter: Langfuse when `config.tracing` is set (`LANGFUSE_BASE_URL` and
+both keys), the no-op otherwise, and puts it in `RunPorts.tracing`. The pipeline's hooks are in
+`managers/github/run-pipeline/`: `claim-tracing.ts` starts the claim's trace and turns the finished
+run into its outcome, `pipeline-manager.ts` wraps the whole claim and records the publication, and
+`session-loop.ts`, `agent-phase.ts` and `checks.ts` report the sessions, the usage and the checks.
+`startClaimTrace` returns the no-op trace when the run has no `trace_id`, whatever the port is, and
+wraps whatever it gets in `guardedClaimTrace`.
+
+### The trace
+
+One trace per run, named `run`, with the id in `runs.trace_id` (see [Trace id on
+runs](database.md#trace-id-on-runs)). Langfuse's own "session" field holds `owner/name#<issue>`, so
+one issue's runs are listed together; the code calls that the trace group, because "session"
+already means an agent session.
+
+```
+claim                 one per claim; a requeued run has several, as siblings
+  session             one per agent session: number, and kind first | restart | retry | repair
+    model call        one per metered call, typed as a Langfuse generation
+    check             one per check, with its configured name and outcome
+  publish             after the last session
+```
+
+- **Two spans stay open**, the claim's and the current session's. Model calls, checks and the
+  publication are recorded after the fact with their own start and end times, so a call's span
+  covers the upstream reply and a check's covers its container. A session that ends the run is left
+  open and closed by the claim's `end`.
+- **The claim's parent is a span that does not exist.** A trace id chosen in advance needs a parent
+  span id, so every claim hangs off one fixed remote id (`0123456789abcdef`). A requeued run's
+  claims are siblings under it, not a chain. Because that parent is missing, the claim also sends
+  `langfuse.internal.is_app_root: true`, the only thing that makes Langfuse v4 treat a span as the
+  trace's root, which its trace list filters on by default.
+- **Failures are errors with a fixed cause.** A failed check, a session that ends with a failure,
+  and a lost lease (on the session it cut short and on the claim) set `langfuse.observation.level`
+  to `ERROR` and `langfuse.observation.status_message` to `check_failed`, `session_failed` or
+  `lease_lost`, so Langfuse can filter and count them. The failure text stays in the session's
+  metadata, and the cause is never anything an agent wrote.
+- **Every span repeats the trace-level attributes** (name, trace group, `runId`, `ticketId`,
+  `issueNumber`, `runLogUrl`), because Langfuse v4 reads them from each span. `runLogUrl` is the
+  run's log on this machine, `http://localhost:<API_PORT>/api/runs/<id>/log`: the host is a constant
+  because the API only answers loopback hosts, and the log itself is where the detail lives.
+- **A claim ends with the run's status, `lease_lost` or `worker_error`.** The last is what a claim
+  that threw leaves, and the claim's `end` runs in a `finally`.
+
+### Costs
+
+A model call's cost is Langfuse's own cost field, from the factory's price table (`pricedCall` in
+`entities/model-usage.ts`, the one place a call is normalized and priced, so a trace and the
+dashboard cannot disagree). The totals for a session, a claim and the trace go in metadata only
+(`costUsd`, `costIncomplete`, `usageState`), so Langfuse does not add a call's cost into its own
+total twice.
+
+An unknown cost is never zero. A call with no price, or whose usage the meter could not read, carries
+no model name (given one, Langfuse would price it from its own table) and `metadata.cost = unknown`;
+unreadable usage is `metadata.usage = unknown`. `costIncomplete` is true for a session with an
+unknown call or lost final usage, and for a trace whose usage state is anything but `exact`.
+
+### The allowlist
+
+A span carries only ids, numbers, the pull request's number and url, the run log's url, the model id
+(only if it matches `MODEL_ID` after normalizing), check names, the fixed `RUN_FAILURES` texts and
+fixed labels (run status, usage state, session kind, check outcome, `unknown`). It never carries a
+prompt, a response, an issue's title or body, a diff, a patch path or any output or error text from
+the agent, git, GitHub or a check. Each attribute is written by name in `trace-attributes.ts`; no
+code spreads an object into a span or builds attributes from a record.
+`github-run-tracing-allowlist.test.ts` plants a fake secret in the issue's body, the agent's log,
+its final message and its errors and a failing check's output, and fails if the secret or the
+issue's title appears in any exported span. This is the [timeline's rule](#trust-boundaries) applied
+to a second destination.
+
+### The proxy hands calls over after metering
+
+The model proxy meters each call, adds it to the session's totals and calls `onUsage`; it then
+hands the call itself to `onCall` (`ModelAccessPort.open({ runId, onUsage, onCall })`), and the
+pipeline passes `ClaimTrace.recordModelCall` as that callback. The handoff is after metering and
+after `onUsage`, once the reply has been forwarded in full, so it is off the path the agent's bytes
+take. The call's end time is taken before either callback runs, so a slow one cannot stretch it.
+`onCall` has its own `try/catch`, which logs the fixed `model proxy call callback threw`: a failing
+sink changes nothing the agent sees and does not stop the usage totals.
+
+### Failure isolation
+
+Tracing may lose spans but never change a run.
+
+- **A throw is swallowed.** `guardedClaimTrace` wraps every `ClaimTrace` method: a throw logs the
+  fixed `tracing failed` (with the run id) and the run goes on. `startClaim` and `newTraceId` are
+  guarded the same way.
+- **An export failure logs a span count.** `trace export failed` carries how many spans, never the
+  error, which can quote the URL and the Authorization header. The result handed on has no error.
+- **The queue is bounded.** The `BatchSpanProcessor` holds `TRACE_QUEUE_MAX_SPANS` (2048) and drops
+  any span beyond that; it exports 256 at a time, every 2 seconds, and gives up on an export after
+  5 seconds.
+- **Shutdown is bounded.** `runHeadlessWorker` calls `ports.tracing.shutdown()` after the proxy has
+  stopped, so the last session's calls are in the flush, on the normal and the error path alike.
+  It waits at most `TRACE_SHUTDOWN_TIMEOUT_MS` (5 seconds), never rejects, and leaves no timer.
+- **Misconfiguration is refused, not ignored.** `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and
+  `LANGFUSE_SECRET_KEY` must be all set or all unset. A headless worker that has the base URL and
+  `LANGFUSE_PROJECT_ID` (what the API needs for links) but no keys stops at start with a fixed
+  message, because it would run untraced while the dashboard offered links. A base URL with
+  credentials, a query or a fragment, and a project id with anything but letters, digits, `-` and
+  `_`, are refused too, since both end up in a link. The secret key joins the worker's redaction
+  list and never reaches the agent's container or the proxy.
+
+### Trace links on the API
+
+The API never talks to Langfuse. With `LANGFUSE_BASE_URL` and `LANGFUSE_PROJECT_ID` set it builds
+`RunSummary.traceUrl = <base>/project/<project id>/traces/<trace id>` from the run's `trace_id`, and
+null when it has no configuration or the run has no trace id. The contract only accepts an `http` or
+`https` URL (a local Langfuse is plain `http`), which keeps a `javascript:` URL from becoming a link.
+The ticket page shows "Open trace" beside "View log" for a run that has one, in a new tab.
 
 ## Trust boundaries
 
@@ -1000,6 +1149,9 @@ commands, so the design assumes the agent's output is hostile.
   still spend through the proxy, so use a dedicated key with a low spend limit.
 - **Nothing the agent wrote reaches the timeline.** Messages are fixed (`RUN_FAILURES`, the PR
   number, a check's configured name). Everything else goes to the redacted run log.
+- **Nothing the agent wrote reaches a trace either.** A span carries ids, numbers, fixed labels and
+  check names from the allowlist in [Tracing](#the-allowlist), and links to the run log for the rest.
+  The Langfuse secret key stays in the worker, and the run log redacts it.
 - **Host check.** `hostGuardPlugin` (`plugins/host-guard.ts`) runs on every request, the webhook
   scope included, and answers 403 unless the `Host` header's hostname is `127.0.0.1`, `localhost`
   or `[::1]`. That closes DNS rebinding: a page on another origin that resolves its name to
@@ -1069,6 +1221,11 @@ commands, so the design assumes the agent's output is hostile.
 - **`runs.pull_request_number` has no index**; the outcome lookup scans it. Fine at this scale.
 - **The default branch is fetched from GitHub on every run**, because nothing stores
   `repos.default_branch`.
+- **A killed worker's open spans are never exported.** The claim's span and the current session's
+  are exported when they end, so a SIGKILL loses them, along with up to the last 2 seconds of
+  finished spans. The requeued run continues in the same trace and is marked cost-incomplete.
+- **Tracing has not run against a real Langfuse.** The tests use a fake receiver; the acceptance
+  list in [`testing.md`](testing.md#tracing-manual-acceptance) says what is still unconfirmed.
 - **Usage monitoring has its own deferred list**, [Deferred](#deferred): the model pin is advisory,
   there are no spend limits, and the agent's egress is not restricted.
 

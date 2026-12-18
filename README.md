@@ -2,7 +2,7 @@
 
 Agent Factory turns issues from connected GitHub repositories into tested, reviewed pull requests. A dashboard shows which agent owns each ticket, what it is doing, and when it needs your input.
 
-Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the simulated worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket. The headless worker (see [The headless agent](#the-headless-agent)) takes it, runs Claude Code in a Docker container, runs the repo's checks, pushes a branch and opens a pull request; merging or closing that pull request moves the ticket to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)).
+Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the simulated worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket. The headless worker (see [The headless agent](#the-headless-agent)) takes it, runs Claude Code in a Docker container, runs the repo's checks, pushes a branch and opens a pull request; merging or closing that pull request moves the ticket to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)). A headless worker can also export one trace per run to a local Langfuse, linked from the ticket page (see [Tracing with Langfuse](#tracing-with-langfuse)).
 
 Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md).
 
@@ -29,6 +29,7 @@ pnpm worker                            # a worker; run it in a second terminal f
 pnpm intake:sample                     # submit a sample issue; run it twice to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, whose simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
+pnpm tracing:up                        # optional: Langfuse on 127.0.0.1:3100, see "Tracing with Langfuse"
 ```
 
 Checks and tests:
@@ -229,3 +230,70 @@ Every ticket whose agent has started shows a usage line on its card, in the tabl
 - There is no spend limit: usage is shown, never capped. The model pin is advisory, because Claude Code can still send some calls to a smaller model, and the cost is the factory's own estimate. The rest is in [the usage monitoring's deferred list](docs/agent_docs/architecture.md#deferred).
 - The run log route needs no token; it is guarded by the loopback `Host` check and, in the log itself, the redaction. Run the API only on localhost.
 - One worker runs one run at a time; run more workers for more.
+
+## Tracing with Langfuse
+
+A headless worker can export one trace per run to a Langfuse on your machine. The ticket page then shows an "Open trace" link beside "View log". Tracing is off until you set the variables below, and a tracing outage never stops or slows a run: the worker logs a fixed message and carries on.
+
+A trace holds ids, numbers, model names, check names and fixed labels, nothing else: each claim, the agent sessions in it (first, restart, retry or repair), every metered model call with its tokens and cost, every check with its exit code, and the publication, with the pull request number and link on the claim. It never holds a prompt, a response, the issue's text, a diff or a log line; for those, the trace links to the run log on this machine. The shape and the rules are in [`architecture.md`](docs/agent_docs/architecture.md#tracing).
+
+The tests use a fake receiver. [The tracing acceptance](docs/agent_docs/testing.md#tracing-manual-acceptance) ran once against a real Langfuse (it passed; two items there need a person looking at Langfuse's web page). It lists what only a real Langfuse can show, and what to do when one of them fails.
+
+### Start Langfuse
+
+```bash
+pnpm tracing:up
+```
+
+Langfuse is the `tracing` profile in `compose.yaml`: its web server and worker, ClickHouse, MinIO, Redis and a Postgres of its own, separate from the factory's. Only this command starts it. `docker compose up -d --wait postgres` and the tests never do. The first start pulls several GB of images and runs Langfuse's database migrations before the web server answers; the command waits for every service to be healthy, and allows the web server about 10 minutes. Then open http://localhost:3100.
+
+On an 8 GiB Colima VM every service was healthy 16 s after the first start. On a 2 GiB VM it never got there (available memory fell from about 1.6 GB to about 0.1 GB within a minute and the attempt was stopped). If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
+
+Only the web server publishes a port, on `127.0.0.1:3100`; `LANGFUSE_PORT` in `.env` changes it, and `LANGFUSE_BASE_URL` below must then match. The passwords and secrets in `compose.yaml` are placeholders for an instance reachable from this machine only. Do not point anything on a network at it.
+
+#### Colima memory
+
+Langfuse needs about 4 GB of memory, and Colima's default VM has 2 GiB. When this was first tried on a 2 GiB VM, the web server and worker took it from about 1.6 GB available to about 0.1 GB within a minute of starting. Check the VM before the first start:
+
+```bash
+colima list                             # the MEMORY column
+colima stop && colima start --memory 8  # raise it; the setting is kept for later starts
+```
+
+Raising it restarts every container on the VM, the factory's Postgres included (its data is in a volume and survives), and stops the containers of any run in flight: do it with no worker running. Without Colima, check Docker Desktop's memory limit instead.
+
+### Create a project and keys
+
+Langfuse starts empty, and the compose file creates no project or keys, so each instance has its own.
+
+1. Open http://localhost:3100 and sign up. The account exists only in this Langfuse.
+2. Create an organization and a project.
+3. In the project's settings, copy the **Project ID**, then create an API key pair. Langfuse shows the secret key once.
+4. Add the four variables to `.env` (`.env.example` explains each):
+
+   | Variable              | Value                                                                                                                                                      |
+   | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `LANGFUSE_BASE_URL`   | `http://localhost:3100`. The worker exports to `<base>/api/public/otel/v1/traces`, and the API builds the trace links from it. A trailing slash is ignored |
+   | `LANGFUSE_PUBLIC_KEY` | The key pair's public key, read by the worker                                                                                                              |
+   | `LANGFUSE_SECRET_KEY` | The secret key, read by the worker. It never reaches the agent's container or the proxy, and the run log redacts it                                        |
+   | `LANGFUSE_PROJECT_ID` | The project id, read by the API: a link is `<base>/project/<project id>/traces/<trace id>`                                                                 |
+
+5. Restart `pnpm dev` and the worker: both read `.env` when they start.
+
+The worker needs the base URL and both keys, all or none; a partial set stops the process at start. The API needs the base URL and the project id. A headless worker that has the base URL and the project id but no keys also stops at start, because it would otherwise run untraced while the dashboard showed no links. A blank value counts as unset. The exporter also merges `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` from the worker's environment into the headers it sends to Langfuse (its own headers win), so do not leave them set in the shell that starts the worker. Only runs that start after this get a trace: an earlier run, a simulated run and a `/factory` run have no trace and no link. Unset all four and the links disappear; nothing else changes.
+
+### Stop it
+
+```bash
+pnpm tracing:down
+```
+
+This stops Langfuse and keeps its data; `pnpm tracing:up` starts it again with the same project and keys. Do not use `docker compose --profile tracing down` for it: services with no profile are always enabled, so it also removes the factory's Postgres container.
+
+### Known limits
+
+- The compose pins Langfuse v4.101.0 (its images come from `docker.langfuse.com`, not Docker Hub), in v4's default write mode, `events_only`. In that mode Langfuse's v1 read API for traces (`GET /api/public/traces/<id>`) answers 404; read a trace with `GET /api/public/v2/observations?traceId=<id>&fields=core,basic,time,model,usage,metadata,metrics`. v4's schema migrations cannot be undone, so moving an existing v3 volume to v4 is one way: back the volumes up first.
+- The claim span has a made-up remote parent, so it sends `langfuse.internal.is_app_root` to be the trace's root, which v4's trace list filters on by default. That attribute is Langfuse-internal and undocumented; if a future version drops it, a run's trace can vanish from the default list, and the dashboard's "Open trace" link still opens it. The API reports the claim as root; the list itself was not checked in Langfuse's web page.
+- A worker killed with SIGKILL never exports the spans still open (the claim and the session it was in), nor the last couple of seconds of finished ones. The requeued run continues in the same trace, whose cost carries a cost-incomplete marker, and the dashboard shows `at least`.
+- Langfuse being down costs spans, not runs: a worker queues up to 2048 spans and drops any beyond that, gives up on an export after 5 seconds, and a stop waits at most 5 seconds for the last flush.
+- A trace carries the factory's own cost estimate, from the same price table as the dashboard, not a price Langfuse works out. A call whose model is not in the table is sent with no cost and no model name, so Langfuse has nothing to price it from; the acceptance checks that it shows none.

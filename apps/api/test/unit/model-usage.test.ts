@@ -6,6 +6,7 @@ import {
   addCall,
   EMPTY_USAGE,
   MODEL_ID,
+  pricedCall,
   usageStateOf,
   type CallUsage,
   type UsageState,
@@ -156,6 +157,21 @@ describe('addCall', () => {
 
     expect(usage.models).toEqual(['claude-sonnet-5-5-20261101']);
     expect(usage.costUsd).toBeCloseTo(2);
+  });
+});
+
+describe('pricedCall', () => {
+  it('pricedCall normalizes and prices like addCall', () => {
+    const call = callOf({ model: 'anthropic/claude-sonnet-5.5', outputTokens: ONE_MILLION });
+    const unpriced = callOf({ model: 'gpt-6-luna' });
+    const invalid = callOf({ model: 'Claude Sonnet' });
+
+    expect(pricedCall({ call })).toEqual({
+      model: 'claude-sonnet-5-5',
+      costUsd: addCall({ usage: EMPTY_USAGE, call }).costUsd,
+    });
+    expect(pricedCall({ call: unpriced })).toEqual({ model: 'gpt-6-luna', costUsd: null });
+    expect(pricedCall({ call: invalid })).toEqual({ model: null, costUsd: null });
   });
 });
 

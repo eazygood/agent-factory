@@ -12,8 +12,8 @@ export const createModelAccess = ({
   proxy: ModelProxy;
   agentModel: string | null;
 }): ModelAccessPort => ({
-  open: ({ runId, onUsage }) => {
-    const session = proxy.openSession({ runId, onUsage });
+  open: ({ runId, onUsage, onCall }) => {
+    const session = proxy.openSession({ runId, onUsage, onCall });
 
     return {
       env: agentModel === null ? session.env : { ...session.env, [MODEL_ENV_NAME]: agentModel },

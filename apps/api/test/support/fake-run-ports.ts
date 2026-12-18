@@ -1,4 +1,5 @@
 import { exportPatchPaths } from '../../src/adapters/git/git-patch-paths.ts';
+import { createNoTracing } from '../../src/adapters/tracing/no-tracing-adapter.ts';
 import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
 import { redact } from '../../src/entities/redaction.ts';
 import type { RunLog } from '../../src/entities/run-log.ts';
@@ -178,6 +179,8 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         ...overrides.log,
       },
     }),
+    // Not wrapped: nothing records its calls, so a test that needs them overrides a method.
+    tracing: { ...createNoTracing(), ...overrides.tracing },
   };
 
   return {

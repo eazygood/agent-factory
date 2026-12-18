@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 
 import type { Run, RunLiveness } from '../entities/run.ts';
 import * as runClaimRepository from '../repositories/run-claim-repository.ts';
+import type { ClaimNextQueuedInput } from '../repositories/run-claim-repository.ts';
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
@@ -26,11 +27,9 @@ export const claimNextQueued = ({
   db,
   workerId,
   agent,
-}: {
-  db: Knex;
-  workerId: string;
-  agent: string;
-}): Promise<Run | null> => runClaimRepository.claimNextQueued({ db, workerId, agent });
+  traceId,
+}: ClaimNextQueuedInput): Promise<Run | null> =>
+  runClaimRepository.claimNextQueued({ db, workerId, agent, traceId });
 
 export const claimQueuedForAgent = ({
   db,

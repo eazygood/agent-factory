@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { LangfuseSettings } from '../adapters/tracing/langfuse-tracing-adapter.ts';
 import { WORKER_ID_PATTERN } from '../entities/container-labels.ts';
 import { HEADLESS_AGENT_NAME, SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
 import {
@@ -9,6 +10,14 @@ import {
   omitEmptyHeadlessVars,
 } from './headless.ts';
 import type { HeadlessConfig } from './headless.ts';
+import {
+  TRACING_ENV_SHAPE,
+  addTracingIssues,
+  omitEmptyTracingVars,
+  traceLinksConfig,
+  tracingConfig,
+} from './tracing.ts';
+import type { TraceLinksConfig } from './tracing.ts';
 
 const DEFAULT_DATABASE_URL = 'postgres://agent_factory:agent_factory@127.0.0.1:5432/agent_factory';
 const DEFAULT_API_HOST = '127.0.0.1';
@@ -47,6 +56,7 @@ const EnvSchema = z
     FACTORY_API_TOKEN: z.string().min(MIN_API_TOKEN_LENGTH).optional(),
     SMEE_URL: z.url({ protocol: /^https$/ }).optional(),
     ...HEADLESS_ENV_SHAPE,
+    ...TRACING_ENV_SHAPE,
   })
   // A secret without an owner (or the reverse) would leave intake half configured.
   .superRefine((env, ctx) => {
@@ -74,6 +84,7 @@ const EnvSchema = z
       });
     }
     addHeadlessIssues({ env, ctx });
+    addTracingIssues({ env, ctx });
   });
 
 export type AppConfig = {
@@ -89,6 +100,10 @@ export type AppConfig = {
   apiToken: string | null;
   smeeUrl: string | null;
   headless: HeadlessConfig | null;
+  // The worker's three Langfuse variables; null leaves tracing off.
+  tracing: LangfuseSettings | null;
+  // The API's two, for the links to a run's trace.
+  traceLinks: TraceLinksConfig | null;
 };
 
 const githubConfig = ({ parsed }: { parsed: z.infer<typeof EnvSchema> }): AppConfig['github'] => {
@@ -104,7 +119,7 @@ const githubConfig = ({ parsed }: { parsed: z.infer<typeof EnvSchema> }): AppCon
 };
 
 export const loadConfig = ({ env }: { env: NodeJS.ProcessEnv }): AppConfig => {
-  const parsed = EnvSchema.parse(omitEmptyHeadlessVars({ env }));
+  const parsed = EnvSchema.parse(omitEmptyHeadlessVars({ env: omitEmptyTracingVars({ env }) }));
 
   return {
     databaseUrl: parsed.DATABASE_URL,
@@ -119,5 +134,7 @@ export const loadConfig = ({ env }: { env: NodeJS.ProcessEnv }): AppConfig => {
     apiToken: parsed.FACTORY_API_TOKEN ?? null,
     smeeUrl: parsed.SMEE_URL ?? null,
     headless: headlessConfig({ env: parsed }),
+    tracing: tracingConfig({ env: parsed }),
+    traceLinks: traceLinksConfig({ env: parsed }),
   };
 };

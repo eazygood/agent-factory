@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import type { RunLog } from '../../../entities/run-log.ts';
 import type { CallLimits, RunPorts } from '../../../entities/run-ports.ts';
 import type { Repo } from '../../../entities/repo.ts';
+import type { ClaimTrace } from '../../../entities/run-tracing.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
 import type { ClaimedRun } from '../../worker-manager.ts';
@@ -17,7 +18,7 @@ export type WaitBeforeNextAttempt = (input: {
 
 // What one run needs at every stage. `runLog` starts as a log that discards every line and is
 // replaced once the workspace names the log's path, so a failure before that point has somewhere
-// harmless to write.
+// harmless to write. `trace` records the claim's spans, and records nothing when tracing is off.
 export type RunContext = {
   db: Knex;
   claim: ClaimedRun;
@@ -29,6 +30,7 @@ export type RunContext = {
   limits: CallLimits;
   logger: Logger;
   runLog: RunLog;
+  trace: ClaimTrace;
   waitBeforeNextAttempt: WaitBeforeNextAttempt;
 };
 

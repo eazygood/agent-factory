@@ -8,6 +8,7 @@ import {
   type ProxyCredential,
 } from '../../src/adapters/model/model-proxy.ts';
 import type { ModelUsage } from '../../src/entities/model-usage.ts';
+import type { MeteredCall } from '../../src/entities/run-tracing.ts';
 import type { Logger } from '../../src/types.ts';
 import { createFakeAnthropic, type FakeAnthropic } from './fake-anthropic.ts';
 
@@ -57,6 +58,9 @@ export const authHeadersFor = ({
 }): Record<string, string> =>
   kind === 'api_key' ? { 'x-api-key': standIn } : { authorization: `Bearer ${standIn}` };
 
+type UsageSink = Mock<(usage: ModelUsage) => void>;
+type CallSink = Mock<(call: MeteredCall) => void>;
+
 export type OpenedSession = {
   runId: number;
   env: Record<string, string>;
@@ -64,14 +68,15 @@ export type OpenedSession = {
   billing: 'api_key';
   baseUrl: string;
   authHeaders: Record<string, string>;
-  onUsage: Mock<(usage: ModelUsage) => void>;
+  onUsage: UsageSink;
+  onCall: CallSink;
 };
 
 export type ProxyHarness = {
   fake: FakeAnthropic;
   proxy: ModelProxy;
   logger: LoggerCapture;
-  open: (input?: { runId?: number; onUsage?: Mock<(usage: ModelUsage) => void> }) => OpenedSession;
+  open: (input?: { runId?: number; onUsage?: UsageSink; onCall?: CallSink }) => OpenedSession;
 };
 
 const running: { fake: FakeAnthropic; proxy: ModelProxy }[] = [];
@@ -111,13 +116,14 @@ export const startHarness = async ({
     fake,
     proxy,
     logger,
-    open: ({ runId = 1, onUsage = vi.fn<(usage: ModelUsage) => void>() } = {}) => {
-      const session = proxy.openSession({ runId, onUsage });
+    open: ({ runId = 1, onUsage = vi.fn(), onCall = vi.fn() } = {}) => {
+      const session = proxy.openSession({ runId, onUsage, onCall });
 
       return {
         ...session,
         runId,
         onUsage,
+        onCall,
         baseUrl: session.env.ANTHROPIC_BASE_URL ?? '',
         authHeaders: authHeadersFor({ kind: credential.kind, standIn: session.standIn }),
       };

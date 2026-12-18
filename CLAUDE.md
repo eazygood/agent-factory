@@ -13,6 +13,9 @@ run across claims. An issue keeps one branch and one pull request, and "Try agai
 queues a failed ticket onto them. A headless worker also checks the open pull request of each
 ticket in Review, and the dashboard badges one that conflicts with the default branch. The other real agent is a Claude Code session driven by the
 `/factory` skill in `skills/factory`. Everything the simulated agent does is labelled SIMULATED.
+With the opt-in `tracing` compose profile and the `LANGFUSE_*` variables, a headless worker exports one
+trace per run to a local Langfuse (ids, numbers and fixed labels only, never a prompt, a response or
+the issue's text), and the dashboard links to it.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -25,6 +28,8 @@ pnpm dev                               # api on :3000 + web on :5173 (Vite proxi
 pnpm worker                            # one worker; run it in a second terminal for two
 pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:1)
 AGENT=claude-headless pnpm worker      # the headless worker; needs the variables in .env.example
+pnpm tracing:up                        # opt-in: Langfuse on 127.0.0.1:3100 (needs ~4 GB in Colima; README, Tracing)
+pnpm tracing:down                      # stop it, keep its data; never `docker compose --profile tracing down`
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo

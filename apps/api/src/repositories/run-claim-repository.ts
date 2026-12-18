@@ -14,9 +14,10 @@ const REPO_IS_CONNECTED_SQL = `EXISTS (
 // on the same row; the status guard keeps a run from being claimed twice. The agent filter and the
 // session cap live inside the locking subquery, so a run that is not this worker's, or that used
 // up its sessions, is skipped and stays queued. An unreserved run (agent NULL) is the simulated
-// agent's alone.
+// agent's alone. COALESCE keeps the first claim's trace id, so every claim of a requeued run joins
+// one trace, and a claim without tracing (a null id) cannot erase it.
 const CLAIM_NEXT_QUEUED_SQL = `
-  UPDATE runs SET status = 'running', worker_id = ?, agent = ?,
+  UPDATE runs SET status = 'running', worker_id = ?, agent = ?, trace_id = COALESCE(trace_id, ?),
     claimed_at = clock_timestamp(), heartbeat_at = clock_timestamp(),
     claim_count = claim_count + 1, sessions_started = sessions_started + 1
   WHERE status = 'queued' AND id = (
@@ -28,18 +29,23 @@ const CLAIM_NEXT_QUEUED_SQL = `
     FOR UPDATE SKIP LOCKED LIMIT 1)
   RETURNING *`;
 
+export type ClaimNextQueuedInput = {
+  db: DbExecutor;
+  workerId: string;
+  agent: string;
+  traceId: string | null;
+};
+
 export const claimNextQueued = async ({
   db,
   workerId,
   agent,
-}: {
-  db: DbExecutor;
-  workerId: string;
-  agent: string;
-}): Promise<Run | null> => {
+  traceId,
+}: ClaimNextQueuedInput): Promise<Run | null> => {
   const result = await db.raw<{ rows: RunRow[] }>(CLAIM_NEXT_QUEUED_SQL, [
     workerId,
     agent,
+    traceId,
     agent,
     agent,
     MAX_AGENT_SESSIONS,

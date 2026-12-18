@@ -39,7 +39,11 @@ const openAccess = ({
   onUsage: (usage: ModelUsage) => void;
 }): ModelAccess | null => {
   try {
-    return ctx.ports.modelAccess.open({ runId: ctx.claim.run.id, onUsage });
+    return ctx.ports.modelAccess.open({
+      runId: ctx.claim.run.id,
+      onUsage,
+      onCall: ctx.trace.recordModelCall,
+    });
   } catch (error: unknown) {
     reportError({ ctx, what: 'model access', error });
 
@@ -99,6 +103,7 @@ const saveFinalUsage = async ({
 }): Promise<void> => {
   const final = await closeAccess({ ctx });
 
+  ctx.trace.recordSessionUsage({ usage: final });
   await drain();
 
   if (final === null) {

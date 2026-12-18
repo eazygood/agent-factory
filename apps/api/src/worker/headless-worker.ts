@@ -49,10 +49,11 @@ const stopProxyAfter = async ({ proxy, logger }: { proxy: ModelAccessHost; logge
 };
 
 // Claims only the headless agent's runs, one at a time. The model proxy starts before the first
-// claim and stops last, after the run in flight has closed its session and stored its usage.
+// claim and stops after the run in flight has closed its session and stored its usage; only the
+// trace flush comes after it.
 // Resolves after the run in flight has reached a final state and its last lease renewal, the
-// sweeps and the proxy have settled: nothing here outlives the call, so the caller can close the
-// database straight afterwards.
+// sweeps, the proxy and the trace flush have settled: nothing here outlives the call, so the
+// caller can close the database straight afterwards.
 export const runHeadlessWorker = async ({
   db,
   ports,
@@ -77,7 +78,12 @@ export const runHeadlessWorker = async ({
   intervals: HeadlessIntervals;
 }): Promise<void> => {
   const workNext = async (): Promise<boolean> => {
-    const claim = await workerManager.claimNextRun({ db, workerId, agent });
+    const claim = await workerManager.claimNextRun({
+      db,
+      workerId,
+      agent,
+      traceId: ports.tracing.newTraceId(),
+    });
 
     if (!claim) {
       return false;
@@ -114,12 +120,19 @@ export const runHeadlessWorker = async ({
 
   await startProxy({ proxy });
 
+  // The traces flush after the proxy stops, so the last session's calls are in them. The flush is
+  // bounded and never rejects, so a hanging Langfuse cannot hold the exit.
   try {
     await work();
   } catch (error: unknown) {
     await stopProxyAfter({ proxy, logger });
+    await ports.tracing.shutdown();
     throw error;
   }
 
-  await proxy.stop();
+  try {
+    await proxy.stop();
+  } finally {
+    await ports.tracing.shutdown();
+  }
 };

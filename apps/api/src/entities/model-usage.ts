@@ -40,9 +40,23 @@ export const EMPTY_USAGE: ModelUsage = {
   costUsd: 0,
 };
 
+// The one place a call's model id is normalized, checked against MODEL_ID and priced, so the
+// dashboard's totals and a trace's call spans never disagree. The id is normalized before MODEL_ID
+// tests it: a slug such as `anthropic/claude-opus-5.5` becomes `claude-opus-5-5`; a dated id keeps
+// its date. An id that fails the check is null, and so is the cost of a model with no price.
+export const pricedCall = ({
+  call,
+}: {
+  call: CallUsage;
+}): { model: string | null; costUsd: number | null } => {
+  const normalized = call.model === null ? null : normalizeModelId({ model: call.model });
+  const model = normalized !== null && MODEL_ID.test(normalized) ? normalized : null;
+
+  return { model, costUsd: priceCall({ call: { ...call, model } }) };
+};
+
 // A null call is one whose usage could not be read: it adds no tokens, only the count.
-// The model id is normalized before MODEL_ID tests it, and listed in that form: a slug such as
-// `anthropic/claude-opus-5.5` lists as `claude-opus-5-5`; a dated id keeps its date.
+// The model is listed in the form `pricedCall` gives it.
 export const addCall = ({
   usage,
   call,
@@ -54,9 +68,7 @@ export const addCall = ({
     return { ...usage, unknownCalls: usage.unknownCalls + 1 };
   }
 
-  const normalized = call.model === null ? null : normalizeModelId({ model: call.model });
-  const model = normalized !== null && MODEL_ID.test(normalized) ? normalized : null;
-  const price = priceCall({ call: { ...call, model } });
+  const { model, costUsd: price } = pricedCall({ call });
   const listed = model === null || usage.models.includes(model) ? [] : [model];
 
   return {

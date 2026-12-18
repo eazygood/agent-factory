@@ -63,6 +63,8 @@ export const createModelProxy = ({
       return;
     }
 
+    const startedAt = new Date();
+
     await forwardUpstream({
       res,
       options: {
@@ -79,7 +81,7 @@ export const createModelProxy = ({
       metered: route.metered,
       timeoutMs: upstreamTimeoutMs,
       logger,
-      onCall: (call) => sessions.record({ runId, call }),
+      onCall: (call) => sessions.record({ runId, call, startedAt }),
     });
   };
 
@@ -164,12 +166,12 @@ export const createModelProxy = ({
     boundPort = address.port;
   };
 
-  const openSession: ModelProxy['openSession'] = ({ runId, onUsage }) => {
+  const openSession: ModelProxy['openSession'] = ({ runId, onUsage, onCall }) => {
     if (boundPort === undefined) {
       throw new Error('The model proxy is not started');
     }
 
-    const standIn = sessions.open({ runId, onUsage });
+    const standIn = sessions.open({ runId, onUsage, onCall });
     const baseUrl = `http://${hostForUrl({ host: connectHost })}:${boundPort}`;
 
     return {

@@ -69,7 +69,9 @@ describe('model proxy sessions', () => {
       DISABLE_TELEMETRY: '1',
     });
     expect(JSON.stringify(one.env)).not.toContain(REAL_API_KEY);
-    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn() })).toThrow(/already open/i);
+    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() })).toThrow(
+      /already open/i,
+    );
     await expect(proxy.closeSession({ runId: ORPHAN_RUN })).rejects.toThrow(/no open session/i);
   });
 
@@ -113,7 +115,9 @@ describe('model proxy sessions', () => {
       logger: loggerCapture(),
     });
 
-    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn() })).toThrow(/not started/i);
+    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() })).toThrow(
+      /not started/i,
+    );
   });
 
   it('puts connectHost, bracketed when it is an IPv6 address, into ANTHROPIC_BASE_URL', async () => {
@@ -130,7 +134,7 @@ describe('model proxy sessions', () => {
 
       await proxy.start();
 
-      const { env } = proxy.openSession({ runId: 1, onUsage: vi.fn() });
+      const { env } = proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() });
 
       expect(env.ANTHROPIC_BASE_URL).toMatch(
         new RegExp(`^http://${expected.replace(/[[\]]/g, '\\$&')}:\\d+$`),

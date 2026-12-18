@@ -49,13 +49,16 @@ export const capturingLogger = (): CapturingLogger => {
 };
 
 // A connected repo with an installation, the checks a test names, and a queued headless run
-// claimed by WORKER, so it is `running` with a heartbeat as the real worker leaves it.
+// claimed by WORKER, so it is `running` with a heartbeat as the real worker leaves it. A claim
+// with a `traceId` is one a worker with tracing on made.
 export const claimConfiguredRun = async ({
   db,
   checks = [TESTS_CHECK],
+  traceId = null,
 }: {
   db: Knex;
   checks?: RepoCheck[];
+  traceId?: string | null;
 }): Promise<ClaimedRun> => {
   const repo = await seedConfigRepo({ db });
 
@@ -68,7 +71,7 @@ export const claimConfiguredRun = async ({
     },
   });
 
-  const claim = await claimNextRun({ db, workerId: WORKER, agent: headlessAgent() });
+  const claim = await claimNextRun({ db, workerId: WORKER, agent: headlessAgent(), traceId });
 
   return claim!;
 };
@@ -142,6 +145,8 @@ export const runScenario = async ({
   title,
   agent,
   waitBeforeNextAttempt,
+  traceId,
+  logger,
 }: {
   db: Knex;
   ports?: PortOverrides;
@@ -149,8 +154,10 @@ export const runScenario = async ({
   title?: string;
   agent?: CodingAgent;
   waitBeforeNextAttempt?: WaitBeforeNextAttempt;
+  traceId?: string;
+  logger?: Logger;
 }) => {
-  const claim = await claimConfiguredRun({ db, checks });
+  const claim = await claimConfiguredRun({ db, checks, traceId });
   const fake = fakeRunPorts(
     title === undefined
       ? ports
@@ -159,7 +166,7 @@ export const runScenario = async ({
           github: { fetchIssue: () => Promise.resolve({ ...ISSUE, title }), ...ports?.github },
         },
   );
-  const run = await runHeadless({ db, claim, fake, agent, waitBeforeNextAttempt });
+  const run = await runHeadless({ db, claim, fake, agent, logger, waitBeforeNextAttempt });
   const events = await readEvents({ db, ticketId: claim.ticket.id });
 
   return { claim, fake, run, events, branch: `factory/issue-${ISSUE_NUMBER}` };

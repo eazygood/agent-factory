@@ -44,6 +44,7 @@ const RUN = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  traceUrl: null,
   sessionsStarted: 1,
   usage: USAGE,
 };

@@ -18,7 +18,7 @@ export const RunLinks = ({ run }: { run: RunSummary }) => {
   const showLog = failed && run.hasLog;
   const workspacePath = failed ? run.workspacePath : null;
 
-  if (run.pullRequestUrl === null && !showLog && workspacePath === null) {
+  if (run.pullRequestUrl === null && !showLog && run.traceUrl === null && workspacePath === null) {
     return null;
   }
 
@@ -32,6 +32,11 @@ export const RunLinks = ({ run }: { run: RunSummary }) => {
       {showLog && (
         <a href={apiPaths.runLog({ runId: run.id })} target="_blank" rel="noopener noreferrer">
           {runLinks.viewLog}
+        </a>
+      )}
+      {run.traceUrl && (
+        <a href={run.traceUrl} target="_blank" rel="noopener noreferrer">
+          {runLinks.openTrace}
         </a>
       )}
       {workspacePath !== null && <WorkspacePath key={run.id} path={workspacePath} />}

@@ -34,6 +34,7 @@ const SIMULATED_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  traceUrl: null,
   sessionsStarted: 0,
   usage: null,
 };
@@ -47,6 +48,7 @@ const HEADLESS_RUN: RunSummary = {
   pullRequestUrl: null,
   workspacePath: null,
   hasLog: false,
+  traceUrl: null,
   sessionsStarted: 0,
   usage: null,
 };

@@ -23,6 +23,7 @@ export type RunRow = {
   pull_request_url: string | null;
   workspace_path: string | null;
   log_path: string | null;
+  trace_id: string | null;
   // integer, text[] and boolean, none of them nullable, so pg returns them as they are.
   sessions_started: number;
   claim_count: number;
@@ -90,6 +91,7 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   pullRequestUrl: row.pull_request_url,
   workspacePath: row.workspace_path,
   logPath: row.log_path,
+  traceId: row.trace_id,
   sessionsStarted: row.sessions_started,
   claimCount: row.claim_count,
   pushedCommits: row.pushed_commits,

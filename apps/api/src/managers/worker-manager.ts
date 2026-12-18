@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 
 import { withTransaction } from '../adapters/postgres-adapter.ts';
-import { FIRST_SESSION_BRIEF } from '../entities/coding-agent.ts';
+import { SIMULATED_AGENT_INPUT } from '../entities/coding-agent.ts';
 import type { AgentOutcome, AgentStep, CodingAgent } from '../entities/coding-agent.ts';
 import type { Run } from '../entities/run.ts';
 import type { Ticket } from '../entities/ticket.ts';
@@ -18,15 +18,22 @@ export const claimNextRun = ({
   db,
   workerId,
   agent,
+  traceId = null,
 }: {
   db: Knex;
   workerId: string;
   agent: CodingAgent;
+  traceId?: string | null;
 }): Promise<ClaimedRun | null> =>
   withTransaction({
     db,
     callback: async (trx) => {
-      const run = await runManager.claimNextQueued({ db: trx, workerId, agent: agent.name });
+      const run = await runManager.claimNextQueued({
+        db: trx,
+        workerId,
+        agent: agent.name,
+        traceId,
+      });
 
       if (!run) {
         return null;
@@ -55,17 +62,6 @@ export const claimNextRun = ({
       return { run, ticket };
     },
   });
-
-// The simulated agent has no checkout, cannot be stopped, writes no log and is always on its
-// first session, so it gets inert stand-ins.
-const SIMULATED_AGENT_INPUT = {
-  brief: FIRST_SESSION_BRIEF,
-  workspacePath: null,
-  signal: new AbortController().signal,
-  env: {},
-  controlPath: null,
-  writeLog: (): void => undefined,
-};
 
 const AGENT_ERROR_OUTCOME: AgentOutcome = {
   status: 'failed',
