@@ -54,6 +54,37 @@ describe('a session whose settle throws is settled again, so its reservation is 
     expect(repo.budgetReservedUsd).toBe(0);
   });
 
+  it('a settle that committed but threw is retried and changes nothing the second time', async () => {
+    const realSettle = budgetManager.settleSession;
+    const settle = vi
+      .spyOn(budgetManager, 'settleSession')
+      .mockImplementationOnce(async (input) => {
+        await realSettle(input);
+
+        throw new Error(DATABASE_FAILURE);
+      });
+    const modelAccess = scriptedModelAccess({
+      closes: [closedWith({ costUsd: SESSION_COST_USD })],
+    });
+    const { claim, run } = await runScenario({
+      db,
+      ports: { modelAccess },
+      waitBeforeNextAttempt: recordingWaits().waitBeforeNextAttempt,
+    });
+    const { run: runBudget, repo } = await readBudget({
+      db,
+      runId: claim.run.id,
+      repoId: claim.ticket.repoId,
+    });
+
+    expect(run?.status).toBe('succeeded');
+    expect(settle).toHaveBeenCalledTimes(2);
+    expect(runBudget.chargedUsd).toBe(SESSION_COST_USD);
+    expect(runBudget.reservation).toBeNull();
+    expect(repo.budgetSpentUsd).toBe(SESSION_COST_USD);
+    expect(repo.budgetReservedUsd).toBe(0);
+  });
+
   it('a settle that throws every time gives up after its attempts and the phase still returns', async () => {
     const settle = vi
       .spyOn(budgetManager, 'settleSession')

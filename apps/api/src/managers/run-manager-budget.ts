@@ -6,8 +6,9 @@ import * as runBudgetRepository from '../repositories/run-budget-repository.ts';
 
 type Lease = { db: Knex; runId: number; workerId: string };
 
-// Fenced like the other lease writes: null means this worker no longer owns a running run. They
-// run inside the caller's transaction, next to the write on the repo's counters.
+// Fenced like the other lease writes: null means this worker no longer owns a running run, or, for
+// `recordCharge`, that the reservation was already settled. They run inside the caller's
+// transaction, next to the write on the repo's counters.
 export const snapshotRunCap = ({
   db,
   runId,

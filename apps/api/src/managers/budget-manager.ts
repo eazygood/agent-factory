@@ -113,8 +113,9 @@ export const reserveSession = async ({
   }
 };
 
-// False means the lease is lost: the charge is fenced, and the repo is released only after it
-// lands, so nothing was written.
+// False means the lease is lost, or this reservation was already settled (a retry after a commit
+// whose reply was lost). Either way nothing was written: the repo is released only after the charge
+// lands.
 export const settleSession = ({
   db,
   runId,

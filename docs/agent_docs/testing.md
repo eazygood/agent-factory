@@ -672,14 +672,16 @@ Integration tests (Postgres):
   reserved below 0 and leaves another month alone; two reserves at once never exceed the budget, and
   a reserve that waited on the row lock sees what the holder committed.
 - `run-budget.test.ts`: a run starts uncapped and uncharged; the first cap snapshot is kept;
-  reservation and charge round-trip and charges add up; a lost lease and a finished run are not
-  written; `chargeExpiredReservation` charges the whole reservation once, and a run with none open,
-  or no longer running, is left alone.
+  reservation and charge round-trip and charges add up; a charge with no open reservation, a lost
+  lease and a finished run are not written; `chargeExpiredReservation` charges the whole
+  reservation once, and a run with none open, or no longer running, is left alone.
 - `budget-manager-reserve.test.ts`, `budget-manager-settle.test.ts`: a session's reserve is its share,
   or the repo's remainder marked `repo_budget`; `run_cap_used`, `repo_budget_used` and `lease_lost`
   leave nothing reserved; a second reserve over an open one throws; two runs at once cannot exceed
   the repo budget; a settle charges the run and moves the repo, and writes nothing once the lease is
-  lost; the sweep's settle releases the repo, and refuses a run read before its reservation opened.
+  lost; a second settle of one reservation returns false and leaves the run's charge, the repo's
+  spent and another run's reserved as they were; the sweep's settle releases the repo, and refuses
+  a run read before its reservation opened.
 - `run-lease-budget.test.ts`: the sweep charges a dead worker's open reservation and releases the
   repo when it requeues a run and when it gives up on one; the restart claim still has room to
   reserve; a stalled owner's late settle is refused, so the sweep's charge stands; the charge rolls
@@ -693,8 +695,9 @@ Integration tests (Postgres):
   settled once (two sessions charged what they cost, nothing left reserved); a session whose model
   access never opened is charged nothing, one whose close failed is charged its whole reservation,
   and an agent that throws is charged what its session cost; a lease lost after the reserve leaves
-  the reservation to the sweep; a settle that throws once is retried and charges exactly once, and
-  one that throws every time gives up after its attempts and the phase still returns.
+  the reservation to the sweep; a settle that throws once is retried and charges exactly once, one
+  that committed before it threw is retried and changes nothing the second time, and one that
+  throws every time gives up after its attempts and the phase still returns.
 - `repo-config-budget-routes.test.ts`, `repo-config-budget-limits.test.ts`: the PATCH sets and
   resets a cap and a budget (null is the default), changes one field and leaves the other, the
   allowlist and the checks alone, and takes all of them in one request; the accepted range is

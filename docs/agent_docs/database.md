@@ -335,8 +335,8 @@ holds the repo row's lock, so two workers cannot both see $1 left and both take 
 never checked against `runs.cost_usd`, which can be a lower bound or null, and a run's cap is
 checked against `runs.budget_charged_usd`. Summing `budget_charged_usd` over a repo's runs does not
 have to match the counters, by design: the counters hold the current month only and reset at the
-first reserve of the next; a settle that finds the month changed charges the run and not the repo;
-and a repeated settle's release is clamped at 0 on the repo. Do not repair one from the other.
+first reserve of the next; and a settle that finds the month changed charges the run and not the
+repo. Do not repair one from the other.
 
 | Column                  | Table   | Why it exists                                                                                                                                                                                                                 |
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -363,9 +363,10 @@ The writes:
   reservation (the share, cut to the month's remainder, truncated to 6 decimals), refuse it under
   $0.25, and set the counters, resetting them first when the month changed. No row back means the
   repo has no room.
-- `snapshotRunCap`, `recordReservation` and `recordCharge` are fenced like every run write, through
-  `updateOwned`. `recordCharge` adds to `budget_charged_usd` in SQL and clears the three
-  reservation columns together.
+- `snapshotRunCap` and `recordReservation` are fenced like every run write, through `updateOwned`.
+  `recordCharge` is fenced the same way and also requires an open reservation
+  (`budget_reserved_usd IS NOT NULL`), so a second settle of one reservation matches nothing. It
+  adds to `budget_charged_usd` in SQL and clears the three reservation columns together.
 - `releaseBudget` adds the charge to `budget_spent_usd` and takes the reservation off
   `budget_reserved_usd` (never below 0), `WHERE id = ? AND budget_month = ?`.
 - `chargeExpiredReservation` is the one budget write that is not fenced on the worker. The lease
@@ -374,9 +375,7 @@ The writes:
   settle that raced it from being charged twice.
 
 A reserve and a settle each run in one transaction that locks the run row, then the repo row. The
-transaction is what keeps a run's open reservation and its repo's `budget_reserved_usd` in step. The
-one way they part is a settle retried after a commit whose acknowledgement was lost (see
-[Known limits of the budgets](architecture.md#known-limits-of-the-budgets)).
+transaction is what keeps a run's open reservation and its repo's `budget_reserved_usd` in step.
 
 ## Trace id on runs
 

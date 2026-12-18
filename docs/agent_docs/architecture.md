@@ -702,7 +702,8 @@ A headless run belongs to the worker that claimed it only while it keeps proving
   `recordBranch`, `recordPullRequest`, `finishFenced`, `incrementSessionsFenced`,
   `appendPushedCommit`, the three usage writes (`recordAgentStart`, `recordUsage`,
   `recordFinalUsage`) and the three budget writes (`snapshotRunCap`, `recordReservation`,
-  `recordCharge`), all through one `updateOwned` helper in `run-fenced-update.ts`. A run's
+  `recordCharge`), all through one `updateOwned` helper in `run-fenced-update.ts` except that
+  `recordCharge` also needs an open reservation, so it is its own query. A run's
   session events are fenced too: `confirmLease` and the event are written in one transaction, so a
   worker whose run the sweep requeued cannot add to its timeline. No row means the lease is lost: the
   write returns null, and the worker stops without recording anything, because whoever took the run
@@ -1129,8 +1130,8 @@ when under $0.25 is left. A run's summary carries `runCapUsd`, the snapshot, and
 has not reserved. The dashboard shows a budget strip above the columns, one row per repo (every
 repo, whatever the filter), and a run-cap meter on the card and the timeline header: the run's
 own cost against its cap, `≥` when the cost is a lower bound, "cost unknown" with no bar when it is
-null. Both read the metered cost, not the charge, so a settled overshoot can show past the bar's
-end.
+null. The strip reads the repo's settled charges; the meter reads the current run's own metered
+cost, not its charge, so a settled overshoot can show past the bar's end.
 
 ### Known limits of the budgets
 
@@ -1153,11 +1154,9 @@ end.
   and a late settle in the old month matches nothing). If the run goes on to another session, its
   reserve throws "already has a reservation", which the pipeline does not catch. The log has the
   failed attempts.
-- **A settle whose commit was lost is charged twice.** The retry after an ambiguous commit (it
-  landed, the acknowledgement did not) is not guarded by "the reservation is still open", so it
-  adds the charge to the run and the repo's spent again. It also releases the repo's reserved a
-  second time, clamped at 0, which can take one reservation's worth off other runs' open
-  reservations. The spent figure errs high, the reserved figure low.
+- **A settle whose commit was lost changes nothing the second time.** The charge matches only
+  while the run's reservation is open, so a settle retried after a lost acknowledgement changes
+  nothing.
 - **A session that crosses a month's end is counted in neither month.** Its settle finds the repo's
   month changed and writes nothing to the repo; the run's own `budget_charged_usd` still has it.
 - **The factory's own price table is the measure.** A cost is an estimate, and a model it cannot

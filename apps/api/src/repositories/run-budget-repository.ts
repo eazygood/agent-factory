@@ -46,22 +46,26 @@ export const recordReservation = ({
     },
   });
 
-// The sum is taken by the database, so two writes cannot lose one another's charge.
-export const recordCharge = ({
+// The sum is taken by the database, so two writes cannot lose one another's charge. It matches only
+// while the reservation is open, so a settle retried after a commit whose reply was lost matches
+// nothing and charges nothing.
+export const recordCharge = async ({
   db,
   runId,
   workerId,
   chargeUsd,
-}: Lease & { chargeUsd: number }): Promise<Run | null> =>
-  updateOwned({
-    db,
-    runId,
-    workerId,
-    changes: {
+}: Lease & { chargeUsd: number }): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId, status: 'running', worker_id: workerId })
+    .whereNotNull('budget_reserved_usd')
+    .update({
       budget_charged_usd: db.raw('budget_charged_usd + ?', [chargeUsd]),
       ...NO_RESERVATION,
-    },
-  });
+    })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};
 
 // The one budget write that is not fenced on the worker: the lease sweep calls it for a run whose
 // worker is gone and cannot settle. Matching only while a reservation is open keeps a settle that

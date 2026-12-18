@@ -12,13 +12,25 @@ import { OTHER_WORKER } from '../support/run-lease-fixtures.ts';
 
 const FIRST_SESSION = 1;
 const CHARGE_USD = 0.05;
+const SECOND_ISSUE = 13;
+const SECOND_WORKER = 'headless-c3d5';
 
 describe('settling a session', () => {
   const db = useMigratedDatabase();
   const month = currentBudgetMonth({ now: new Date() });
 
-  const reserved = async (): Promise<{ run: BudgetRun; reservation: SessionReservation }> => {
-    const run = await startBudgetRun({ db });
+  const reserved = async ({
+    number,
+    workerId,
+  }: { number?: number; workerId?: string } = {}): Promise<{
+    run: BudgetRun;
+    reservation: SessionReservation;
+  }> => {
+    const run = await startBudgetRun({
+      db,
+      ...(number && { number }),
+      ...(workerId && { workerId }),
+    });
     const result = await budgetManager.reserveSession({
       db,
       runId: run.runId,
@@ -65,6 +77,20 @@ describe('settling a session', () => {
       budgetSpentUsd: CHARGE_USD,
       budgetReservedUsd: 0,
     });
+  });
+
+  it("a second settle of the same reservation changes neither the run nor the repo's counters", async () => {
+    const { run, reservation } = await reserved();
+    const other = await reserved({ number: SECOND_ISSUE, workerId: SECOND_WORKER });
+
+    expect(await settle({ run, reservation })).toBe(true);
+    expect(await settle({ run, reservation })).toBe(false);
+
+    const { run: runBudget, repo } = await readBudget({ db, ...run });
+
+    expect(runBudget.chargedUsd).toBe(CHARGE_USD);
+    expect(repo.budgetSpentUsd).toBe(CHARGE_USD);
+    expect(repo.budgetReservedUsd).toBe(other.reservation.reservedUsd);
   });
 
   it('returns false and writes nothing once the lease is lost', async () => {

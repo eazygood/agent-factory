@@ -88,6 +88,14 @@ describe('run budget writes', () => {
     expect(charged?.budget.chargedUsd).toBe(CHARGE_USD + RESERVED_USD);
   });
 
+  it('a charge with no open reservation writes nothing', async () => {
+    const lease = await owner();
+    const before = await readRunRow({ db, runId: lease.runId });
+
+    expect(await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD })).toBeNull();
+    expect(await readRunRow({ db, runId: lease.runId })).toEqual(before);
+  });
+
   it('a lost lease writes nothing', async () => {
     const lease = await reservedOwner();
     const before = await readRunRow({ db, runId: lease.runId });

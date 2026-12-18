@@ -41,7 +41,8 @@ export const reserveStopOf = ({ refused }: { refused: ReserveRefused }): BudgetS
 
 // Never throws: it runs in a `finally`, where an error would hide the session's own result. A
 // `final` of null is a session whose usage is unknown, which is charged its whole reservation.
-// Only a throw is tried again: the settle is one transaction, so a failed attempt wrote nothing.
+// Only a throw is tried again: the settle is one transaction, and one that committed before its
+// reply was lost matches nothing the second time.
 export const settleForSession = async ({
   ctx,
   reservation,
@@ -54,7 +55,8 @@ export const settleForSession = async ({
   const chargeUsd = sessionChargeUsd({ reservedUsd: reservation.reservedUsd, final });
 
   for (let attemptNumber = 1; attemptNumber <= SETTLE_ATTEMPTS; attemptNumber += 1) {
-    // A false is a lost lease: nothing was written, and the sweep charges the reservation.
+    // A false is a lost lease (the sweep charges the reservation) or a reservation an earlier
+    // attempt already settled: nothing was written.
     const settled = await settle({
       ctx,
       what: 'budget settle',
