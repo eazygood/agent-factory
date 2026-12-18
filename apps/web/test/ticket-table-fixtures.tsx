@@ -36,6 +36,7 @@ const SIMULATED_RUN: RunSummary = {
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
+  runCapUsd: null,
   usage: null,
 };
 
@@ -50,6 +51,7 @@ const HEADLESS_RUN: RunSummary = {
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
+  runCapUsd: null,
   usage: null,
 };
 

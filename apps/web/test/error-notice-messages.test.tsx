@@ -6,13 +6,14 @@ import { BoardScreen } from '../src/features/board/BoardScreen.tsx';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
+import { buildRepoView } from './repo-fixtures.ts';
 
 const TICKET_ID = 7;
 const SERVER_REASON = 'The repo filter must be a number';
 const INTERNAL_DETAIL = 'connect ECONNREFUSED 10.0.0.5:5432';
 
 const REPOS: RepoList = {
-  repos: [{ id: 1, githubId: 101, owner: 'demo', name: 'async-utils', status: 'connected' }],
+  repos: [buildRepoView()],
 };
 
 const respondRefused = respondWith({

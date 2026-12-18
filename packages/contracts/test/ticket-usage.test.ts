@@ -46,6 +46,7 @@ const RUN = {
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 1,
+  runCapUsd: 2,
   usage: USAGE,
 };
 

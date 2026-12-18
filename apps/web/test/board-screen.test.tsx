@@ -6,13 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoardScreen } from '../src/features/board/BoardScreen.tsx';
 import { respondOk, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
+import { buildRepoView } from './repo-fixtures.ts';
 import { buildRun } from './run-fixtures.ts';
 
 const REPOS: RepoList = {
-  repos: [
-    { id: 1, githubId: 101, owner: 'demo', name: 'async-utils', status: 'connected' },
-    { id: 2, githubId: 102, owner: 'demo', name: 'billing-api', status: 'connected' },
-  ],
+  repos: [buildRepoView(), buildRepoView({ id: 2, githubId: 102, name: 'billing-api' })],
 };
 
 const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({

@@ -1,4 +1,7 @@
+import type { RepoBudget } from '@agent-factory/contracts';
+
 import type { ModelUsage } from './model-usage.ts';
+import type { Repo } from './repo.ts';
 
 export const DEFAULT_RUN_CAP_USD = 2;
 export const DEFAULT_MONTHLY_BUDGET_USD = 25;
@@ -90,3 +93,35 @@ export const sessionChargeUsd = ({
 
 export const currentBudgetMonth = ({ now }: { now: Date }): string =>
   now.toISOString().slice(0, BUDGET_MONTH_LENGTH);
+
+// Whole money units, so binary float noise in a sum cannot tip a comparison made at the columns'
+// scale: 0.35 - 0.1 is 0.24999999999999997, yet the database holds exactly 0.25 there.
+const inMoneyUnits = ({ usd }: { usd: number }): number => Math.round(usd / MONEY_UNIT_USD);
+
+type RepoBudgetFacts = Pick<
+  Repo,
+  'monthlyBudgetUsd' | 'budgetMonth' | 'budgetSpentUsd' | 'budgetReservedUsd'
+>;
+
+// The counters are rolled over lazily, by the next reserve, so a repo that last reserved in an
+// earlier month still holds that month's totals; this month's are then zero.
+export const repoBudgetView = ({
+  repo,
+  month,
+}: {
+  repo: RepoBudgetFacts;
+  month: string;
+}): RepoBudget => {
+  const monthlyBudgetUsd = effectiveMonthlyBudgetUsd({ monthlyBudgetUsd: repo.monthlyBudgetUsd });
+  const isThisMonth = repo.budgetMonth === month;
+  const spentUsd = isThisMonth ? repo.budgetSpentUsd : 0;
+  const reservedUsd = isThisMonth ? repo.budgetReservedUsd : 0;
+  const leftUsd = monthlyBudgetUsd - spentUsd - reservedUsd;
+
+  return {
+    monthlyBudgetUsd,
+    spentUsd,
+    reservedUsd,
+    usedUp: inMoneyUnits({ usd: leftUsd }) < inMoneyUnits({ usd: MIN_SESSION_RESERVATION_USD }),
+  };
+};
