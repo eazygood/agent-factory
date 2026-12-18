@@ -4,6 +4,10 @@ import type { Knex } from 'knex';
 import type { NewRepo, Repo, RepoConfigPatch } from '../entities/repo.ts';
 import * as repoRepository from '../repositories/repo-repository.ts';
 
+// The budget reserve and release live in their own file, beside their own repository; they are
+// re-exported here, so callers still reach them as repoManager.<name>.
+export * from './repo-manager-budget.ts';
+
 // The one way other managers reach repos, so the table has a single owner even
 // while every call only passes through.
 export const upsertOne = ({ db, repo }: { db: Knex; repo: NewRepo }): Promise<Repo> =>
