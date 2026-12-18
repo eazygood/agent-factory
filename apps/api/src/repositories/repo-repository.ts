@@ -133,7 +133,8 @@ export const findMany = async ({ db }: { db: DbExecutor }): Promise<Repo[]> => {
 };
 
 // One statement, so concurrent patches queue on the row lock and each edits the latest list. A
-// column the patch does not name is left alone. Null: no such repo.
+// column the patch does not name is left alone, and a budget it names as null is reset. Null back:
+// no such repo.
 export const updateConfig = async ({
   db,
   repoId,
@@ -154,6 +155,8 @@ export const updateConfig = async ({
         ]),
       }),
       ...(patch.checks && { checks: JSON.stringify(patch.checks) }),
+      ...(patch.runCapUsd !== undefined && { run_cap_usd: patch.runCapUsd }),
+      ...(patch.monthlyBudgetUsd !== undefined && { monthly_budget_usd: patch.monthlyBudgetUsd }),
       updated_at: db.fn.now(),
     })
     .returning<RepoRow[]>('*');

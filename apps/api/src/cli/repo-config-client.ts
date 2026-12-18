@@ -5,12 +5,23 @@ import { z } from 'zod';
 const RepoConfigSchema = z.object({
   allowedSenders: z.array(z.string()),
   checks: z.array(z.object({ name: z.string(), command: z.string() })),
+  runCapUsd: z.number(),
+  runCapIsDefault: z.boolean(),
+  monthlyBudgetUsd: z.number(),
+  monthlyBudgetIsDefault: z.boolean(),
 });
 
 export type RepoConfig = z.infer<typeof RepoConfigSchema>;
 
-// `checks` stays unknown on purpose: the API is the one place that validates it.
-export type RepoConfigRequest = { allow?: string[]; disallow?: string[]; checks?: unknown };
+// `checks` stays unknown on purpose: the API is the one place that validates it. A budget of null
+// goes back to the default.
+export type RepoConfigRequest = {
+  allow?: string[];
+  disallow?: string[];
+  checks?: unknown;
+  runCapUsd?: number | null;
+  monthlyBudgetUsd?: number | null;
+};
 
 const errorMessageFrom = async ({ response }: { response: Response }): Promise<string> => {
   const body = ApiErrorBodySchema.safeParse(await response.json().catch(() => null));

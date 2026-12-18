@@ -26,5 +26,12 @@ export type Repo = {
 export type NewRepo = Pick<Repo, 'githubId' | 'owner' | 'name'>;
 
 // What `PATCH /repos/:repoId/config` may change. Logins arrive lowercased; `checks` replaces the
-// stored list, `allow` and `disallow` edit the allowlist.
-export type RepoConfigPatch = { allow?: string[]; disallow?: string[]; checks?: RepoCheck[] };
+// stored list, `allow` and `disallow` edit the allowlist. A budget field set to null goes back to
+// the default; one that is absent is left as it is.
+export type RepoConfigPatch = {
+  allow?: string[];
+  disallow?: string[];
+  checks?: RepoCheck[];
+  runCapUsd?: number | null;
+  monthlyBudgetUsd?: number | null;
+};

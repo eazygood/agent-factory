@@ -10,6 +10,16 @@ const CONFIG_INSTALLATION_ID = 8001;
 
 type StoredConfig = { allowed_senders: string[]; checks: unknown; updated_at: Date };
 
+// A repo that never set a cap or a budget, as the config endpoint reports it.
+export const DEFAULT_BUDGET_VIEW = {
+  runCapUsd: 2,
+  runCapIsDefault: true,
+  monthlyBudgetUsd: 25,
+  monthlyBudgetIsDefault: true,
+};
+
+export type StoredBudgets = { runCapUsd: number | null; monthlyBudgetUsd: number | null };
+
 // A connected repo as installation intake leaves it: the owner is its only allowed sender.
 export const seedConfigRepo = ({ db }: { db: Knex }): Promise<Repo> =>
   repoManager.upsertConnected({
@@ -51,3 +61,25 @@ export const storeConfig = ({
       ...(checks && { checks: JSON.stringify(checks) }),
       ...(updatedAt && { updated_at: updatedAt }),
     });
+
+// The columns as stored: null is the default, and numeric reaches us as a string.
+export const readStoredBudgets = async ({
+  db,
+  repoId,
+}: {
+  db: Knex;
+  repoId: number;
+}): Promise<StoredBudgets> => {
+  const row = await db(DbTables.Repos)
+    .where({ id: repoId })
+    .first<{ run_cap_usd: string | null; monthly_budget_usd: string | null }>(
+      'run_cap_usd',
+      'monthly_budget_usd',
+    );
+  const toNumber = (value: string | null) => (value === null ? null : Number(value));
+
+  return {
+    runCapUsd: toNumber(row.run_cap_usd),
+    monthlyBudgetUsd: toNumber(row.monthly_budget_usd),
+  };
+};

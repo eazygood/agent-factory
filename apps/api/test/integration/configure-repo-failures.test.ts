@@ -9,9 +9,10 @@ import { CONFIG_REPO } from '../support/repo-config-fixtures.ts';
 const UNKNOWN_REPO = 'nobody/nothing';
 const UNKNOWN_REPO_MESSAGE = `Repo ${UNKNOWN_REPO} is not known to the factory. Install the GitHub App on it first.`;
 const MISSING_TOKEN_MESSAGE = 'FACTORY_API_TOKEN is not set';
+const BUDGET_FLAG_MESSAGE = 'Expected a dollar amount such as 2.50, or default';
 
 describe('repo:configure failures', () => {
-  const { run, exec, stored, directory, writeChecksFile } = useConfigureRepoCli();
+  const { run, exec, stored, storedBudgets, directory, writeChecksFile } = useConfigureRepoCli();
 
   it('exits 1 for a repo the factory does not know', async () => {
     const { exitCode, log, error } = await run({ argv: ['--repo', UNKNOWN_REPO, '--allow', 'a'] });
@@ -46,6 +47,26 @@ describe('repo:configure failures', () => {
     ['no repo', ['--allow', 'alice'], 'Expected --repo owner/name'],
     ['a malformed repo', ['--repo', 'alpha', '--allow', 'alice'], 'Expected owner/name'],
     ['an unknown option', ['--repo', FULL_NAME, '--deny', 'alice'], "Unknown option '--deny'"],
+    ['a run cap that is a word', ['--repo', FULL_NAME, '--run-cap', 'abc'], BUDGET_FLAG_MESSAGE],
+    ['a negative run cap', ['--repo', FULL_NAME, '--run-cap=-1'], BUDGET_FLAG_MESSAGE],
+    ['a run cap in exponent form', ['--repo', FULL_NAME, '--run-cap', '1e1'], BUDGET_FLAG_MESSAGE],
+    ['an empty run cap', ['--repo', FULL_NAME, '--run-cap='], BUDGET_FLAG_MESSAGE],
+    [
+      'a dollar sign in a budget',
+      ['--repo', FULL_NAME, '--monthly-budget', '$5'],
+      BUDGET_FLAG_MESSAGE,
+    ],
+    [
+      'a budget with a comma',
+      ['--repo', FULL_NAME, '--monthly-budget', '2,5'],
+      BUDGET_FLAG_MESSAGE,
+    ],
+    [
+      'a budget in capitals',
+      ['--repo', FULL_NAME, '--monthly-budget', 'DEFAULT'],
+      BUDGET_FLAG_MESSAGE,
+    ],
+    ['a run cap with no value', ['--repo', FULL_NAME, '--run-cap'], "Option '--run-cap <value>'"],
   ])('exits 1 for %s, before any request', async (_name, argv, message) => {
     const { exitCode, log, error } = await run({ argv, apiPort: UNUSED_PORT });
 
@@ -137,5 +158,20 @@ describe('repo:configure failures', () => {
       error: ['Missing or invalid API token'],
     });
     expect((await stored()).allowed_senders).toEqual([CONFIG_REPO.owner]);
+  });
+
+  it.each([
+    ['a run cap below the minimum', '--run-cap', '0.1'],
+    ['a run cap above the maximum', '--run-cap', '100.01'],
+    ['a run cap of zero', '--run-cap', '0'],
+    ['a run cap with a fraction of a cent', '--run-cap', '2.005'],
+    ['a monthly budget of zero', '--monthly-budget', '0'],
+    ['a monthly budget above the maximum', '--monthly-budget', '1000.01'],
+  ])('exits 1 with the API message for %s, and changes nothing', async (_name, flag, value) => {
+    const { exitCode, log, error } = await run({ argv: ['--repo', FULL_NAME, flag, value] });
+
+    expect({ exitCode, log }).toEqual({ exitCode: 1, log: [] });
+    expect(error).toHaveLength(1);
+    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
   });
 });
