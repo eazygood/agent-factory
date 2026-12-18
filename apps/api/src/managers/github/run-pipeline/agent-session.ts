@@ -46,14 +46,16 @@ const sessionFailed = ({
   patch?: string | null;
 }): Step<SessionResult> => proceed({ kind: 'failed', failure, failedCheck: null, patch });
 
-// What a time limit cut short is kept for the retry, and only carried: it is checked and
-// published only if a later session ends cleanly and exports its own patch.
+// What a time limit or a spent share cut short is kept for the retry, and only carried: it is
+// checked and published only if a later session ends cleanly and exports its own patch.
 const timeLimitHit = async ({
   ctx,
   prepared,
+  failure,
 }: {
   ctx: RunContext;
   prepared: Prepared;
+  failure: RunFailureText;
 }): Promise<Step<SessionResult>> => {
   const kept = await stageKeptPatch({ ctx, prepared });
 
@@ -61,7 +63,7 @@ const timeLimitHit = async ({
     return kept;
   }
 
-  return sessionFailed({ failure: RUN_FAILURES.agentLimit, patch: kept.value });
+  return sessionFailed({ failure, patch: kept.value });
 };
 
 // An aborted agent or container reports an ordinary error, which would hide the operator's stop.
@@ -106,9 +108,11 @@ export const runSession = async ({
   prepared,
   brief,
   previousPatch,
+  sessionNumber,
 }: SessionInput & {
   brief: SessionBrief;
   previousPatch: string | null;
+  sessionNumber: number;
 }): Promise<Step<SessionResult>> => {
   const checkout = await prepareSessionCheckout({ ctx, prepared, previousPatch });
 
@@ -120,9 +124,9 @@ export const runSession = async ({
     return stopped({ ctx });
   }
 
-  const outcome = await runAgentPhase({ ctx, agent, prepared, brief });
+  const phase = await runAgentPhase({ ctx, agent, prepared, brief, sessionNumber });
 
-  if (!outcome) {
+  if (!phase) {
     return halted({ run: null });
   }
 
@@ -130,11 +134,21 @@ export const runSession = async ({
     return stopped({ ctx });
   }
 
+  // Before the agent's outcome: an agent the proxy cut off reports an error that is not its own.
+  // A session stopped by its share, with sessions left, goes on to the next one with its patch.
+  if (phase.kind === 'budget') {
+    return phase.endsRun
+      ? endRun({ ctx, message: phase.failure })
+      : timeLimitHit({ ctx, prepared, failure: phase.failure });
+  }
+
+  const { outcome } = phase;
+
   if (outcome.status === 'failed') {
     const failure = agentFailure({ outcome });
 
     return failure === RUN_FAILURES.agentLimit
-      ? timeLimitHit({ ctx, prepared })
+      ? timeLimitHit({ ctx, prepared, failure })
       : sessionFailed({ failure });
   }
 

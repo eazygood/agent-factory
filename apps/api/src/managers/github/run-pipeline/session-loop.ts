@@ -47,7 +47,14 @@ const runSessionsFrom = async ({
   ctx.trace.startSession({ sessionNumber, kind: brief.kind });
 
   // A session that ends the run is left open: the claim's end closes it.
-  const session = await runSession({ ctx, agent, prepared, brief, previousPatch });
+  const session = await runSession({
+    ctx,
+    agent,
+    prepared,
+    brief,
+    previousPatch,
+    sessionNumber,
+  });
 
   if (!session.ok) {
     return session;

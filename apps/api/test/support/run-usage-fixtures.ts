@@ -121,7 +121,13 @@ export const phaseInput = async ({
   claim: ClaimedRun;
   fake: FakeRunPorts;
   agent: CodingAgent;
-}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared; brief: SessionBrief }> => {
+}): Promise<{
+  ctx: RunContext;
+  agent: CodingAgent;
+  prepared: Prepared;
+  brief: SessionBrief;
+  sessionNumber: number;
+}> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
   const signal = new AbortController().signal;
 
@@ -143,5 +149,6 @@ export const phaseInput = async ({
     agent,
     prepared: prepared({ runId: claim.run.id }),
     brief: FIRST_SESSION_BRIEF,
+    sessionNumber: claim.run.sessionsStarted,
   };
 };
