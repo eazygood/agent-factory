@@ -1,7 +1,9 @@
+import type { SessionClosed } from './model-session.ts';
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
 import type { MeteredCall, RunTracingPort } from './run-tracing.ts';
 import type { WorkspacePort } from './workspace-port.ts';
+export type { SessionClosed, SessionRefusal } from './model-session.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
 // the timeout, so a stuck clone or push cannot hold the lease.
@@ -146,12 +148,13 @@ export type GithubPort = {
 
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call
 // the model: `env` for its container, the `secrets` the log must scrub, and how the calls bill.
-// It throws for a run that already has a session. `close` returns the run's final totals and
-// throws for a run that has none. `onUsage` receives the running totals after each call, and
-// `onCall` then receives that call on its own.
+// `allowanceUsd` is required, so a forgotten one cannot be an unlimited session. `open` throws for
+// a run that already has a session. `close` returns the final totals and the refusal, if any, and
+// throws for a run that has none. `onUsage` gets the totals after each call, `onCall` the call.
 export type ModelAccessPort = {
   open: (input: {
     runId: number;
+    allowanceUsd: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }) => {
@@ -159,7 +162,7 @@ export type ModelAccessPort = {
     billing: 'api_key';
     secrets: string[];
   };
-  close: (input: { runId: number }) => Promise<ModelUsage>;
+  close: (input: { runId: number }) => Promise<SessionClosed>;
 };
 
 // What outlives the runs behind a ModelAccessPort. The worker starts it before its first claim

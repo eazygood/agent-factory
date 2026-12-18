@@ -20,6 +20,12 @@ export const MAX_REQUEST_BYTES = 10_485_760;
 // No progress for this long: the wait for reply headers, then the gap between upstream chunks.
 export const UPSTREAM_TIMEOUT_MS = 600_000;
 export const STAND_IN_BYTES = 32;
+// One call may not ask for more output than this, so a single call cannot spend a session's
+// allowance on its own.
+export const MAX_OUTPUT_TOKENS_PER_CALL = 32_000;
+// The smallest thinking budget the API accepts, and the room left under max_tokens for the answer.
+export const MIN_THINKING_BUDGET_TOKENS = 1_024;
+export const THINKING_HEADROOM_TOKENS = 1_024;
 export const REFUSED_BIND_HOSTS = ['0.0.0.0', '::', ''];
 
 export const HTTP_SUCCESS_MIN = 200;

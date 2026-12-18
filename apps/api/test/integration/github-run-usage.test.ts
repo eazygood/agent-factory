@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createRunLog } from '../../src/adapters/run-log-adapter.ts';
+import { DEFAULT_RUN_CAP_USD } from '../../src/entities/budget.ts';
 import type { CodingAgent } from '../../src/entities/coding-agent.ts';
 import { addModelUsage } from '../../src/entities/model-usage.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
@@ -65,6 +66,7 @@ describe('the agent phase saves usage', () => {
     expect(fake.inputsOf('modelAccess.open')).toEqual([
       {
         runId,
+        allowanceUsd: DEFAULT_RUN_CAP_USD,
         onUsage: expect.any(Function) as () => void,
         onCall: expect.any(Function) as () => void,
       },

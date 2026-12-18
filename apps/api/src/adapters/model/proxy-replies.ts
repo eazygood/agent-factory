@@ -22,6 +22,17 @@ const REFUSALS = {
     type: 'permission_error',
     message: 'The proxy does not forward this request.',
   },
+  // Both are 403s because Claude Code does not retry one.
+  allowance_spent: {
+    status: HTTP_FORBIDDEN,
+    type: 'permission_error',
+    message: "The run's spending allowance is used up.",
+  },
+  unpriced_model: {
+    status: HTTP_FORBIDDEN,
+    type: 'permission_error',
+    message: 'The requested model has no price.',
+  },
   too_large: {
     status: HTTP_PAYLOAD_TOO_LARGE,
     type: 'request_too_large',

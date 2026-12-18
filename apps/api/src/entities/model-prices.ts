@@ -100,6 +100,8 @@ const findPrice = ({ model }: { model: string }): ModelPrice | null => {
   return lookupPrice({ id }) ?? lookupPrice({ id: id.replace(DATE_SUFFIX, '') });
 };
 
+export const hasPrice = ({ model }: { model: string }): boolean => findPrice({ model }) !== null;
+
 const promptTokens = ({ call }: { call: CallUsage }): number =>
   call.inputTokens + call.cacheWrite5mTokens + call.cacheWrite1hTokens + call.cacheReadTokens;
 

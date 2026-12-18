@@ -1,4 +1,5 @@
 import type { ModelUsage } from '../../entities/model-usage.ts';
+import type { SessionClosed } from '../../entities/model-session.ts';
 import type { MeteredCall } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 
@@ -16,10 +17,11 @@ export type ModelProxy = {
   start: () => Promise<void>;
   openSession: (input: {
     runId: number;
+    allowanceUsd: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }) => ProxySession;
-  closeSession: (input: { runId: number }) => Promise<ModelUsage>;
+  closeSession: (input: { runId: number }) => Promise<SessionClosed>;
   stop: () => Promise<void>;
 };
 

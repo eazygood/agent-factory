@@ -6,42 +6,26 @@ import {
   type ModelUsage,
   EMPTY_USAGE,
 } from '../../entities/model-usage.ts';
+import type { SessionClosed, SessionRefusal } from '../../entities/model-session.ts';
 import type { MeteredCall } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
+import { isAllowanceSpent } from './proxy-allowance.ts';
 import { STAND_IN_BYTES } from './proxy-constants.ts';
 import { meteredCall } from './proxy-metered-call.ts';
-import type { CredentialKind } from './proxy-types.ts';
-
-const DISABLE_FLAG = '1';
 
 type Session = {
   standIn: string;
+  allowanceUsd: number;
+  // Set once a call's cost reaches the allowance or could not be read, and never cleared.
+  spent: boolean;
+  // The first reason the proxy turned a call away; null while it has turned none.
+  refusal: SessionRefusal | null;
   onUsage: (usage: ModelUsage) => void;
   onCall: (call: MeteredCall) => void;
   usage: ModelUsage;
   inFlight: number;
   idleWaiters: (() => void)[];
-  closing: Promise<ModelUsage> | null;
-};
-
-export const sessionEnv = ({
-  kind,
-  standIn,
-  baseUrl,
-}: {
-  kind: CredentialKind;
-  standIn: string;
-  baseUrl: string;
-}): Record<string, string> => {
-  const shared = {
-    ANTHROPIC_BASE_URL: baseUrl,
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: DISABLE_FLAG,
-    DISABLE_TELEMETRY: DISABLE_FLAG,
-  };
-
-  return kind === 'api_key'
-    ? { ...shared, ANTHROPIC_API_KEY: standIn }
-    : { ...shared, ANTHROPIC_AUTH_TOKEN: standIn, ANTHROPIC_API_KEY: '' };
+  closing: Promise<SessionClosed> | null;
 };
 
 export const createProxySessions = ({ logger }: { logger: Logger }) => {
@@ -50,10 +34,12 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
 
   const open = ({
     runId,
+    allowanceUsd,
     onUsage,
     onCall,
   }: {
     runId: number;
+    allowanceUsd: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }): string => {
@@ -65,6 +51,9 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
 
     sessions.set(runId, {
       standIn,
+      allowanceUsd,
+      spent: allowanceUsd <= 0,
+      refusal: null,
       onUsage,
       onCall,
       usage: EMPTY_USAGE,
@@ -140,6 +129,11 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     const endedAt = new Date();
 
     session.usage = addCall({ usage: session.usage, call });
+    session.spent ||= isAllowanceSpent({
+      usage: session.usage,
+      call,
+      allowanceUsd: session.allowanceUsd,
+    });
 
     try {
       session.onUsage(session.usage);
@@ -162,11 +156,22 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
 
     sessions.delete(runId);
 
-    return session.usage;
+    return { usage: session.usage, refusal: session.refusal };
+  };
+
+  const refusalFor = ({ runId }: { runId: number }): SessionRefusal | null =>
+    sessions.get(runId)?.spent === true ? 'allowance_spent' : null;
+
+  const markRefused = ({ runId, refusal }: { runId: number; refusal: SessionRefusal }): void => {
+    const session = sessions.get(runId);
+
+    if (session !== undefined) {
+      session.refusal ??= refusal;
+    }
   };
 
   // The stand-in goes first, so nothing new starts while the calls already running finish.
-  const close = async ({ runId }: { runId: number }): Promise<ModelUsage> => {
+  const close = async ({ runId }: { runId: number }): Promise<SessionClosed> => {
     const session = sessions.get(runId);
 
     if (session === undefined) {
@@ -185,5 +190,5 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     await Promise.all([...sessions.keys()].map((runId) => close({ runId })));
   };
 
-  return { open, authenticate, begin, end, record, close, closeAll };
+  return { open, authenticate, begin, end, record, refusalFor, markRefused, close, closeAll };
 };

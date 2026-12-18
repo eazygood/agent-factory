@@ -1,3 +1,4 @@
+import { DEFAULT_RUN_CAP_USD } from '../../../entities/budget.ts';
 import type { AgentOutcome, CodingAgent, SessionBrief } from '../../../entities/coding-agent.ts';
 import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
@@ -41,6 +42,8 @@ const openAccess = ({
   try {
     return ctx.ports.modelAccess.open({
       runId: ctx.claim.run.id,
+      // Interim and bounded: the session's reserved allowance replaces it once the run is wired.
+      allowanceUsd: DEFAULT_RUN_CAP_USD,
       onUsage,
       onCall: ctx.trace.recordModelCall,
     });
@@ -55,7 +58,9 @@ const openAccess = ({
 // depend on whether the session could be closed.
 const closeAccess = async ({ ctx }: { ctx: RunContext }): Promise<ModelUsage | null> => {
   try {
-    return await ctx.ports.modelAccess.close({ runId: ctx.claim.run.id });
+    const closed = await ctx.ports.modelAccess.close({ runId: ctx.claim.run.id });
+
+    return closed.usage;
   } catch (error: unknown) {
     reportError({ ctx, what: 'model access close', error });
 

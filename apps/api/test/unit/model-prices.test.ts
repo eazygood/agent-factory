@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallUsage } from '../../src/entities/model-usage.ts';
-import { MODEL_PRICES, priceCall } from '../../src/entities/model-prices.ts';
+import { hasPrice, MODEL_PRICES, priceCall } from '../../src/entities/model-prices.ts';
 
 const ONE_MILLION = 1_000_000;
 const PRICE_PRECISION = 8;
@@ -84,6 +84,22 @@ describe('priceCall', () => {
     expect(priceOf({ model: null })).toBeNull();
     expect(priceOf({ model: '' })).toBeNull();
   });
+});
+
+describe('hasPrice', () => {
+  it.each(['claude-sonnet-5-5', 'anthropic/claude-opus-5.5', 'claude-haiku-4-5-20251001[1m]'])(
+    'has a price for %s',
+    (model) => {
+      expect(hasPrice({ model })).toBe(true);
+    },
+  );
+
+  it.each(['claude-unknown-9', 'claude-sonnet-5-5-latest', 'constructor', ''])(
+    'has no price for %s',
+    (model) => {
+      expect(hasPrice({ model })).toBe(false);
+    },
+  );
 });
 
 describe('MODEL_PRICES', () => {

@@ -69,7 +69,7 @@ export const fakeModelAccess = ({
           onUsage(lateUsage);
         }
 
-        return Promise.resolve(final);
+        return Promise.resolve({ usage: final, refusal: null });
       },
     },
   };

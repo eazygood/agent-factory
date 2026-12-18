@@ -49,7 +49,7 @@ describe('model proxy limits and request shaping', () => {
       check: () => Promise.resolve(slow.fake.requests[0]?.closedEarly === true),
       ...WAIT,
     });
-    expect(await slow.proxy.closeSession({ runId: session.runId })).toEqual(EMPTY_USAGE);
+    expect((await slow.proxy.closeSession({ runId: session.runId })).usage).toEqual(EMPTY_USAGE);
     expect(session.onUsage).not.toHaveBeenCalled();
   });
 
@@ -64,7 +64,7 @@ describe('model proxy limits and request shaping', () => {
 
     expect(reply.body.toString()).toBe('{"input_tokens":42}');
     expect(fake.requests[0]?.url).toBe(path);
-    expect(await proxy.closeSession({ runId: session.runId })).toEqual(EMPTY_USAGE);
+    expect((await proxy.closeSession({ runId: session.runId })).usage).toEqual(EMPTY_USAGE);
     expect(session.onUsage).not.toHaveBeenCalled();
   });
 
@@ -109,6 +109,8 @@ describe('model proxy limits and request shaping', () => {
     const { fake, open } = await startHarness();
     const session = open();
     const sent = ['gzip, deflate, br, zstd', 'identity;q=0', undefined];
+
+    fake.respondWith(respondBytes({ body: jsonBody({ model: OPUS_MODEL, usage: SMALL_USAGE }) }));
 
     for (const value of sent) {
       const encoding: Record<string, string> =

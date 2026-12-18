@@ -53,7 +53,7 @@ describe('model proxy sessions in flight together', () => {
     await waitFor({ check: () => Promise.resolve(fake.requests.length === 2), ...WAIT });
 
     let closed = false;
-    const closing = proxy.closeSession({ runId: RUN_ONE }).then((usage) => {
+    const closing = proxy.closeSession({ runId: RUN_ONE }).then(({ usage }) => {
       closed = true;
 
       return usage;
@@ -75,7 +75,7 @@ describe('model proxy sessions in flight together', () => {
 
     expect((await pendingOne).body.toString()).toBe(CALL_1_STREAM);
     expect(await closing).toEqual(addCall({ usage: EMPTY_USAGE, call: CALL_1_USAGE }));
-    expect(await proxy.closeSession({ runId: RUN_TWO })).toEqual(
+    expect((await proxy.closeSession({ runId: RUN_TWO })).usage).toEqual(
       addCall({ usage: EMPTY_USAGE, call: RUN_TWO_USAGE }),
     );
     expect(one.onUsage).toHaveBeenCalledTimes(1);
