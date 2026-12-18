@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 
 import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
+import { RunCapMeter } from '../../shared/RunCapMeter.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
@@ -48,8 +49,13 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
           {card.hasMergeConflicts && <MergeConflictsBadge />}
         </span>
         <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
-        {card.latestEvent && <span className={styles.action}>{card.latestEvent.message}</span>}
+        {card.latestEvent && (
+          <span className={styles.action} data-stage={card.stage}>
+            {card.latestEvent.message}
+          </span>
+        )}
         {card.usageTotal && <UsageLine usage={card.usageTotal} />}
+        <RunCapMeter run={card.currentRun} />
         {card.currentRun && <SessionsLine run={card.currentRun} />}
         <span className={styles.meta}>
           <span>{card.currentRun?.workerId ?? boardCopy.unassigned}</span>
