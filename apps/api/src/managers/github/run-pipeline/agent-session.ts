@@ -48,7 +48,7 @@ const sessionFailed = ({
 
 // What a time limit or a spent share cut short is kept for the retry, and only carried: it is
 // checked and published only if a later session ends cleanly and exports its own patch.
-const timeLimitHit = async ({
+const keepPatchForRetry = async ({
   ctx,
   prepared,
   failure,
@@ -139,7 +139,7 @@ export const runSession = async ({
   if (phase.kind === 'budget') {
     return phase.endsRun
       ? endRun({ ctx, message: phase.failure })
-      : timeLimitHit({ ctx, prepared, failure: phase.failure });
+      : keepPatchForRetry({ ctx, prepared, failure: phase.failure });
   }
 
   const { outcome } = phase;
@@ -148,7 +148,7 @@ export const runSession = async ({
     const failure = agentFailure({ outcome });
 
     return failure === RUN_FAILURES.agentLimit
-      ? timeLimitHit({ ctx, prepared, failure })
+      ? keepPatchForRetry({ ctx, prepared, failure })
       : sessionFailed({ failure });
   }
 

@@ -1,10 +1,14 @@
 import { sessionChargeUsd, type SessionReservation } from '../../../entities/budget.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
-import { MAX_AGENT_SESSIONS } from '../../../entities/run-constants.ts';
+import {
+  MAX_AGENT_SESSIONS,
+  SETTLE_ATTEMPTS,
+  SETTLE_RETRY_DELAY_MS,
+} from '../../../entities/run-constants.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import type { SessionClosed } from '../../../entities/run-ports.ts';
 import * as budgetManager from '../../budget-manager.ts';
-import { reportError, type RunContext } from './context.ts';
+import { settle, type RunContext } from './context.ts';
 
 export type BudgetStop = { failure: RunFailureText; endsRun: boolean };
 
@@ -37,6 +41,7 @@ export const reserveStopOf = ({ refused }: { refused: ReserveRefused }): BudgetS
 
 // Never throws: it runs in a `finally`, where an error would hide the session's own result. A
 // `final` of null is a session whose usage is unknown, which is charged its whole reservation.
+// Only a throw is tried again: the settle is one transaction, so a failed attempt wrote nothing.
 export const settleForSession = async ({
   ctx,
   reservation,
@@ -46,15 +51,23 @@ export const settleForSession = async ({
   reservation: SessionReservation;
   final: ModelUsage | null;
 }): Promise<void> => {
-  try {
+  const chargeUsd = sessionChargeUsd({ reservedUsd: reservation.reservedUsd, final });
+
+  for (let attemptNumber = 1; attemptNumber <= SETTLE_ATTEMPTS; attemptNumber += 1) {
     // A false is a lost lease: nothing was written, and the sweep charges the reservation.
-    await budgetManager.settleSession({
-      ...budgetOf({ ctx }),
-      reservation,
-      chargeUsd: sessionChargeUsd({ reservedUsd: reservation.reservedUsd, final }),
+    const settled = await settle({
+      ctx,
+      what: 'budget settle',
+      action: () => budgetManager.settleSession({ ...budgetOf({ ctx }), reservation, chargeUsd }),
     });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'budget settle', error });
+
+    if (settled.ok) {
+      return;
+    }
+
+    if (attemptNumber < SETTLE_ATTEMPTS) {
+      await ctx.waitBeforeNextAttempt({ delayMs: SETTLE_RETRY_DELAY_MS, signal: ctx.signal });
+    }
   }
 };
 
