@@ -1386,10 +1386,10 @@ catch.
 
 ### Procedure
 
-1. **The strip.** Open the dashboard with the API and the worker stopped. Above the columns, the
-   budget strip lists the test repo with its month, for example `$0.00 of $25.00`, whatever the
-   repository filter says. A repo that never reserved reads as unspent. **Expected:** one row per
-   repo, a bar, and no "used up" note.
+1. **The strip.** Open the dashboard with the API running and the worker stopped. Above the
+   columns, the budget strip lists the test repo with its month, for example `$0.00 of $25.00`,
+   whatever the repository filter says. A repo that never reserved reads as unspent.
+   **Expected:** one row per repo, a bar, and no "used up" note.
 2. **Set a run cap.** `pnpm repo:configure --repo <owner/name> --run-cap 0.25` prints `Run cap: $0.25`
    and `Monthly budget: $25.00 (default)`. Then `--run-cap 0.20` and `--run-cap 101`: the API
    refuses both (the CLI checks only that the figure is a number), and the stored cap stays $0.25.
@@ -1427,8 +1427,9 @@ budget_reserved_usd from repos'`. **Expected:** `run_cap_usd` 0.25; the run's re
    the chance to.
 7. **A used-up month.** Read the strip's spend `S` for the repo, then set the budget to leave under
    $0.25: `pnpm repo:configure --repo <owner/name> --monthly-budget <S + 0.10>`. **Expected:** after
-   one poll interval the row reads `$S of $<S + 0.10> · used up` with a full bar. Label a new issue
-   (or press "Try again" on a failed card): the run is claimed and its repo cloned, then fails with
+   one poll interval the row reads `$S of $<S + 0.10> · used up`, its bar in the danger colour (the
+   fill is still the spent share, so it is not full). Label a new issue (or press "Try again" on a
+   failed card): the run is claimed and its repo cloned, then fails with
    `The repository's monthly budget is used up`, and no agent container starts (`docker ps` shows no
    `agent-factory-agent` container for it). Then `--monthly-budget default`: the "used up" note
    goes after a poll, and a new run is reserved and starts as usual. This step costs nothing for
