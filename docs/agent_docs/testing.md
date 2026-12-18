@@ -1119,14 +1119,22 @@ an error`. Only the agent container has a watchdog. A check or export container 
 
 The tracing tests stand in for Langfuse with a local server that records what it is sent. This
 list is what that cannot prove, so run it against a real Langfuse and the private test repo
-before trusting a trace. **It has not been run.** The compose profile started its infrastructure
-but never reached a healthy Langfuse on the 2 GiB Colima VM it was written on (see
-[Colima memory](../../README.md#colima-memory) in the README), so give Colima 8 GB first.
+before trusting a trace. **It was run once, on 2026-12-18**, against Langfuse v3.227.1 on an 8 GiB
+Colima VM (see [Colima memory](../../README.md#colima-memory) in the README: the 2 GiB VM the
+profile was written on never reached a healthy Langfuse). The results are under each step. The
+compose now pins v4.101.0; what was checked after that move is under
+[Moving to v4](#moving-to-v4).
 
-For the same reason the `langfuse-web` and `langfuse-worker` healthchecks are untested against a
-live Langfuse: the profile has never been seen reaching healthy. If `pnpm tracing:up` times out or
-reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web
-probe uses `$$HOSTNAME`).
+On v4 in its default write mode (`events_only`) Langfuse's v1 read API for traces answers 404.
+Read a trace with the Observations API v2 and the project's keys as Basic auth:
+`GET /api/public/v2/observations?traceId=<id>&fields=core,basic,time,model,usage,metadata,metrics&limit=100`
+(cursor pagination). Steps 2 and 5 below were read with `GET /api/public/traces/<id>` on v3.
+
+The healthchecks held on the 8 GiB VM: all six services were healthy 16 s after the first
+`pnpm tracing:up`, and `--wait` succeeded again after a Colima restart and after `pnpm
+tracing:down`, so the `langfuse-web` probe with `$$HOSTNAME` (see `compose.yaml`) is confirmed. If `pnpm tracing:up` ever times out, suspect the
+probes first. Memory then was about 1.15 GiB for `langfuse-web`, 0.8 GiB for ClickHouse and
+0.5 GiB for `langfuse-worker`.
 
 Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test
 repo. Set up as in [Set up](#set-up) for the headless worker, then
@@ -1138,54 +1146,140 @@ acceptance exists to catch.
 
 ### Procedure
 
-Each result stays "not yet run" until someone has run the step against a real Langfuse and written
-down what they saw.
+The seven steps ran against `eazygood/af-acceptance-sandbox`, with `claude-sonnet-5-5`, one worker
+at a time (`headless-a` to `headless-d`), a Postgres database cloned from the dev one, and the
+sandbox repo's stored check `pnpm test`. A run took about a minute or less. What was seen is under
+each step.
 
 1. **Start Langfuse.** `pnpm tracing:up`, open `http://localhost:3100`, create a project and a key
-   pair, put the four `LANGFUSE_*` variables in `.env`, restart `pnpm dev` and the worker. Result:
-   not yet run.
+   pair, put the four `LANGFUSE_*` variables in `.env`, restart `pnpm dev` and the worker.
+   **Passed.** Healthy in 16 s (above), the keys worked, and the worker started. One setup
+   problem, not a tracing one: this machine's Colima profile had no host mounts at all
+   (`mounts: null`, no virtiofs in the VM), so the worker stopped at its mount check with
+   `SENTINEL_NOT_VISIBLE`. `colima start --mount ~/.agent-factory/workspaces:w` fixed it.
 2. **A clear issue to a pull request.** Open the trace from the ticket page ("Open trace" beside
    "View log"): the session, its model calls (as generations) and the checks are there, and the
-   claim span carries the pull request's number and URL. Result: not yet run.
+   claim span carries the pull request's number and URL. **Passed**, read through
+   `GET /api/public/traces/<id>`, and the link as the dashboard renders it (headless Chrome). Issue
+   #18, 1 claim, 1 session, pull request #19, $0.059038. The trace had 7 observations: `claim`
+   (`pullRequestNumber` 19, `pullRequestUrl`, `usageState` exact) over `session` (kind `first`)
+   with 3 `model call` generations (model `claude-sonnet-5-5`) and the `test` check, then `publish`.
+   `input` and `output` were null on every one. Not done: opening the trace in Langfuse's own UI
+   signed in (see item 1 below).
 3. **The cost matches, and a killed worker is marked.** For that run, the cost in Langfuse (the
    calls' costs summed, and the totals in the metadata) equals the dashboard's cost. Then `kill -9`
    a worker while its agent is running: the requeued run's trace may be partial for the first
    claim, carries the cost incomplete marker (`costIncomplete`), and the dashboard shows "at
-   least". Result: not yet run.
+   least". **Passed.** For run 20018 the three calls' costs were $0.049149, $0.0055522 and
+   $0.0043364, summing to Langfuse's `totalCost` of $0.0590376, the dashboard's $0.059038 and the
+   trace's `costUsd`. Two kills. The first came about 17 s into the run, after the agent session had
+   ended and the final usage was written: the requeued run was exact (`costIncomplete` false), and
+   the first claim's session and calls were in the trace, parented to a claim span that was never
+   sent. **Kill within a few seconds of the agent starting**, as the second did, 3 s in with one
+   call metered: the requeue set the usage to incomplete, the trace had `costIncomplete` true, the
+   claim 2 span `usageState` `at_least`, one orphan `model call` from the lost session, and the
+   API's `usage.state` and the dashboard said "at least". The run's $0.028002 was the sum of
+   that call and the three of the second session.
 4. **A check that fails once.** The trace shows the repair session, of kind `repair`, after the
-   session that ended with the failed check. Result: not yet run.
+   session that ended with the failed check. **Passed.** A stored second check, `grep -q isPositive CHANGELOG.md`, failed in
+   session 1 (exit 2, the file did not exist). The trace had session 1
+   (`kind: first`, `failure: Check "changelog" failed (exit 2)`, 3 calls, `test` passed,
+   `changelog` failed), then session 2 (`kind: repair`, 4 calls, both checks passed), then
+   `publish`. 15 observations, $0.049078, pull request #25.
 5. **Nothing the issue wrote.** Put a fake secret in the issue's body, then search the trace's
    exported data for the issue's title, its body and that secret, for example by fetching
-   `GET /api/public/traces/<trace id>` with the project's keys as Basic auth and looking in the
-   web page too: none of them appears anywhere. Result: not yet run.
+   the trace's observations (see the read recipe above) with the project's keys as Basic auth and
+   looking in the web page too: none of them appears anywhere. **Passed for the API data.** Issue #18 had
+   `AF12-CANARY-SECRET-5c1e8a` in its body. The whole trace JSON had no match for the canary, the
+   title, `isEven`, `Reviewer note`, `staging token`, `even integer`, `src/math`, `Authorization`,
+   `sk-ant`, `pk-lf` or `sk-lf`. Not done: the Langfuse web page, which renders this same data.
 6. **Langfuse stopped mid-run.** `pnpm tracing:down` while a run is in its agent session: the run
    finishes as it would have, and the worker's log has the fixed `trace export failed` line, with a
-   span count and nothing Langfuse said. Start Langfuse again afterwards. Result: not yet run.
+   span count and nothing Langfuse said. Start Langfuse again afterwards. **Passed.** Stopped at
+   the run's claim. The run finished and published (pull request #27, 4 calls). The log had three
+   lines, `trace export failed { spans: 1 }`, then `{ spans: 2 }` twice, and nothing else. The
+   worker kept running. After `pnpm tracing:up` the trace held only the 3 model calls exported
+   before the stop, and the other 5 spans were lost.
 7. **Langfuse variables unset.** Remove them from `.env` and restart: no "Open trace" link on the
    dashboard, a new run is claimed and finishes, and runs claimed before still show no link.
-   Result: not yet run.
+   **Passed.** The four earlier tickets' `traceUrl` was null, a new run (issue #28) was claimed and
+   published (pull request #29) with a null `trace_id`, and the worker's log had no tracing line.
+   With the variables back, the killed run's ticket rendered "Open trace" and "at least".
 
 ### What only a real Langfuse can show
 
-Look for these during the steps above. None is covered by a test, and until a real Langfuse has
-run, each is an assumption taken from Langfuse's documentation.
+None of these is covered by a test. Each was an assumption taken from Langfuse's documentation;
+what the acceptance showed is under each. Two stay open, and they are the ones that need a person.
 
 1. **The trace link.** `<base>/project/<project id>/traces/<trace id>` opens the trace. The API
-   builds this URL itself; no test can know whether Langfuse routes it.
+   builds this URL itself; no test can know whether Langfuse routes it. **Partly seen.** The
+   route exists: that URL answers 200 and a made-up route under the same project answers 404.
+   The dashboard renders it as "Open trace". **Seen on v4.101.0:** a URL in that form, for the
+   synthetic failing trace (run 99002), opened its trace page signed in. Not yet opened from a
+   ticket's own link.
 2. **The claim at the root.** The claim span has a remote parent that does not exist (a made-up
    span id, so every claim of a run joins one trace). Langfuse must show it at the root of the
-   trace, with the sessions under it, and not drop it or hide its children.
+   trace, with the sessions under it, and not drop it or hide its children. **Partly seen.** The
+   API keeps the claim and everything under it, and returns the claim with the missing parent's id
+   (`0123456789abcdef`), so nothing is dropped. **Seen on v4.101.0**, with the claim sending
+   `langfuse.internal.is_app_root` (see [Moving to v4](#moving-to-v4)): the trace page's tree draws
+   the claim at the top, both sessions under it and the checks under the first session, each failed
+   span badged "Error" with its cause shown as the error. **Not seen:** the killed runs' case,
+   spans whose claim span was never sent, which Langfuse also returns, with a parent id that no
+   observation has.
 3. **No invented cost.** A call whose price the factory does not know is sent with no model name
-   and no cost. Langfuse must show it with no cost, and not infer one from the tokens.
+   and no cost. Langfuse must show it with no cost, and not infer one from the tokens. **Not
+   seen.** Every call in these runs was priced (`unknownCalls` 0), and only `claude-sonnet-5-5` may
+   be used here. It needs a call to a model the factory does not price.
 4. **Numbers and booleans in metadata.** The cost totals (`costUsd`) and `costIncomplete` are
    sent as a number and a boolean. Langfuse's documentation types metadata values as strings, so
-   check that they are kept and shown, and not dropped or turned into something else.
+   check that they are kept and shown, and not dropped or turned into something else. **Seen.**
+   Both are returned as a number and a boolean, on the trace (`costUsd`, `costIncomplete`
+   true and false) and on the session span (`modelCalls`, `costUsd`, `costIncomplete`).
 5. **Basic auth on the OTLP endpoint.** The endpoint accepts the public key and the secret key as
-   Basic auth. The test server only checks that the header is sent.
+   Basic auth. The test server only checks that the header is sent. **Seen.** Traces from every
+   run arrived with Basic auth, and the same keys read them back from the public API.
 6. **The ingestion header.** The exporter sends `x-langfuse-ingestion-version: 4`, which only
-   Langfuse v4 needs to show a directly sent span at once. The compose pins v3.227.1, so on it the
-   header should be harmless; say whether it was, and if the compose is moved to v4, whether it
-   matters.
+   Langfuse v4 needs to show a directly sent span at once. **Seen on v3.227.1 and on v4.101.0:**
+   spans were accepted and readable within seconds on both. Whether v4 needs the header was not
+   tried: every send had it. Langfuse's upgrade guide says that in `events_only` all OpenTelemetry
+   spans are written directly, so it should be harmless there.
+
+Also seen, and not on this list: Langfuse copies each span's OpenTelemetry attributes, resource
+attributes and scope into that observation's metadata, so `langfuse.session.id`, `service.name`
+and `agent-factory-worker` appear there. They are fixed labels, and the issue's text is not in them.
+
+### Moving to v4
+
+The compose was moved from v3.227.1 to v4.101.0 (2026-12-18), in place, on the volumes the
+acceptance above left, with Langfuse's default `events_only` write mode. v4's schema migrations
+cannot be undone, so the four data volumes were dumped first. What was seen:
+
+- All six services were healthy about 16 s after `pnpm tracing:up`. `GET /api/public/health`
+  answered `{"status":"OK","version":"4.101.0"}`, and ClickHouse was at schema version 62, not
+  dirty. Langfuse's background migrations copied the old traces into the new tables.
+- The old traces survived with their costs. Run 20018's trace had the same three generations, model
+  `claude-sonnet-5-5` and total cost $0.0590376, and one more observation than before: v4 adds a
+  virtual root span, `run`, for a trace that came from v3.
+- A trace sent by the real exporter (`createLangfuseTracing`, with made-up run facts: two model
+  calls costing 0.01 and 0.002, a check and a publish) was accepted with no `trace export failed`
+  line and was readable through the Observations API v2 about 12 s later: 6 observations, the two
+  calls as generations under the session, with their costs.
+- **A finding.** The claim span has a made-up remote parent, and the API reports it with
+  `isRootObservation: false`. In v4.101.0 that flag is set only by the span attribute
+  `langfuse.internal.is_app_root` (sent as `true`, it makes the flag true; `langfuse.internal.as_root`
+  did nothing; tried on three probe spans, one with neither, one with each). v4's trace list
+  opens with the filter `Is Root Observation = true`, so a new run's trace may be missing from the
+  default list. **Fixed:** the claim now sends `langfuse.internal.is_app_root: true`.
+- **Levels, checked after that fix.** A failing trace sent by the real exporter (session 1 with a
+  passing and a failing check, ending with a failure; session 2 left open; the claim ending
+  `lease_lost`) read back as: the failing check `ERROR` / `check_failed`, the passing one `DEFAULT`
+  with no status, session 1 `ERROR` / `session_failed`, session 2 `ERROR` / `lease_lost`, and the
+  claim `ERROR` / `lease_lost` with `isRootObservation: true`. **Not seen:** the trace list and its
+  level filter in the web page, which need a signed-in browser.
+
+Not done on v4: a real headless run (only the synthetic trace above), and the trace page and the
+dashboard's link as Langfuse's web page draws them.
 
 ## Running
 

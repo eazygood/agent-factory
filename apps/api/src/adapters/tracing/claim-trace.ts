@@ -17,9 +17,11 @@ import {
 } from '../../entities/run-tracing.ts';
 import type { Logger } from '../../types.ts';
 import {
+  FAILURE_CAUSES,
   checkAttributes,
   claimAttributes,
   claimEndAttributes,
+  errorAttributes,
   modelCallAttributes,
   publishAttributes,
   sessionAttributes,
@@ -102,12 +104,17 @@ export const createClaimTrace = ({
     closing?.span.end();
   };
 
-  // Kept apart from `end` so the claim span still ends, and is exported, if this throws.
+  // Kept apart from `end` so the claim span still ends, and is exported, if this throws. A lost
+  // lease is marked on the session still open, the one it cut short, and on the claim.
   const recordClaimOutcome = ({ outcome }: { outcome: ClaimOutcome }): void => {
+    const leaseLost =
+      outcome.status === 'lease_lost' ? errorAttributes({ cause: FAILURE_CAUSES.leaseLost }) : {};
+
     try {
+      session?.span.setAttributes(leaseLost);
       closeSession();
     } finally {
-      claimSpan.span.setAttributes(claimEndAttributes({ outcome }));
+      claimSpan.span.setAttributes({ ...claimEndAttributes({ outcome }), ...leaseLost });
     }
   };
 

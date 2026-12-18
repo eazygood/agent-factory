@@ -237,7 +237,7 @@ A headless worker can export one trace per run to a Langfuse on your machine. Th
 
 A trace holds ids, numbers, model names, check names and fixed labels, nothing else: each claim, the agent sessions in it (first, restart, retry or repair), every metered model call with its tokens and cost, every check with its exit code, and the publication, with the pull request number and link on the claim. It never holds a prompt, a response, the issue's text, a diff or a log line; for those, the trace links to the run log on this machine. The shape and the rules are in [`architecture.md`](docs/agent_docs/architecture.md#tracing).
 
-**It has not run against a real Langfuse yet.** The tests use a fake receiver. Work through [the tracing acceptance](docs/agent_docs/testing.md#tracing-manual-acceptance) first: it lists what only a real Langfuse can show, and what to do when one of them fails.
+The tests use a fake receiver. [The tracing acceptance](docs/agent_docs/testing.md#tracing-manual-acceptance) ran once against a real Langfuse (it passed; two items there need a person looking at Langfuse's web page). It lists what only a real Langfuse can show, and what to do when one of them fails.
 
 ### Start Langfuse
 
@@ -247,7 +247,7 @@ pnpm tracing:up
 
 Langfuse is the `tracing` profile in `compose.yaml`: its web server and worker, ClickHouse, MinIO, Redis and a Postgres of its own, separate from the factory's. Only this command starts it. `docker compose up -d --wait postgres` and the tests never do. The first start pulls several GB of images and runs Langfuse's database migrations before the web server answers; the command waits for every service to be healthy, and allows the web server about 10 minutes. Then open http://localhost:3100.
 
-The profile has never been seen reaching healthy (on a 2 GiB Colima VM, available memory fell from about 1.6 GB to about 0.1 GB within a minute and the attempt was stopped), so the `langfuse-web` and `langfuse-worker` healthchecks are untested against a live Langfuse. If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
+On an 8 GiB Colima VM every service was healthy 16 s after the first start. On a 2 GiB VM it never got there (available memory fell from about 1.6 GB to about 0.1 GB within a minute and the attempt was stopped). If `pnpm tracing:up` times out or reports unhealthy on an 8 GB VM, suspect the probes first (`compose.yaml` explains why the web probe uses `$$HOSTNAME`).
 
 Only the web server publishes a port, on `127.0.0.1:3100`; `LANGFUSE_PORT` in `.env` changes it, and `LANGFUSE_BASE_URL` below must then match. The passwords and secrets in `compose.yaml` are placeholders for an instance reachable from this machine only. Do not point anything on a network at it.
 
@@ -292,7 +292,8 @@ This stops Langfuse and keeps its data; `pnpm tracing:up` starts it again with t
 
 ### Known limits
 
-- The compose pins Langfuse v3.227.1, but Langfuse's own compose file is now v4, and the exporter's choices target v4: it repeats the trace-level attributes on every span, because v4 reads them from each span, and it sends the `x-langfuse-ingestion-version: 4` header. An acceptance run on this v3 stack therefore proves less than one on v4.
+- The compose pins Langfuse v4.101.0 (its images come from `docker.langfuse.com`, not Docker Hub), in v4's default write mode, `events_only`. In that mode Langfuse's v1 read API for traces (`GET /api/public/traces/<id>`) answers 404; read a trace with `GET /api/public/v2/observations?traceId=<id>&fields=core,basic,time,model,usage,metadata,metrics`. v4's schema migrations cannot be undone, so moving an existing v3 volume to v4 is one way: back the volumes up first.
+- The claim span has a made-up remote parent, so it sends `langfuse.internal.is_app_root` to be the trace's root, which v4's trace list filters on by default. That attribute is Langfuse-internal and undocumented; if a future version drops it, a run's trace can vanish from the default list, and the dashboard's "Open trace" link still opens it. The API reports the claim as root; the list itself was not checked in Langfuse's web page.
 - A worker killed with SIGKILL never exports the spans still open (the claim and the session it was in), nor the last couple of seconds of finished ones. The requeued run continues in the same trace, whose cost carries a cost-incomplete marker, and the dashboard shows `at least`.
 - Langfuse being down costs spans, not runs: a worker queues up to 2048 spans and drops any beyond that, gives up on an export after 5 seconds, and a stop waits at most 5 seconds for the last flush.
 - A trace carries the factory's own cost estimate, from the same price table as the dashboard, not a price Langfuse works out. A call whose model is not in the table is sent with no cost and no model name, so Langfuse has nothing to price it from; the acceptance checks that it shows none.

@@ -1055,7 +1055,14 @@ claim                 one per claim; a requeued run has several, as siblings
   open and closed by the claim's `end`.
 - **The claim's parent is a span that does not exist.** A trace id chosen in advance needs a parent
   span id, so every claim hangs off one fixed remote id (`0123456789abcdef`). A requeued run's
-  claims are siblings under it, not a chain.
+  claims are siblings under it, not a chain. Because that parent is missing, the claim also sends
+  `langfuse.internal.is_app_root: true`, the only thing that makes Langfuse v4 treat a span as the
+  trace's root, which its trace list filters on by default.
+- **Failures are errors with a fixed cause.** A failed check, a session that ends with a failure,
+  and a lost lease (on the session it cut short and on the claim) set `langfuse.observation.level`
+  to `ERROR` and `langfuse.observation.status_message` to `check_failed`, `session_failed` or
+  `lease_lost`, so Langfuse can filter and count them. The failure text stays in the session's
+  metadata, and the cause is never anything an agent wrote.
 - **Every span repeats the trace-level attributes** (name, trace group, `runId`, `ticketId`,
   `issueNumber`, `runLogUrl`), because Langfuse v4 reads them from each span. `runLogUrl` is the
   run's log on this machine, `http://localhost:<API_PORT>/api/runs/<id>/log`: the host is a constant

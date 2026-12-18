@@ -2,13 +2,14 @@ name: agent-factory
 
 # Langfuse, for agent tracing (AF-12), is opt-in: every service below it has the `tracing` profile,
 # so `docker compose up -d --wait postgres` and the tests never start it. Start it with
-# `pnpm tracing:up`. It is based on Langfuse's official v3 docker-compose.yml and needs about 4 GB
+# `pnpm tracing:up`. It is based on Langfuse's official v4 docker-compose.yml and needs about 4 GB
 # of memory in total: see "Colima memory" in the README before the first start.
 #
-# The images are pinned to Langfuse v3.227.1, but Langfuse's own compose file is now v4, and the
-# exporter's choices target v4: it repeats the trace-level attributes on every span (v4 reads them
-# from each span) and sends the `x-langfuse-ingestion-version: 4` header. An acceptance run on this
-# v3 stack therefore proves less than one on v4.
+# The images are pinned to Langfuse v4.101.0, which Langfuse publishes on docker.langfuse.com, not
+# Docker Hub. The write mode is v4's default, `events_only`: spans go only to the new events tables,
+# which is what the exporter targets (it repeats the trace-level attributes on every span and sends
+# `x-langfuse-ingestion-version: 4`). Langfuse's read API for traces is gone in that mode: read a
+# trace through the Observations API v2 (testing.md, Tracing). The optional AI gateway is left out.
 #
 # Everything is for one local instance reachable from this machine only: only langfuse-web
 # publishes a port, on 127.0.0.1, and the passwords, salts and keys below are placeholders, not
@@ -75,7 +76,7 @@ services:
 
   langfuse-web:
     profiles: [tracing]
-    image: langfuse/langfuse:3.227.1@sha256:314f4d79d6761299e4299dc646943f01bfabbc1daff286ab818245549aa5e9d6
+    image: docker.langfuse.com/langfuse/langfuse:4.101.0@sha256:4992628a2ba61e49224819c66a7de2aac7a0c7255ee51e1023ee492480ca0a47
     depends_on: &langfuse-depends-on
       langfuse-postgres:
         condition: service_healthy
@@ -92,8 +93,8 @@ services:
       # 3100, not 3000: the factory API is on 3000.
       - '127.0.0.1:${LANGFUSE_PORT:-3100}:3000'
     healthcheck:
-      # Untested against a live Langfuse (on 2 GiB, available memory fell from about 1.6 GB to about 0.1 GB first): suspect this probe first.
-      # Official v3 compose has none. The first start runs the Postgres and ClickHouse migrations
+      # Seen healthy against a live Langfuse on an 8 GiB VM (testing.md, Tracing). If it ever times out, suspect this probe first.
+      # Langfuse's own compose has none. The first start runs the Postgres and ClickHouse migrations
       # before the server listens, which takes minutes on a small VM, hence the long retry window.
       # The probe uses $HOSTNAME because Next.js binds to it, not to 127.0.0.1.
       test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3000/api/public/health']
@@ -104,12 +105,12 @@ services:
 
   langfuse-worker:
     profiles: [tracing]
-    image: langfuse/langfuse-worker:3.227.1@sha256:02c87eda9a9c6be5b3bf9a78041db86f06bad568d9dd434be3b3c1159f8d0579
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.101.0@sha256:870d9eda1a14f7667a13c2078a966a5968e932ac156f23651737d488a7729a85
     depends_on: *langfuse-depends-on
     environment: *langfuse-env
     healthcheck:
-      # Untested against a live Langfuse (on 2 GiB, available memory fell from about 1.6 GB to about 0.1 GB first): suspect this probe first.
-      # Official v3 compose has none. The worker's health route is on its own port, 3030.
+      # Seen healthy against a live Langfuse on an 8 GiB VM (testing.md, Tracing). If it ever times out, suspect this probe first.
+      # Langfuse's own compose has none. The worker's health route is on its own port, 3030.
       test: ['CMD-SHELL', 'wget -qO /dev/null http://$$HOSTNAME:3030/api/health']
       interval: 10s
       timeout: 5s
