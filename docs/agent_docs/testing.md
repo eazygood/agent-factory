@@ -1372,8 +1372,10 @@ dashboard's link as Langfuse's web page draws them.
 
 The budget tests stand in for Claude Code, Docker and the provider (see
 [Budget tests](#budget-tests)). This list is what they cannot prove, so run it with the owner against
-the private test repo before trusting the limits. **Result: not yet run. The owner runs this.** Nothing
-below has been seen, and the expectations are what the code and its tests say should happen.
+the private test repo before trusting the limits. **Result: run once on 2026-12-18, from a shell
+rather than at a browser; see [Result of the first run](#result-of-the-first-run).** The
+expectations below are what the code and its tests say should happen, and that section says where
+the real run differed.
 
 Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test repo
 and key (a dedicated one with its own spend limit: the run cap and the monthly budget are estimates
@@ -1442,9 +1444,55 @@ budget_reserved_usd from repos'`. **Expected:** `run_cap_usd` 0.25; the run's re
 If the first session finished under the cap in step 3, say so in the result and repeat with a larger
 issue; do not record the stop as seen.
 
+### Result of the first run
+
+Run on 2026-12-18 against the private test repo with `claude-sonnet-5-5` and the Anthropic key. The
+database was a copy of the dev one (`CREATE DATABASE … TEMPLATE`, then `pnpm db:migrate`), so the
+shared dev database and the other branches' schema were not touched. The worker's
+`FACTORY_WORKSPACES_DIR` sat inside Colima's mount, and webhooks came through smee. About $1.02 of
+real spend in all. Every step ran; the differences from the procedure are marked.
+
+| Step | What was seen                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Before any run, both repos read `$0.00 of $25.00`, not used up (the API's figures; the board was not looked at before the first run).                                                                                                                                                                                                                                                                                                     |
+| 2    | `--run-cap 0.25` printed `Run cap: $0.25` and `Monthly budget: $25.00 (default)`. `--run-cap 0.20` and `--run-cap 101` exited 1, and the stored cap stayed $0.25.                                                                                                                                                                                                                                                                         |
+| 3    | Issue #30 (nine small functions) finished under the cap: run 20018, one session, $0.135596, pull request opened, charge equal to cost, reservation cleared. That is the "finished under the cap" case, so it is not the stop. Issue #32 (five modules) was the bigger one.                                                                                                                                                                |
+| 4    | Run 20019 (issue #32), cap $0.25 reserved while it ran. Timeline: `Agent session 1`, `Agent session 1 ended: The session reached its share of the run's spending limit`, `Agent session 2 · retry after an agent failure`, then `The run reached its $0.25 spending limit`. Failed, no pull request, no agent error text. Claude Code did not retry or hang on the 403.                                                                   |
+| 5    | `budget_charged_usd` equal to `cost_usd`, $0.2714: **$0.0214 past the $0.25 allowance**. Reservation columns null, the repo's reserved figure 0, its spent figure up by exactly that charge.                                                                                                                                                                                                                                              |
+| 6    | **Differed:** the cap was set to $0.50, not the default $2, to bound the spend, and "Try again" was `POST /api/tickets/:id/retry` (202), not a click. Run 20020 snapshotted $0.50 and its meter started at $0.00. It stopped at $0.298086 with `The run reached its $0.50 spending limit`.                                                                                                                                                |
+| 7    | `--monthly-budget 0.81` over a spend of $0.705082: the strip read `usedUp` within one poll. Run 20021 was claimed and failed with `The repository's monthly budget is used up`, charged $0, reservation null, and no `agent-factory-agent` container at any sample. `--monthly-budget default` cleared it, and run 20022 reserved $0.25, started an agent container, and stopped at its share at $0.309407, with its reservation cleared. |
+| 8    | `--run-cap default --monthly-budget default` printed `$2.00 (default)` and `$25.00 (default)`; the row holds both as default.                                                                                                                                                                                                                                                                                                             |
+
+What differed from the expectations, and what is still open:
+
+- **Session 2 appears on the timeline though it never starts.** Step 4 expected the run to fail at
+  the next reserve with no session-2 event. The timeline shows `Agent session 2 · retry after an
+agent failure` first, and the used-up run 20021 shows `Agent session 1` though its first reserve
+  was refused and no container started. `session-loop.ts` records the start before
+  `agent-phase.ts` reserves. Cosmetic, but the timeline claims a session that did not run.
+- **A run stops with money left.** Run 20020 stopped with $0.20 of its $0.50 unspent: a session
+  needs at least $0.25, so the next reserve was refused. The message says the run reached its
+  limit, which reads oddly beside `$0.30 of $0.50` on the card.
+- **The overshoot was 9 to 24 percent of a session's allowance.** $0.0214 (run 20019), and
+  $0.048 and $0.059 in runs 20020 and 20022 (those $0.25 allowances come from the share formula,
+  not from a stored figure). Three samples, not a bound.
+- **Claude Code on a 403** is answered: the three sessions that hit their allowance ended with the
+  fixed message and their runs reached a terminal state. Nothing hung, and no agent container was
+  left at the next sample.
+- **The cost against the bill is still not compared** with the provider's usage page.
+- **The board in a browser** was seen once, in a headless Chrome screenshot taken after the reset:
+  the strip rows with their bars (`$1.01 of $25.00`, `$0.00 of $25.00`), the failed card's `$0.31
+of $0.50 this run` meter and its fixed reason, and the "Try again" button. Not seen: the "near" and
+  "used" colours of a live meter, the ticket page's meter, and the used-up note (the screenshot came
+  after the reset).
+- **The repair loop still has not run for real.** Session 2 never started an agent in any run, so
+  "Try again" has run only through its API, never as a click.
+- **Not run:** the two cases in item 5 below.
+
 ### What only the real thing can show
 
-None of these is covered by a test.
+None of these is covered by a test. The first run answered items 1 and 2 and part of item 4; items
+3 and 5 are still open (see its result above).
 
 1. **Claude Code on a 403.** The proxy refuses a spent session's next call with a 403
    (`allowance_spent`, or `unpriced_model`), because Claude Code is expected not to retry one. If
