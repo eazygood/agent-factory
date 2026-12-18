@@ -6,8 +6,9 @@ import type { ClaimNextQueuedInput } from '../repositories/run-claim-repository.
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
-// The usage and pushed-commit reads and writes live in their own files to keep each one short;
-// they are re-exported here, so callers still reach every one as runManager.<name>.
+// The usage, pushed-commit and budget reads and writes live in their own files to keep each one
+// short; they are re-exported here, so callers still reach every one as runManager.<name>.
+export * from './run-manager-budget.ts';
 export * from './run-manager-commits.ts';
 export * from './run-manager-usage.ts';
 

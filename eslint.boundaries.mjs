@@ -7,6 +7,7 @@ const OWN_REPOSITORY_BY_MANAGER = {
   // Two halves of run-manager, split out to keep each file under the line limit.
   'apps/api/src/managers/run-manager-usage.ts': 'run-usage-repository\\.ts$',
   'apps/api/src/managers/run-manager-commits.ts': 'run-pushed-commits-repository\\.ts$',
+  'apps/api/src/managers/run-manager-budget.ts': 'run-budget-repository\\.ts$',
   // A half of repo-manager, split out the same way.
   'apps/api/src/managers/repo-manager-budget.ts': 'repo-budget-repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
