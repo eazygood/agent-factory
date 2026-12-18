@@ -8,7 +8,11 @@ export const MIN_SESSION_RESERVATION_USD = 0.25;
 
 const BUDGET_MONTH_LENGTH = 'YYYY-MM'.length;
 
-export type BudgetLimit = 'run_cap' | 'repo_budget';
+// The list is a value so the run row can parse the column with it; the migration keeps its own
+// literals.
+export const BUDGET_LIMITS = ['run_cap', 'repo_budget'] as const;
+
+export type BudgetLimit = (typeof BUDGET_LIMITS)[number];
 
 // `month` is `YYYY-MM` in UTC, the budget period the reservation was made in.
 export type SessionReservation = {

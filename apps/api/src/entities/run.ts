@@ -1,6 +1,7 @@
 import { RunBillingSchema } from '@agent-factory/contracts';
 import type { RunBilling, RunStatus } from '@agent-factory/contracts';
 
+import type { SessionReservation } from './budget.ts';
 import type { ModelUsage } from './model-usage.ts';
 
 // The list lives in the contracts, so the API and the dashboard cannot disagree on it; the
@@ -14,6 +15,15 @@ export type RunUsageFacts = ModelUsage & {
   agentStartedAt: Date;
   usageUpdatedAt: Date | null;
   usageFinalAt: Date | null;
+};
+
+// The cap is enforced against chargedUsd, never the metered cost, which can be a lower bound or
+// unknown. capUsd is snapshotted at the first reservation (null before it); the reservation is
+// the session in flight, null when none is open.
+export type RunBudget = {
+  capUsd: number | null;
+  chargedUsd: number;
+  reservation: SessionReservation | null;
 };
 
 export type Run = {
@@ -43,6 +53,7 @@ export type Run = {
   usageIncomplete: boolean;
   // Null until the agent starts: a run that never reached it has no usage to show.
   usage: RunUsageFacts | null;
+  budget: RunBudget;
   createdAt: Date;
 };
 
