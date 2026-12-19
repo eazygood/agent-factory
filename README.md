@@ -223,10 +223,11 @@ Every ticket whose agent has started shows a usage line on its card, in the tabl
 
 ### Spending limits
 
-Every repo has a **run cap** (default $2) and a **monthly budget** (default $25, per calendar month in UTC). Each agent session reserves its share of both before it starts: the run's remaining cap split over the sessions it has left, never less than $0.25 while the cap has that much, and cut to what the month has left. The worker's proxy meters the session against that allowance and refuses the agent's next call once the cost reaches it; the settled cost then goes against the run and the repo. Four things end a run or a session, each with a fixed message and no agent text on the timeline:
+Every repo has a **run cap** (default $2) and a **monthly budget** (default $25, per calendar month in UTC). Each agent session reserves its share of both before it starts: the run's remaining cap split over the sessions it has left, never less than $0.25 while the cap has that much, and cut to what the month has left. The worker's proxy meters the session against that allowance, lowers each call's output tokens to what the allowance left can pay for, and refuses the agent's next call once the cost reaches it; the settled cost then goes against the run and the repo. Five things end a run or a session, each with a fixed message and no agent text on the timeline:
 
 - `The session reached its share of the run's spending limit`: ends that session, and the next one starts with its patch if it has room.
-- `The run reached its $<cap> spending limit`: the cap leaves no room for another session.
+- `The run reached its $<cap> spending limit`: the last session spent what was left of the cap.
+- `Too little of the run's $<cap> spending limit is left for another session`: under $0.25 of the cap is left, so no session can start; some of the cap may be unspent.
 - `The repository's monthly budget is used up`: the month leaves under $0.25. A run whose repo is already used up is queued as usual, then fails at its first reserve, after the clone and before any agent starts.
 - `The agent's model has no price, so its cost can't be counted`.
 

@@ -159,8 +159,14 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     return { usage: session.usage, refusal: session.refusal };
   };
 
-  const refusalFor = ({ runId }: { runId: number }): SessionRefusal | null =>
-    sessions.get(runId)?.spent === true ? 'allowance_spent' : null;
+  // Zero once spent, and for a session that is gone: a call it cannot meter is not sent.
+  const remainingUsdFor = ({ runId }: { runId: number }): number => {
+    const session = sessions.get(runId);
+
+    return session === undefined || session.spent
+      ? 0
+      : Math.max(session.allowanceUsd - (session.usage.costUsd ?? session.allowanceUsd), 0);
+  };
 
   const markRefused = ({ runId, refusal }: { runId: number; refusal: SessionRefusal }): void => {
     const session = sessions.get(runId);
@@ -190,5 +196,5 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     await Promise.all([...sessions.keys()].map((runId) => close({ runId })));
   };
 
-  return { open, authenticate, begin, end, record, refusalFor, markRefused, close, closeAll };
+  return { open, authenticate, begin, end, record, remainingUsdFor, markRefused, close, closeAll };
 };

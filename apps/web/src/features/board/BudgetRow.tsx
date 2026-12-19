@@ -22,7 +22,7 @@ export const BudgetRow = ({ repo }: { repo: RepoView }) => {
         {repo.owner}/{repo.name}
       </span>
       <LimitBar
-        label={budgetCopy.barLabel}
+        label={budgetCopy.barLabel({ repo: `${repo.owner}/${repo.name}` })}
         fraction={usedFraction({ spentUsd, limitUsd: monthlyBudgetUsd })}
         level={level}
       />

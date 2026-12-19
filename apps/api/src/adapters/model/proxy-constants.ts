@@ -26,10 +26,14 @@ export const MAX_OUTPUT_TOKENS_PER_CALL = 32_000;
 // The smallest thinking budget the API accepts, and the room left under max_tokens for the answer.
 export const MIN_THINKING_BUDGET_TOKENS = 1_024;
 export const THINKING_HEADROOM_TOKENS = 1_024;
+// A call whose ask the remaining allowance cannot pay this much output for is not sent: a reply
+// shorter than a thinking budget plus its headroom is cut off before it says anything useful.
+export const MIN_AFFORDABLE_OUTPUT_TOKENS = MIN_THINKING_BUDGET_TOKENS + THINKING_HEADROOM_TOKENS;
 export const REFUSED_BIND_HOSTS = ['0.0.0.0', '::', ''];
 
 export const HTTP_SUCCESS_MIN = 200;
 export const HTTP_SUCCESS_BELOW = 300;
+export const HTTP_BAD_REQUEST = 400;
 export const HTTP_UNAUTHORIZED = 401;
 export const HTTP_FORBIDDEN = 403;
 export const HTTP_PAYLOAD_TOO_LARGE = 413;

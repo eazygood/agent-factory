@@ -100,6 +100,14 @@ describe('reservationLimit', () => {
   it('is the repo budget when less than the share was left', () => {
     expect(reservationLimit({ wantedUsd: 0.67, reservedUsd: 0.5 })).toBe('repo_budget');
   });
+  it('reads one money unit apart as the run cap whichever way float noise falls', () => {
+    // In floats 0.250002 - 0.250001 is just over one unit and 0.250001 - 0.25 just under.
+    expect(reservationLimit({ wantedUsd: 0.250002, reservedUsd: 0.250001 })).toBe('run_cap');
+    expect(reservationLimit({ wantedUsd: 0.250001, reservedUsd: 0.25 })).toBe('run_cap');
+  });
+  it('is the repo budget from two money units apart', () => {
+    expect(reservationLimit({ wantedUsd: 0.250002, reservedUsd: 0.25 })).toBe('repo_budget');
+  });
 });
 
 describe('sessionChargeUsd', () => {
@@ -136,6 +144,11 @@ describe('the budget failure messages', () => {
       'The run reached its $1.50 spending limit',
     );
   });
+  it('formats the message for a run whose cap leaves no room for a session', () => {
+    expect(RUN_FAILURES.runCapNoRoom({ capUsd: 0.3 })).toBe(
+      "Too little of the run's $0.30 spending limit is left for another session",
+    );
+  });
   it('words the fixed messages', () => {
     expect(RUN_FAILURES.repoBudgetUsedUp).toBe("The repository's monthly budget is used up");
     expect(RUN_FAILURES.unpricedModel).toBe(
@@ -147,6 +160,7 @@ describe('the budget failure messages', () => {
   });
   it('are all accepted as failure text', () => {
     expectTypeOf(RUN_FAILURES.runCapReached({ capUsd: 2 })).toExtend<RunFailureText>();
+    expectTypeOf(RUN_FAILURES.runCapNoRoom({ capUsd: 2 })).toExtend<RunFailureText>();
     expectTypeOf(RUN_FAILURES.repoBudgetUsedUp).toExtend<RunFailureText>();
     expectTypeOf(RUN_FAILURES.unpricedModel).toExtend<RunFailureText>();
     expectTypeOf(RUN_FAILURES.sessionShareReached).toExtend<RunFailureText>();

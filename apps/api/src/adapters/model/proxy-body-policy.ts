@@ -1,6 +1,7 @@
-import { hasPrice } from '../../entities/model-prices.ts';
+import { maxOutputUsdPerToken } from '../../entities/model-prices.ts';
 import {
   MAX_OUTPUT_TOKENS_PER_CALL,
+  MIN_AFFORDABLE_OUTPUT_TOKENS,
   MIN_THINKING_BUDGET_TOKENS,
   THINKING_HEADROOM_TOKENS,
 } from './proxy-constants.ts';
@@ -8,7 +9,8 @@ import {
 type JsonObject = Record<string, unknown>;
 
 export type BodyPolicy =
-  { kind: 'forward'; body: Buffer } | { kind: 'refuse'; reason: 'unpriced_model' };
+  | { kind: 'forward'; body: Buffer }
+  | { kind: 'refuse'; reason: 'unpriced_model' | 'allowance_spent' | 'unreadable_request' };
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -51,28 +53,43 @@ const fitThinkingBudget = ({
   return true;
 };
 
-// The policy for a metered call: a model the proxy cannot price is refused, because its cost could
-// not be counted against the allowance, and one call may not ask for more output than the cap.
-// What the upstream rejects on its own (a body that is not a message request) is forwarded
-// unchanged, since the rejection costs nothing.
-export const applyBodyPolicy = ({ body }: { body: Buffer }): BodyPolicy => {
+// The policy for a metered call. A body that is not a message request naming a model and a
+// max_tokens is refused: its cost could not be bounded, and the fence must not depend on the
+// upstream rejecting it. A model the proxy cannot price is refused, because its cost could not be
+// counted. The call's output is capped to what the remaining allowance can pay for at the model's
+// dearest rate, so a call cannot overshoot by its whole output; its prompt is not bounded here.
+export const applyBodyPolicy = ({
+  body,
+  remainingUsd,
+}: {
+  body: Buffer;
+  remainingUsd: number;
+}): BodyPolicy => {
   const request = parseObject({ body });
 
   if (request === null || typeof request.model !== 'string') {
-    return { kind: 'forward', body };
+    return { kind: 'refuse', reason: 'unreadable_request' };
   }
 
-  if (!hasPrice({ model: request.model })) {
+  const outputUsdPerToken = maxOutputUsdPerToken({ model: request.model });
+
+  if (outputUsdPerToken === null) {
     return { kind: 'refuse', reason: 'unpriced_model' };
   }
 
   const { max_tokens: askedTokens } = request;
 
   if (typeof askedTokens !== 'number') {
-    return { kind: 'forward', body };
+    return { kind: 'refuse', reason: 'unreadable_request' };
   }
 
-  const maxTokens = Math.min(askedTokens, MAX_OUTPUT_TOKENS_PER_CALL);
+  const affordableTokens = Math.floor(remainingUsd / outputUsdPerToken);
+
+  if (affordableTokens < Math.min(askedTokens, MIN_AFFORDABLE_OUTPUT_TOKENS)) {
+    return { kind: 'refuse', reason: 'allowance_spent' };
+  }
+
+  const maxTokens = Math.min(askedTokens, MAX_OUTPUT_TOKENS_PER_CALL, affordableTokens);
   const lowered = maxTokens !== askedTokens;
 
   if (lowered) {

@@ -36,13 +36,14 @@ export const reserveForSession = ({
 // A run or a repo with too little left for any session ends before the agent starts.
 export const reserveStopOf = ({ refused }: { refused: ReserveRefused }): BudgetStop =>
   refused.kind === 'run_cap_used'
-    ? { failure: RUN_FAILURES.runCapReached({ capUsd: refused.capUsd }), endsRun: true }
+    ? { failure: RUN_FAILURES.runCapNoRoom({ capUsd: refused.capUsd }), endsRun: true }
     : { failure: RUN_FAILURES.repoBudgetUsedUp, endsRun: true };
 
 // Never throws: it runs in a `finally`, where an error would hide the session's own result. A
 // `final` of null is a session whose usage is unknown, which is charged its whole reservation.
 // Only a throw is tried again: the settle is one transaction, and one that committed before its
-// reply was lost matches nothing the second time.
+// reply was lost matches nothing the second time. False means every attempt threw, so the
+// reservation is still open and the caller must stop writing the run: the sweep settles it.
 export const settleForSession = async ({
   ctx,
   reservation,
@@ -51,7 +52,7 @@ export const settleForSession = async ({
   ctx: RunContext;
   reservation: SessionReservation;
   final: ModelUsage | null;
-}): Promise<void> => {
+}): Promise<boolean> => {
   const chargeUsd = sessionChargeUsd({ reservedUsd: reservation.reservedUsd, final });
 
   for (let attemptNumber = 1; attemptNumber <= SETTLE_ATTEMPTS; attemptNumber += 1) {
@@ -64,13 +65,15 @@ export const settleForSession = async ({
     });
 
     if (settled.ok) {
-      return;
+      return true;
     }
 
     if (attemptNumber < SETTLE_ATTEMPTS) {
       await ctx.waitBeforeNextAttempt({ delayMs: SETTLE_RETRY_DELAY_MS, signal: ctx.signal });
     }
   }
+
+  return false;
 };
 
 // A session is stopped only when the proxy refused one of its calls, whatever the agent reported:

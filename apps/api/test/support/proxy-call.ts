@@ -1,7 +1,7 @@
 import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 
 export const MESSAGES_PATH = '/v1/messages?beta=true';
-export const REQUEST_BODY = '{"model":"claude-sonnet-5-5","messages":[]}';
+export const REQUEST_BODY = '{"model":"claude-sonnet-5-5","max_tokens":1024,"messages":[]}';
 
 export type CallInput = {
   baseUrl: string;

@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import type { Logger } from '../../types.ts';
 import {
   HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_GATEWAY_TIMEOUT,
   HTTP_PAYLOAD_TOO_LARGE,
@@ -32,6 +33,12 @@ const REFUSALS = {
     status: HTTP_FORBIDDEN,
     type: 'permission_error',
     message: 'The requested model has no price.',
+  },
+  // A 400, and not a budget refusal: nothing was spent and nothing ran out.
+  unreadable_request: {
+    status: HTTP_BAD_REQUEST,
+    type: 'invalid_request_error',
+    message: 'The proxy only forwards a message request that names a model and a max_tokens.',
   },
   too_large: {
     status: HTTP_PAYLOAD_TOO_LARGE,

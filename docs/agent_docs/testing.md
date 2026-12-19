@@ -649,15 +649,20 @@ Unit tests, no database:
   session, and gives the last session what is left; `reservationLimit` names the repo only when it
   gave less than the share; `sessionChargeUsd` charges the known cost, the whole reservation when
   the final is lost or the cost unknown, at least the reservation after an unreadable call, and an
-  overshoot in full; the four fixed failure messages; `currentBudgetMonth` is the UTC month.
+  overshoot in full; the five fixed failure messages; `currentBudgetMonth` is the UTC month.
 - `model-proxy-allowance.test.ts`: a call is refused (403) once the session's cost reaches its
   allowance, and not below it; an unreadable reply spends the allowance; a session that was never
   refused closes with `refusal: null`, even when its last call crossed the line; an allowance of
   nothing refuses the first call; an unpriced model is refused before it is forwarded; the first
   refusal is the one kept; `count_tokens` ignores both the allowance and the body policy.
-- `proxy-body-policy.test.ts`: an over-large `max_tokens` is lowered, `thinking.budget_tokens` is
-  refitted below it and never under its minimum, a body that already fits is forwarded
-  byte-identical, and a model with no price is refused whatever else the body says.
+- `model-proxy-clamp.test.ts`: the next call's `max_tokens` is lowered to the output the allowance
+  left can pay for; a call it cannot pay a useful reply for is refused as `allowance_spent`; a body
+  the proxy cannot read gets a 400 and no refusal on the session.
+- `proxy-body-policy.test.ts`: `max_tokens` is lowered to the least of the ask, the per-call cap and
+  what the remaining allowance pays for at the dearest output rate (the tier rate counts),
+  `thinking.budget_tokens` is refitted below it and never under its minimum, a body that already
+  fits is forwarded byte-identical, a model with no price is refused whatever else the body says,
+  and a body with no model, no numeric `max_tokens`, or no JSON is refused as unreadable.
 - `repo-budget-view.test.ts`: the board's view of a repository's month, against the default or its
   own budget; another month's counters read as 0; `usedUp` once less than $0.25 is left.
 
@@ -1410,8 +1415,8 @@ worker`, then label `factory` an issue that cannot be done in a handful of calls
 4. **The stop.** **Expected:** the first session's whole allowance is the cap ($0.25, the minimum
    reservation), so once its cost reaches $0.25 the proxy refuses the agent's next call. Claude
    Code stops instead of retrying or hanging. The timeline shows `Agent session 1 ended: The session
-reached its share of the run's spending limit`, then the run fails with `The run reached its
-$0.25 spending limit` when the next session's reserve is refused, before that session's agent
+reached its share of the run's spending limit`, then the run fails with `Too little of the run's
+$0.25 spending limit is left for another session` when the next session's reserve is refused, before that session's agent
    starts. The ticket moves to Failed, no pull request is opened, and "Try again" appears. No
    message carries the agent's own error text.
 5. **Nothing is left reserved, and the figures agree.** Read the rows:
@@ -1468,14 +1473,19 @@ What differed from the expectations, and what is still open:
 - **Session 2 appears on the timeline though it never starts.** Step 4 expected the run to fail at
   the next reserve with no session-2 event. The timeline shows `Agent session 2 · retry after an
 agent failure` first, and the used-up run 20021 shows `Agent session 1` though its first reserve
-  was refused and no container started. `session-loop.ts` records the start before
-  `agent-phase.ts` reserves. Cosmetic, but the timeline claims a session that did not run.
+  was refused and no container started. `session-loop.ts` recorded the start before
+  `agent-phase.ts` reserved. Cosmetic, but the timeline claimed a session that did not run.
+  **Fixed since:** the start is recorded after the reserve succeeds, so a refused reserve leaves
+  no start event.
 - **A run stops with money left.** Run 20020 stopped with $0.20 of its $0.50 unspent: a session
   needs at least $0.25, so the next reserve was refused. The message says the run reached its
-  limit, which reads oddly beside `$0.30 of $0.50` on the card.
+  limit, which reads oddly beside `$0.30 of $0.50` on the card. **Fixed since:** a reserve the cap
+  refuses with part of it unspent says `Too little of the run's $0.50 spending limit is left for
+another session`; rows 4 and 6 above show the wording of the day.
 - **The overshoot was 9 to 24 percent of a session's allowance.** $0.0214 (run 20019), and
   $0.048 and $0.059 in runs 20020 and 20022 (those $0.25 allowances come from the share formula,
-  not from a stored figure). Three samples, not a bound.
+  not from a stored figure). Three samples, not a bound. **Since:** each call's `max_tokens` is
+  clamped to what the allowance left can pay for, which has not been measured on a real run.
 - **Claude Code on a 403** is answered: the three sessions that hit their allowance ended with the
   fixed message and their runs reached a terminal state. Nothing hung, and no agent container was
   left at the next sample.
@@ -1498,10 +1508,11 @@ None of these is covered by a test. The first run answered items 1 and 2 and par
    (`allowance_spent`, or `unpriced_model`), because Claude Code is expected not to retry one. If
    it retries, waits or crashes without a clean exit, the session may outlive its refusal. Step 4
    shows it.
-2. **How far a session overshoots.** The allowance is compared with the cost after each reply, so
-   the call in flight when it is spent is paid in full, and a model that thinks for a long time can
-   cost more than the bounded output tokens suggest. The size of the overshoot against $0.25 is
-   the number to record (step 5).
+2. **How far a session overshoots.** The allowance is compared with the cost after each reply, and
+   each call's output is clamped to what the allowance left pays for. Calls in flight are not
+   subtracted and a call's input is not bounded, so the call in flight when it is spent is paid in
+   full. The size of the overshoot against $0.25 is the number to record (step 5); the first run
+   saw 9 to 24 percent before the clamp existed.
 3. **The cost against the bill.** The run cap, the monthly budget and the strip all use the
    factory's price table. Nobody has compared that with the provider's usage page for a capped run
    (the same gap as in the headless acceptance above).

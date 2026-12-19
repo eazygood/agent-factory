@@ -39,19 +39,22 @@ export const createHandle = ({
     runId: number;
     body: Buffer;
   }): Forwardable => {
-    const spent = sessions.refusalFor({ runId });
+    const remainingUsd = sessions.remainingUsdFor({ runId });
 
-    if (spent !== null) {
-      sessions.markRefused({ runId, refusal: spent });
-      refuse({ res, logger, reason: spent });
+    if (remainingUsd <= 0) {
+      sessions.markRefused({ runId, refusal: 'allowance_spent' });
+      refuse({ res, logger, reason: 'allowance_spent' });
 
       return { refused: true };
     }
 
-    const policy = applyBodyPolicy({ body });
+    const policy = applyBodyPolicy({ body, remainingUsd });
 
     if (policy.kind === 'refuse') {
-      sessions.markRefused({ runId, refusal: policy.reason });
+      if (policy.reason !== 'unreadable_request') {
+        sessions.markRefused({ runId, refusal: policy.reason });
+      }
+
       refuse({ res, logger, reason: policy.reason });
 
       return { refused: true };

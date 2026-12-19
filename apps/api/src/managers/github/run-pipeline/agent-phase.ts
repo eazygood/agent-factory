@@ -13,10 +13,12 @@ import {
   settleForSession,
   type BudgetStop,
 } from './session-budget.ts';
+import { recordSessionStarted } from './session-records.ts';
 import { createUsageSaver } from './usage-saver.ts';
 
-// Null means the lease was lost: nothing more may be written. A budget result outranks the
-// agent's own outcome, which is whatever an agent cut off from the model reported.
+// Null means nothing more may be written: the lease was lost, or the session's settle failed and
+// the sweep owns its reservation. A budget result outranks the agent's own outcome, which is
+// whatever an agent cut off from the model reported.
 export type AgentPhaseResult =
   { kind: 'outcome'; outcome: AgentOutcome } | ({ kind: 'budget' } & BudgetStop) | null;
 
@@ -61,6 +63,18 @@ const runReservedSession = async ({
   brief: SessionBrief;
   session: ReservedSession;
 }): Promise<SessionEnd> => {
+  // Written after the reserve, so a session the budget refuses is never shown as started. A null
+  // is a lost lease: nothing more may be written, and the sweep charges the reservation.
+  if (
+    !(await recordSessionStarted({
+      ctx,
+      sessionNumber: session.sessionNumber,
+      kind: brief.kind,
+    }))
+  ) {
+    return { result: null, final: null };
+  }
+
   // What the run's earlier sessions summed to; known once this session's start has been written,
   // which is before the agent can make a call.
   let sessionBase: ModelUsage = EMPTY_USAGE;
@@ -104,8 +118,8 @@ const runReservedSession = async ({
 };
 
 // Reserves the session's allowance, runs the agent inside it and settles what it cost. The settle
-// is in one `finally`, so every path after a reserve ends it once: a second one would charge the
-// run and its repo twice.
+// is in one `finally`, so every path after a reserve ends it, and a settle that is repeated
+// changes nothing.
 export const runAgentPhase = async ({
   ctx,
   agent,
@@ -131,21 +145,22 @@ export const runAgentPhase = async ({
 
   const { reservation, capUsd } = reserved;
   // Charged in full unless the session reports otherwise, so a throw can never charge nothing.
-  let final: ModelUsage | null = null;
+  let end: SessionEnd = { result: null, final: null };
+  let settled = false;
 
   try {
-    const end = await runReservedSession({
+    end = await runReservedSession({
       ctx,
       agent,
       prepared,
       brief,
       session: { reservation, capUsd, sessionNumber },
     });
-
-    final = end.final;
-
-    return end.result;
   } finally {
-    await settleForSession({ ctx, reservation, final });
+    settled = await settleForSession({ ctx, reservation, final: end.final });
   }
+
+  // A reservation that could not be settled belongs to the sweep once this worker stops beating,
+  // so the run must neither end nor start another session on top of it.
+  return settled ? end.result : null;
 };

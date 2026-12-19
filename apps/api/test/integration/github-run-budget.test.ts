@@ -26,6 +26,7 @@ import {
 
 const AGENT_ERROR = { status: 'failed' as const, message: RUN_FAILURES.agentError };
 const RUN_CAP_MESSAGE = 'The run reached its $2.00 spending limit';
+const NO_ROOM_MESSAGE = "Too little of the run's $0.30 spending limit is left for another session";
 const SHARE_SPENT_MESSAGE = "The session reached its share of the run's spending limit";
 const SHARE_PRECISION_DIGITS = 4;
 const MONTH_FULLY_SPENT_USD = 25;
@@ -33,6 +34,7 @@ const COST_WITHIN_SHARE_USD = 0.5;
 const COST_OVER_SHARE_USD = 0.9;
 const SECOND_SESSION_COST_USD = 0.7;
 const ORDINARY_COST_USD = 0.1;
+const SMALL_CAP_USD = 0.3;
 
 describe('the run pipeline enforces a session budget', () => {
   const db = useMigratedDatabase();
@@ -89,6 +91,8 @@ describe('the run pipeline enforces a session budget', () => {
     const events = await readEvents({ db, ticketId: claim.ticket.id });
 
     expect(fake.inputsOf('modelAccess.open')).toEqual([]);
+    // A session that never reserved never started, so the timeline must not say it did.
+    expect(messagesOf({ events, type: 'agent_session_started' })).toEqual([]);
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.repoBudgetUsedUp]);
     expect(await retryFailedTicket({ db, ticketId: claim.ticket.id })).toMatchObject({
       queued: true,
@@ -114,6 +118,25 @@ describe('the run pipeline enforces a session budget', () => {
       `Agent session 1 ended: ${RUN_FAILURES.agentError}`,
       `Agent session 2 ended: ${RUN_FAILURES.agentError}`,
     ]);
+  });
+
+  it('a later session refused at the reserve ends the run without claiming the cap is spent', async () => {
+    const claim = await claimConfiguredRun({ db });
+    const fake = fakeRunPorts({
+      modelAccess: scriptedModelAccess({ closes: [closedWith({ costUsd: ORDINARY_COST_USD })] }),
+    });
+    const { agent, briefs } = briefRecordingAgent({ outcomes: [AGENT_ERROR] });
+
+    // $0.10 spent of a $0.30 cap leaves less than a session needs.
+    await db(DbTables.Runs).where({ id: claim.run.id }).update({ run_cap_usd: SMALL_CAP_USD });
+    await runHeadless({ db, claim, fake, agent });
+
+    const events = await readEvents({ db, ticketId: claim.ticket.id });
+
+    expect(briefs).toHaveLength(1);
+    // No start event for the refused session, and no claim that the cap is spent: it is not.
+    expect(messagesOf({ events, type: 'agent_session_started' })).toEqual(['Agent session 1']);
+    expect(finishedMessages({ events })).toEqual([NO_ROOM_MESSAGE]);
   });
 
   it('an unpriced model ends the run at once', async () => {

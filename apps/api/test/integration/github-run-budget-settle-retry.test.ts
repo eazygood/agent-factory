@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SETTLE_ATTEMPTS, SETTLE_RETRY_DELAY_MS } from '../../src/entities/run-constants.ts';
 import { runAgentPhase } from '../../src/managers/github/run-pipeline/agent-phase.ts';
+import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
 import * as budgetManager from '../../src/managers/budget-manager.ts';
+import { sweepExpiredRuns } from '../../src/managers/run-lease-manager.ts';
 import { readBudget } from '../support/budget-run-fixtures.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import { recordingWaits } from '../support/fake-waits.ts';
@@ -14,6 +16,12 @@ import {
 } from '../support/github-run-fixtures.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import { phaseInput } from '../support/run-usage-fixtures.ts';
+import {
+  EXPIRED_HEARTBEAT_AGE,
+  LEASE_MS,
+  readRunRow,
+  setHeartbeatAge,
+} from '../support/run-lease-fixtures.ts';
 import { closedWith, scriptedModelAccess } from '../support/session-budget-fixtures.ts';
 
 const SESSION_COST_USD = 0.3;
@@ -85,7 +93,7 @@ describe('a session whose settle throws is settled again, so its reservation is 
     expect(repo.budgetReservedUsd).toBe(0);
   });
 
-  it('a settle that throws every time gives up after its attempts and the phase still returns', async () => {
+  it('a settle that throws every time halts the phase, and the sweep then settles the run', async () => {
     const settle = vi
       .spyOn(budgetManager, 'settleSession')
       .mockRejectedValue(new Error(DATABASE_FAILURE));
@@ -98,9 +106,36 @@ describe('a session whose settle throws is settled again, so its reservation is 
 
     const phase = await runAgentPhase(input);
     const events = await readEvents({ db, ticketId: claim.ticket.id });
+    const budgetIds = { db, runId: claim.run.id, repoId: claim.ticket.repoId };
+    const open = await readBudget(budgetIds);
 
-    expect(phase).toMatchObject({ kind: 'outcome' });
-    expect(settle).toHaveBeenCalledTimes(SETTLE_ATTEMPTS);
+    // A halt, as for a lost lease: the run is left `running` with its reservation open, so the
+    // sweep owns the settle once the worker stops beating.
+    expect(phase).toBeNull();
+    expect(await readRunRow({ db, runId: claim.run.id })).toMatchObject({ status: 'running' });
+    expect(open.run.reservation).not.toBeNull();
+    expect(open.repo.budgetReservedUsd).toBeGreaterThan(0);
+
+    const settleAttempts = settle.mock.calls.length;
+
+    await setHeartbeatAge({ db, runId: claim.run.id, age: EXPIRED_HEARTBEAT_AGE });
+    vi.restoreAllMocks();
+
+    expect(
+      await sweepExpiredRuns({
+        db,
+        agent: HEADLESS_AGENT_NAME,
+        leaseMs: LEASE_MS,
+        actor: 'sweeper',
+      }),
+    ).toBe(1);
+
+    const settled = await readBudget(budgetIds);
+
+    expect(settled.run.reservation).toBeNull();
+    expect(settled.run.chargedUsd).toBe(open.run.reservation?.reservedUsd);
+    expect(settled.repo.budgetReservedUsd).toBe(0);
+    expect(settleAttempts).toBe(SETTLE_ATTEMPTS);
     expect(waits.delays).toEqual(Array(SETTLE_ATTEMPTS - 1).fill(SETTLE_RETRY_DELAY_MS));
     expect(
       fake.lines.filter((line) => line === `budget settle failed: ${DATABASE_FAILURE}`),

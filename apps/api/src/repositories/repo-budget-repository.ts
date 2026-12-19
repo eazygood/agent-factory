@@ -73,8 +73,9 @@ export const reserveBudget = async ({
 };
 
 // Only the month the reservation was made in matches, so a settle that arrives after the counters
-// moved on changes nothing, and the new month never pays for the old one. GREATEST keeps a
-// repeated or oversized release from taking reserved below zero.
+// moved on changes nothing, and the new month never pays for the old one. A repeated settle never
+// reaches this: the run's own write comes first and matches only while its reservation is open.
+// GREATEST is a backstop, so a figure that drifted cannot take reserved below zero.
 export const releaseBudget = async ({
   db,
   repoId,

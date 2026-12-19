@@ -20,11 +20,22 @@ const SMALL_USAGE = { input_tokens: 5, output_tokens: 1 };
 
 afterEach(stopHarnesses);
 
+// A message request of exactly this many bytes, padded in a field the upstream would ignore.
+const bodyOfBytes = ({ bytes }: { bytes: number }): string => {
+  const unpadded = JSON.stringify({ model: OPUS_MODEL, max_tokens: 1_024, pad: '' });
+
+  return JSON.stringify({
+    model: OPUS_MODEL,
+    max_tokens: 1_024,
+    pad: 'x'.repeat(bytes - unpadded.length),
+  });
+};
+
 describe('model proxy limits and request shaping', () => {
   it('413 above MAX_REQUEST_BYTES; 504 when upstream exceeds the timeout', async () => {
     const sizes = await startHarness({ limits: { maxRequestBytes: MAX_BYTES } });
     const sized = sizes.open();
-    const fits = 'x'.repeat(MAX_BYTES);
+    const fits = bodyOfBytes({ bytes: MAX_BYTES });
     const call = (body: string | string[]) =>
       callProxy({ baseUrl: sized.baseUrl, headers: sized.authHeaders, body });
 

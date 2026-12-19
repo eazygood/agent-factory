@@ -57,8 +57,8 @@ describe('workClaimedHeadlessRun: transactions and lock order', () => {
     const owned = (await transactionsOfRun({})).filter((transaction) => writesRun({ transaction }));
 
     expect(owned.map((transaction) => insertedEventTypes({ transaction }))).toEqual([
-      ['agent_session_started'],
       NO_EVENTS,
+      ['agent_session_started'],
       NO_EVENTS,
       ['check_ran'],
       FINISHING_EVENTS,

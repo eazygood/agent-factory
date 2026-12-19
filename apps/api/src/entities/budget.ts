@@ -11,6 +11,8 @@ export const MIN_SESSION_RESERVATION_USD = 0.25;
 
 // The smallest amount the numeric(12, 6) money columns store.
 const MONEY_UNIT_USD = 0.000001;
+// How far cutting a share to that scale can move it, once both sides are rounded to units.
+const SCALE_CUT_UNITS = 1;
 
 const BUDGET_MONTH_LENGTH = 'YYYY-MM'.length;
 
@@ -60,15 +62,23 @@ export const sessionShareUsd = ({
   return Math.max(remainingUsd / sessionsLeft, Math.min(MIN_SESSION_RESERVATION_USD, remainingUsd));
 };
 
-// The repo reserves less than the share only when its month has less left. A difference within the
-// column's scale is the share cut to that scale, not a limit.
+// Whole money units, so binary float noise in a sum cannot tip a comparison made at the columns'
+// scale: 0.35 - 0.1 is 0.24999999999999997, yet the database holds exactly 0.25 there.
+const inMoneyUnits = ({ usd }: { usd: number }): number => Math.round(usd / MONEY_UNIT_USD);
+
+// The repo reserves less than the share only when its month has less left. The reserve cuts the
+// share to the column's scale, which shows as up to one unit once both are rounded to units, so
+// that much is not a limit.
 export const reservationLimit = ({
   wantedUsd,
   reservedUsd,
 }: {
   wantedUsd: number;
   reservedUsd: number;
-}): BudgetLimit => (wantedUsd - reservedUsd >= MONEY_UNIT_USD ? 'repo_budget' : 'run_cap');
+}): BudgetLimit =>
+  inMoneyUnits({ usd: wantedUsd }) - inMoneyUnits({ usd: reservedUsd }) > SCALE_CUT_UNITS
+    ? 'repo_budget'
+    : 'run_cap';
 
 // What a settled session costs the run. A cost that is lost or unknown is charged at the whole
 // reservation, and a session with an unreadable call at no less than it, so a hole in the usage
@@ -94,17 +104,15 @@ export const sessionChargeUsd = ({
 export const currentBudgetMonth = ({ now }: { now: Date }): string =>
   now.toISOString().slice(0, BUDGET_MONTH_LENGTH);
 
-// Whole money units, so binary float noise in a sum cannot tip a comparison made at the columns'
-// scale: 0.35 - 0.1 is 0.24999999999999997, yet the database holds exactly 0.25 there.
-const inMoneyUnits = ({ usd }: { usd: number }): number => Math.round(usd / MONEY_UNIT_USD);
-
 type RepoBudgetFacts = Pick<
   Repo,
   'monthlyBudgetUsd' | 'budgetMonth' | 'budgetSpentUsd' | 'budgetReservedUsd'
 >;
 
 // The counters are rolled over lazily, by the next reserve, so a repo that last reserved in an
-// earlier month still holds that month's totals; this month's are then zero.
+// earlier month still holds that month's totals; this month's are then zero. `month` is for
+// display and comes from the API's clock: the reserve uses the database's, and the two can differ
+// for the seconds around a month's end.
 export const repoBudgetView = ({
   repo,
   month,

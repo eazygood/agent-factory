@@ -56,6 +56,19 @@ describe('the budget strip', () => {
     expect(levelOf({ name: 'demo/billing-api' })).toBe('used');
   });
 
+  it("names each row's bar after its repo, so a screen reader can tell them apart", async () => {
+    stubApi({ 'GET /api/repos': respondOk({ body: reposOf({ repos: [MID_MONTH, USED_UP] }) }) });
+    renderWithQuery(<BudgetStrip />);
+    await screen.findByText('demo/async-utils');
+
+    const names = screen.getAllByRole('meter').map((meter) => meter.getAttribute('aria-label'));
+
+    expect(names).toEqual([
+      "Share of demo/async-utils's monthly budget used",
+      "Share of demo/billing-api's monthly budget used",
+    ]);
+  });
+
   it('caps the bar at full when the spend is past a budget that was lowered afterwards', async () => {
     const overspent = buildRepoView({
       budget: buildRepoBudget({ monthlyBudgetUsd: 10, spentUsd: 14, usedUp: true }),
