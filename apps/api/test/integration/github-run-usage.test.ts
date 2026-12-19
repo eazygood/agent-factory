@@ -18,6 +18,7 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 import { messagesOf } from '../support/session-loop-fixtures.ts';
 import { useRunLogDirectory } from '../support/run-log-directory.ts';
 import { OTHER_WORKER } from '../support/run-lease-fixtures.ts';
+import { FIRST_SHARE_USD } from '../support/session-budget-fixtures.ts';
 import {
   fakeModelAccess,
   FINAL_USAGE,
@@ -27,6 +28,8 @@ import {
   STAND_IN,
   succeedingAgent,
 } from '../support/run-usage-fixtures.ts';
+
+const SHARE_PRECISION_DIGITS = 4;
 
 describe('the agent phase saves usage', () => {
   const db = useMigratedDatabase();
@@ -65,6 +68,7 @@ describe('the agent phase saves usage', () => {
     expect(fake.inputsOf('modelAccess.open')).toEqual([
       {
         runId,
+        allowanceUsd: expect.closeTo(FIRST_SHARE_USD, SHARE_PRECISION_DIGITS) as number,
         onUsage: expect.any(Function) as () => void,
         onCall: expect.any(Function) as () => void,
       },
@@ -100,7 +104,7 @@ describe('the agent phase saves usage', () => {
     expect(names.indexOf('github.openPullRequest')).toBeGreaterThan(closedAt);
   });
 
-  it('lease lost before the agent starts: close is called, the agent never runs, nothing else is written', async () => {
+  it('lease lost before the agent starts: the agent never runs and nothing is written', async () => {
     const claim = await claimConfiguredRun({ db });
     const fake = fakeRunPorts({ modelAccess: fakeModelAccess().port });
     const workTicket = vi.fn<CodingAgent['workTicket']>();
@@ -108,16 +112,13 @@ describe('the agent phase saves usage', () => {
 
     await db(DbTables.Runs).where({ id: claim.run.id }).update({ worker_id: OTHER_WORKER });
 
-    const outcome = await runAgentPhase(
+    const result = await runAgentPhase(
       await phaseInput({ db, claim, fake, agent: headlessAgent({ workTicket }) }),
     );
 
-    expect(outcome).toBeNull();
+    expect(result).toBeNull();
     expect(workTicket).not.toHaveBeenCalled();
-    expect(fake.namesOf().filter((name) => name.startsWith('modelAccess.'))).toEqual([
-      'modelAccess.open',
-      'modelAccess.close',
-    ]);
+    expect(fake.namesOf().filter((name) => name.startsWith('modelAccess.'))).toEqual([]);
     expect(await readUsage({ db, runId: claim.run.id })).toBeNull();
     expect(await readEvents({ db, ticketId: claim.ticket.id })).toEqual(eventsBefore);
   });

@@ -12,6 +12,7 @@ import {
 } from '../support/query-capture.ts';
 
 const FINISHING_EVENTS = ['pull_request_opened', 'run_finished'];
+const NO_EVENTS: string[] = [];
 
 const reportingAgent = () =>
   headlessAgent({
@@ -51,11 +52,14 @@ describe('workClaimedHeadlessRun: transactions and lock order', () => {
   });
 
   // Session and check events are fenced on the heartbeat, so they share the sweep's lock order.
-  it('writes the run row before the event in every session, check and success transaction', async () => {
+  // A session's reserve and settle write the run row and the repo's counters, and no event.
+  it('writes the run row before the event in every session, budget, check and success transaction', async () => {
     const owned = (await transactionsOfRun({})).filter((transaction) => writesRun({ transaction }));
 
     expect(owned.map((transaction) => insertedEventTypes({ transaction }))).toEqual([
+      NO_EVENTS,
       ['agent_session_started'],
+      NO_EVENTS,
       ['check_ran'],
       FINISHING_EVENTS,
     ]);

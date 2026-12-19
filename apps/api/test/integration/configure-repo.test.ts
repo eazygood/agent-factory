@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { DbTables } from '../../src/repositories/db-tables.ts';
-import { FULL_NAME, useConfigureRepoCli } from '../support/configure-repo-cli.ts';
+import {
+  DEFAULT_BUDGET_LINES,
+  FULL_NAME,
+  useConfigureRepoCli,
+} from '../support/configure-repo-cli.ts';
 import { emptyTables } from '../support/integration-db.ts';
 import { CONFIG_REPO, readStoredConfig, seedConfigRepo } from '../support/repo-config-fixtures.ts';
 
@@ -12,7 +16,7 @@ const CHECKS = [
 ];
 
 describe('repo:configure', () => {
-  const { app, run, exec, stored, writeChecksFile } = useConfigureRepoCli();
+  const { app, run, exec, stored, storedBudgets, writeChecksFile } = useConfigureRepoCli();
 
   it('sets the allowlist and the checks from a file, and prints them', async () => {
     const path = await writeChecksFile({ content: JSON.stringify(CHECKS) });
@@ -25,6 +29,7 @@ describe('repo:configure', () => {
       `Allowed senders: alice, ${OWNER}`,
       'Check unit: pnpm test',
       'Check lint: pnpm lint',
+      ...DEFAULT_BUDGET_LINES,
     ]);
     expect(await stored()).toMatchObject({ allowed_senders: ['alice', OWNER], checks: CHECKS });
   });
@@ -41,7 +46,7 @@ describe('repo:configure', () => {
   it('says so when the allowlist ends up empty', async () => {
     const { log } = await run({ argv: ['--repo', FULL_NAME, '--disallow', OWNER] });
 
-    expect(log).toEqual(['Allowed senders: (none)']);
+    expect(log).toEqual(['Allowed senders: (none)', ...DEFAULT_BUDGET_LINES]);
   });
 
   it('configures the connected repo when an older, disconnected one has the same name', async () => {
@@ -70,9 +75,55 @@ describe('repo:configure', () => {
     const { stdout, stderr } = await exec({ argv: ['--repo', FULL_NAME, '--allow', 'Alice'] });
 
     expect({ stdout, stderr }).toEqual({
-      stdout: `Allowed senders: alice, ${OWNER}\n`,
+      stdout: [`Allowed senders: alice, ${OWNER}`, ...DEFAULT_BUDGET_LINES, ''].join('\n'),
       stderr: '',
     });
+    expect((await stored()).allowed_senders).toEqual(['alice', OWNER]);
+  });
+
+  it('sets a monthly budget and prints it without a default suffix', async () => {
+    const { exitCode, log } = await run({
+      argv: ['--repo', FULL_NAME, '--monthly-budget', '40'],
+    });
+
+    expect(exitCode).toBe(0);
+    expect(log).toEqual([
+      `Allowed senders: ${OWNER}`,
+      'Run cap: $2.00 (default)',
+      'Monthly budget: $40.00',
+    ]);
+    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: 40 });
+  });
+
+  it('sets a run cap in cents, then resets it with default', async () => {
+    const set = await run({ argv: ['--repo', FULL_NAME, '--run-cap', '2.05'] });
+
+    expect(set.log).toContain('Run cap: $2.05');
+    expect(await storedBudgets()).toEqual({ runCapUsd: 2.05, monthlyBudgetUsd: null });
+
+    const reset = await run({ argv: ['--repo', FULL_NAME, '--run-cap', 'default'] });
+
+    expect({ exitCode: reset.exitCode, log: reset.log }).toEqual({
+      exitCode: 0,
+      log: [`Allowed senders: ${OWNER}`, ...DEFAULT_BUDGET_LINES],
+    });
+    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
+  });
+
+  it('changes one budget and keeps the other, and takes both in one call', async () => {
+    await run({ argv: ['--repo', FULL_NAME, '--run-cap', '5', '--monthly-budget', '60'] });
+
+    const { log } = await run({ argv: ['--repo', FULL_NAME, '--monthly-budget', 'default'] });
+
+    expect(log.slice(-2)).toEqual(['Run cap: $5.00', 'Monthly budget: $25.00 (default)']);
+    expect(await storedBudgets()).toEqual({ runCapUsd: 5, monthlyBudgetUsd: null });
+  });
+
+  it('does not touch the allowlist when only a budget is passed', async () => {
+    await run({ argv: ['--repo', FULL_NAME, '--allow', 'alice', '--run-cap', '3'] });
+
+    await run({ argv: ['--repo', FULL_NAME, '--monthly-budget', '30'] });
+
     expect((await stored()).allowed_senders).toEqual(['alice', OWNER]);
   });
 });

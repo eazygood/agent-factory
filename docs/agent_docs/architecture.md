@@ -21,7 +21,7 @@ flowchart TB
     subgraph worker["Worker process(es): pnpm worker"]
         LOOP["worker-loop: poll, claim, work"]
         AGENT["CodingAgent: simulated, or claude-headless"]
-        PROXY["Model proxy: holds the real key, meters usage"]
+        PROXY["Model proxy: holds the real key, meters usage, enforces the allowance"]
     end
 
     CLI["cli/: pnpm intake:sample"]
@@ -60,7 +60,8 @@ CLI reaches the API over HTTP, as GitHub's webhook does (through `pnpm smee`, se
 (see [External agents](#external-agents)). The worker is its own process with its own pool. With
 `AGENT=claude-headless` it also drives Docker and GitHub (see
 [The headless agent](#the-headless-agent)) and runs the model proxy that meters each run's token
-use (see [Usage monitoring](#usage-monitoring)). If Langfuse is configured it also exports one trace
+use (see [Usage monitoring](#usage-monitoring)) and enforces its spending limits (see
+[Limits and budgets](#limits-and-budgets)). If Langfuse is configured it also exports one trace
 per run to it (see [Tracing](#tracing)); the API only builds the link to the trace.
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
@@ -99,17 +100,21 @@ boundary, opens it, and hands the executor down.
   call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
   `run-manager-usage.ts` (`recordAgentStart`, `recordUsage`, `recordFinalUsage` and
   `sumUsageByTicketIds`, over `run-usage-repository.ts`) and `run-manager-commits.ts`
-  (`appendPushedCommit` and `findPushedCommitsForTicket`, over `run-pushed-commits-repository.ts`),
-  split off only to keep each file under the line limit; callers still write
-  `runManager.recordUsage`.
+  (`appendPushedCommit` and `findPushedCommitsForTicket`, over `run-pushed-commits-repository.ts`)
+  and `run-manager-budget.ts` (`snapshotRunCap`, `recordReservation`, `recordCharge` and
+  `chargeExpiredReservation`, over `run-budget-repository.ts`). They are split off only to keep
+  `run-manager.ts` under the line limit; callers still write `runManager.recordUsage`.
+  `repo-manager.ts` also owns `reserveBudget` and `releaseBudget`, over `repo-budget-repository.ts`.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `run-lease-manager` and the seven in `managers/github/`) own no table. They call entity managers,
-  and open the transaction where several writes must land together. `ticket-retry-manager` is the
-  dashboard's "Try again" (see [Retry](#retry-from-the-dashboard)). The GitHub ones live in
+  `budget-`, `run-lease-manager` and the seven in `managers/github/`) own no table. They call
+  entity managers, and open the transaction where several writes must land together.
+  `ticket-retry-manager` is the dashboard's "Try again" (see
+  [Retry](#retry-from-the-dashboard)). `budget-manager` is the one place a run's reservation
+  and its repo's counters are written together (see [Limits and budgets](#limits-and-budgets)). The GitHub ones live in
   `managers/github/`, so they carry no `github-` prefix: `webhook-manager` (the signed delivery and
   its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager`,
   `outcome-manager` and `merge-conflict-manager` (the badge, see
@@ -117,7 +122,9 @@ boundary, opens it, and hands the executor down.
   the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
   session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
-  `agent-phase`, `agent-call`, `usage-saver` and `checks` (the sessions), `publish` and the
+  `agent-phase`, `agent-call`, `agent-access` (the proxy session and the usage writes around it),
+  `session-budget` (the reserve, the settle and the budget stop), `usage-saver` and `checks` (the
+  sessions), `publish` and the
   `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
   `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
   `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`.
@@ -516,14 +523,16 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
     `CHECK_OUTPUT_TAIL_CHARACTERS` (10,000) of its output, redacted, inside `untrusted_check_output`
     delimiters like the issue's;
   - **retry**, after the agent stopped with an error, hit its limit or changed nothing: the fixed
-    failure text. When the agent hit its time or turn limit and left changes, they are exported,
-    pass gate 1 and are carried to the next session; they are never checked or published unless a
-    later session ends cleanly and exports its own patch.
+    failure text. When the agent hit its time or turn limit, or spent its session's share of the
+    run's spending cap (see [Limits and budgets](#limits-and-budgets)), and left changes, they are
+    exported, pass gate 1 and are carried to the next session; they are never checked or published
+    unless a later session ends cleanly and exports its own patch.
 
   A session that runs out the cap ends the run "Gave up after 3 agent sessions", with nothing
   pushed. These end the run at once instead, whatever sessions are left: the issue closed, no
   checks, a failed clone, an export that failed, a patch under `.github/`, a check that could not
-  run, a failed publish, a stop, a lost lease.
+  run, a failed publish, a stop, a lost lease, and a spending limit that leaves no session room
+  (the run's cap, the repo's monthly budget or a model with no price).
 
 - **The agent container.** `docker run --rm --user 1000:1000 --network bridge` with the session
   checkout mounted at `/workspace` and the claim's control directory read-only at `/run/factory`, plus
@@ -610,27 +619,33 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   worker that lost its lease or was told to stop does not publish. A push that landed leaves its
   commit on the branch; the next try or the next run builds on it.
 - **Failure messages.** The timeline carries only these (`entities/run-failures.ts`), and a check's
-  `<name>` comes from the repo's own configuration. Five of them end a session: the agent's limit
-  and error, an empty export, and a check that failed or timed out. They end the run only when
-  no session is left, as "Gave up after 3 agent sessions". The rest end the run at once:
+  `<name>` comes from the repo's own configuration. Six of them end a session: the agent's limit
+  and error, an empty export, a check that failed or timed out, and a session that spent its share
+  of the run's cap. They end the run only when no session is left, as "Gave up after 3 agent
+  sessions". The rest end the run at once:
 
-| Message                                          | When                                                                                                                  |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `No checks configured for this repo`             | the repo has no checks, before any work                                                                               |
-| `Could not clone the repository`                 | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
-| `The agent hit its time or turn limit`           | the container ran out of time or turns                                                                                |
-| `The agent stopped with an error`                | the container exited with an error, the agent threw, or the model session could not open                              |
-| `Check "<name>" failed (exit <n>)`               | a check exited non-zero                                                                                               |
-| `Check "<name>" timed out`                       | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
-| `Check "<name>" could not run`                   | a check's container could not start, or ended with no exit code                                                       |
-| `The agent changed nothing`                      | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
-| `The agent changed files under .github/`         | gate 1 or gate 2                                                                                                      |
-| `Publishing to GitHub failed`                    | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
-| `Gave up after 3 agent sessions`                 | the last session ended in a failure with none left, or the sweep found a run with none left                           |
-| `The branch has commits the factory didn't make` | the branch's tip is not one a run of this ticket recorded                                                             |
-| `The issue is closed on GitHub`                  | the issue was closed before the run started a session                                                                 |
-| `The worker stopped before the run finished`     | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
-| `Stopped by the operator`                        | the worker was signalled ([Signals](#signals))                                                                        |
+| Message                                                                     | When                                                                                                                  |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `No checks configured for this repo`                                        | the repo has no checks, before any work                                                                               |
+| `Could not clone the repository`                                            | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
+| `The agent hit its time or turn limit`                                      | the container ran out of time or turns                                                                                |
+| `The agent stopped with an error`                                           | the container exited with an error, the agent threw, or the model session could not open                              |
+| `Check "<name>" failed (exit <n>)`                                          | a check exited non-zero                                                                                               |
+| `Check "<name>" timed out`                                                  | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
+| `Check "<name>" could not run`                                              | a check's container could not start, or ended with no exit code                                                       |
+| `The agent changed nothing`                                                 | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
+| `The agent changed files under .github/`                                    | gate 1 or gate 2                                                                                                      |
+| `Publishing to GitHub failed`                                               | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
+| `Gave up after 3 agent sessions`                                            | the last session ended in a failure with none left, or the sweep found a run with none left                           |
+| `The branch has commits the factory didn't make`                            | the branch's tip is not one a run of this ticket recorded                                                             |
+| `The issue is closed on GitHub`                                             | the issue was closed before the run started a session                                                                 |
+| `The worker stopped before the run finished`                                | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
+| `Stopped by the operator`                                                   | the worker was signalled ([Signals](#signals))                                                                        |
+| `The run reached its $<cap> spending limit`                                 | the last session spent what was left of the run's cap; `<cap>` has two decimals                                       |
+| `Too little of the run's $<cap> spending limit is left for another session` | the reserve found less than a session needs (the cap may not be spent); `<cap>` has two decimals                      |
+| `The repository's monthly budget is used up`                                | the repo's budget could not fund a session, or the proxy refused a call the repo's budget limited                     |
+| `The agent's model has no price, so its cost can't be counted`              | the proxy refused a call to a model the price table does not list                                                     |
+| `The session reached its share of the run's spending limit`                 | the proxy refused a call of a session that was not the last; it ends the session, not the run (it keeps the patch)    |
 
 A passing check records `Check "<name>" passed`.
 
@@ -685,8 +700,10 @@ A headless run belongs to the worker that claimed it only while it keeps proving
 - **Fenced writes.** After the claim, every run write is
   `WHERE id = ? AND status = 'running' AND worker_id = ?`: `renewLease`, `recordWorkspace`,
   `recordBranch`, `recordPullRequest`, `finishFenced`, `incrementSessionsFenced`,
-  `appendPushedCommit` and the three usage writes (`recordAgentStart`, `recordUsage`,
-  `recordFinalUsage`, all through one `updateOwned` helper in `run-fenced-update.ts`). A run's
+  `appendPushedCommit`, the three usage writes (`recordAgentStart`, `recordUsage`,
+  `recordFinalUsage`) and the three budget writes (`snapshotRunCap`, `recordReservation`,
+  `recordCharge`), all through one `updateOwned` helper in `run-fenced-update.ts` except that
+  `recordCharge` also needs an open reservation, so it is its own query. A run's
   session events are fenced too: `confirmLease` and the event are written in one transaction, so a
   worker whose run the sweep requeued cannot add to its timeline. No row means the lease is lost: the
   write returns null, and the worker stops without recording anything, because whoever took the run
@@ -706,6 +723,12 @@ A headless run belongs to the worker that claimed it only while it keeps proving
   set `failed` with `agent_session_ended` and `run_finished` "Gave up after 3 agent sessions", the
   ticket `failed`. The actor is the sweeping worker. Only `claude-headless` runs are swept, so
   simulated and external `claude-code` runs never are, and a null `heartbeat_at` never expires.
+  Before either, `endExpiredRun` settles the dead session's reservation
+  (`budgetManager.settleExpiredSession`): the one write to a running run that is not fenced on the
+  worker, because the owner is gone. It charges the whole reservation to the run and to its
+  repo's month, since what the session really spent is unknown, and it must come first because it
+  only matches a run that is still `running`. A run that already ended with a reservation open is
+  not swept, so it is not charged here (see [Limits and budgets](#limits-and-budgets)).
 - **Why a restart is safe.** The next claim finds nothing of the last one: it has its own
   `claim-<n>/` directories, and a branch that the dead worker already pushed to is recognised by
   `runs.pushed_commits`, which is written before every push and never shortened. The abandoned
@@ -714,7 +737,9 @@ A headless run belongs to the worker that claimed it only while it keeps proving
   even if it claims the same one.
 - **Lock order.** The sweep takes the run row, then the ticket row, and so does every fenced
   write that carries an event. `recordStep` writes in its own transaction and never beside a run
-  write, so a step cannot deadlock with the sweep; after a sweep a step is cosmetic.
+  write, so a step cannot deadlock with the sweep; after a sweep a step is cosmetic. A reserve and
+  a settle take the run row, then the repo row, and write no event, and the sweep's charge takes
+  them in the same order, so none of them waits on the other the wrong way round.
 - **A worker that was only slow.** If it wakes up after the sweep, its next fenced write returns
   null, the heartbeat's `onLost` aborts the run's signal, and the container is killed.
 - **One run per worker.** A headless worker works one run at a time; start more workers for more
@@ -774,8 +799,9 @@ the fact. Nothing resolves the conflict, queues a run or changes "Try again".
 
 A headless run's token use and cost are measured where the calls pass, not reported by the agent.
 The worker runs one metering proxy, the agent's container talks to it with a stand-in credential,
-and the totals are saved on the run while it works. This is monitoring only: nothing here stops a
-run for spending too much (see [Deferred](#deferred)).
+and the totals are saved on the run while it works. The same proxy enforces the spending limits:
+each session gets an allowance and the proxy refuses calls once it is spent (see
+[Limits and budgets](#limits-and-budgets)). The key's own spend limit is still the last line.
 
 ### The model proxy
 
@@ -819,6 +845,13 @@ the worker's error.
   really got. Bound to every interface the proxy would be open to the network, with the stand-in as
   its only guard. The container reaches it at `FACTORY_MODEL_PROXY_CONNECT_HOST` (default
   `host.docker.internal`, which the container's `--add-host ...:host-gateway` resolves).
+- **The files.** `model-proxy.ts` is the server and `openSession` / `closeSession`;
+  `proxy-handle.ts` is a request once its stand-in is known: the allowance check, the body policy,
+  then the forward; `proxy-sessions.ts` is the table of open sessions with each one's usage,
+  allowance and refusal; `proxy-allowance.ts` is the one rule for a spent allowance;
+  `proxy-body-policy.ts` is what a metered request body may ask for; `proxy-env.ts` builds the
+  container's environment; `proxy-replies.ts` holds the fixed refusal bodies. The allowance and
+  the body policy are in [Limits and budgets](#limits-and-budgets).
 - **What the meter counts** (`usage-meter.ts`, over SSE or a plain JSON reply): input, output,
   cache-write (5-minute and 1-hour kinds apart; cache writes the split does not cover are priced as
   1-hour), and cache-read tokens, `modelCalls`, `unknownCalls` and the `models` seen. A 2xx reply
@@ -833,10 +866,12 @@ the worker's error.
 ### The model-access seam
 
 `ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model/model-access-adapter.ts`) is
-how a manager reaches the proxy. `open({ runId, onUsage, onCall })` is synchronous and returns the
-container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set), `billing` and
-`secrets: [standIn]`; `close({ runId })` returns the run's final totals. `ModelAccessHost` (`start`,
-`stop`) is the worker's own and no manager sees it.
+how a manager reaches the proxy. `open({ runId, allowanceUsd, onUsage, onCall })` is synchronous
+and returns the container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set),
+`billing` and `secrets: [standIn]`; `allowanceUsd` is required, so no session can open without one.
+`close({ runId })` returns a `SessionClosed`: the run's final totals and `refusal`, the first
+reason the proxy refused a call (`allowance_spent`, `unpriced_model`) or null. `ModelAccessHost`
+(`start`, `stop`) is the worker's own and no manager sees it.
 
 `onUsage` gets the running totals after each call. `onCall` then gets that call on its own, with its
 times, model, tokens and cost, and is how the claim's trace records a model call (see [The proxy hands
@@ -845,16 +880,19 @@ calls over after metering](#the-proxy-hands-calls-over-after-metering)).
 `runAgentPhase` (`managers/github/run-pipeline/agent-phase.ts`) is the only caller, once per
 agent session and in this order:
 
-1. **Open** the session. If that throws, log it and end the agent session with the agent-error
-   message; there is nothing to close.
-2. Register the stand-in with the run log's redaction.
-3. **Record the start** (`recordAgentStart`). The run's first session zeroes the usage counters;
+1. **Reserve** the session's allowance ([Limits and budgets](#limits-and-budgets)). A lost lease
+   returns null; a refused reserve returns a budget stop, and nothing below runs.
+2. **Open** the session, with the reservation as its allowance. If that throws, log it and end the
+   agent session with the agent-error message; there is nothing to close.
+3. Register the stand-in with the run log's redaction.
+4. **Record the start** (`recordAgentStart`). The run's first session zeroes the usage counters;
    a later one keeps the totals the earlier sessions left, and this session's usage is added to
    them. Both set `billing`, set `agent_started_at` once and clear `usage_final_at`. A null (lease
    lost) or a throw closes the session; null returns from the phase and the agent never runs.
-4. **Run the agent.** An agent that throws becomes the agent-error outcome.
-5. In a `finally`: **close** the session, **drain** the saver, then **write the final usage**
-   (`recordFinalUsage`).
+5. **Run the agent.** An agent that throws becomes the agent-error outcome.
+6. **Close** the session, **drain** the saver, then **write the final usage**
+   (`recordFinalUsage`); a stop for budget is read from what the close returned. The reserve in
+   step 1 is **settled** in one outer `finally`, so every path after a reserve settles once.
 
 The usage saver (`usage-saver.ts`) turns the proxy's per-call callbacks into at most one save in
 flight: offers made while one runs collapse into the newest, and `drain` waits. Draining before the
@@ -868,7 +906,10 @@ side keeps the cost null.
 and only then waits for the requests already in flight; it returns the totals once the last one
 has been metered, and `onUsage` never fires after it resolves. A close that throws, or a final
 save that throws, is logged and the run goes on: the live totals already saved stay, and with no
-`usage_final_at` the run reads as a lower bound. A null from the final save (lease lost) is not
+`usage_final_at` the run reads as a lower bound. A close that throws also leaves no
+`SessionClosed`, so that session is charged its whole reservation and cannot be stopped for budget
+(nothing says whether the proxy refused a call); a final save that throws still has the close's
+totals, so the charge is the real one. A null from the final save (lease lost) is not
 treated as an abort: the next fenced write of the pipeline finds out, and nothing unfenced is
 written. Usage errors never change a run's outcome and never reach the timeline.
 
@@ -986,8 +1027,10 @@ the lease sweep.
 - **The model pin is advisory.** `FACTORY_AGENT_MODEL` becomes `ANTHROPIC_MODEL`; Claude Code may
   still send a Haiku request for background work. The Models column of the Runs table shows
   what was really called.
-- **No spend limits.** The proxy meters and never refuses a call for cost; a run is bounded only by
-  its turns, its time and the key's own spend limit.
+- **Spending limits are bounded estimates.** The limits count the factory's own price table, not the
+  provider's bill, and have gaps of their own: see
+  [Known limits of the budgets](#known-limits-of-the-budgets). The key's own spend limit stays the
+  last line.
 - **Containers can reach services on the host.** `host.docker.internal` also reaches the Mac's
   loopback services (Postgres, the API). Only the stand-in guards the proxy. Restricting a
   container's egress and dropping its capabilities (`--cap-drop`) are deferred hardening.
@@ -996,6 +1039,132 @@ the lease sweep.
   records `api_key`, OpenRouter's included.
 - **OpenRouter's own reported cost is not used.** A model with no price-table entry has an unknown
   cost, even though the provider's reply may state one.
+
+## Limits and budgets
+
+A run has a spending cap and a repo a monthly budget, both enforced by the worker's proxy. Nothing
+is unlimited: a repo that set neither gets `DEFAULT_RUN_CAP_USD` ($2) and
+`DEFAULT_MONTHLY_BUDGET_USD` ($25) from `entities/budget.ts`, and a stored null means the default,
+so changing a constant moves every repo that never set one. `pnpm repo:configure --run-cap` and
+`--monthly-budget` set them. The columns are in [database.md](database.md#budgets-on-repos-and-runs).
+
+**The repo's counters are the enforced figure, not a sum over `runs`.** `repos.budget_spent_usd`
+and `budget_reserved_usd` change in the same statement that decides a reservation, so two workers
+cannot both take the last dollar. `runs.cost_usd` is a measurement that can be a lower bound or
+null, so a budget is never checked against it; a run's cap is checked against
+`runs.budget_charged_usd`, the sum of its settled charges.
+
+### One session's path
+
+`runAgentPhase` puts a reserve before each agent session and a settle after it. In between the
+proxy enforces the allowance in memory and never calls the database.
+
+1. **Reserve** (`budget-manager.reserveSession`, one transaction, the run row locked first and the
+   repo row second).
+   - The run's cap is snapshotted at its first reservation (`runs.run_cap_usd`), so changing the
+     repo's cap does not move a run that has begun; a "Try again" run takes the current one.
+   - The session's share (`sessionShareUsd`) is what the cap has left divided by the sessions left
+     (the run's `MAX_AGENT_SESSIONS` minus this one, plus one), and at least
+     `MIN_SESSION_RESERVATION_USD` ($0.25). With under $0.25 left, there is no session
+     (`run_cap_used`).
+   - The repo takes the share in one statement (`reserveBudget`): it locks the repo row, cuts the
+     share down to what the month has left (the budget minus spent minus reserved) and refuses
+     under $0.25 (`repo_budget_used`). A new UTC month (`YYYY-MM`, from the database's clock) resets
+     both counters in that same statement, so the first reserve of a month is the rollover and
+     nothing runs on a timer.
+   - The run then records the reservation, its month and which limit sized it (`limitedBy`:
+     `repo_budget` when the repo gave less than the share, otherwise `run_cap`). Both writes are
+     one transaction, so the repo's `budget_reserved_usd` and its runs' open reservations agree. A
+     lost lease rolls the repo's counters back (`lease_lost`). A run with a reservation already
+     open is a bug and throws.
+2. **Allowance.** `open` takes the reservation as `allowanceUsd`. The proxy marks the session spent
+   once its metered cost reaches the allowance, or once a call's usage or cost could not be read
+   (`isAllowanceSpent`: the proxy cannot tell how much is left). Spent stays spent. The next call
+   of a spent session gets 403 `allowance_spent` before anything is forwarded. A metered request
+   to a model with no price gets 403 `unpriced_model`, since its cost could not be counted. Both
+   are 403 because Claude Code does not retry a 403. The proxy keeps the first refusal for `close`.
+   The same policy lowers each call's `max_tokens` to the least of what it asked,
+   `MAX_OUTPUT_TOKENS_PER_CALL` (32,000) and what the session's remaining allowance pays for in
+   output at the model's dearest output rate (`maxOutputUsdPerToken`), and refits a
+   `thinking.budget_tokens` that no longer fits under it. A call the remainder cannot pay a useful
+   reply for (under 2,048 output tokens, or under its own ask when that is smaller) is refused as
+   `allowance_spent`. A body that names no model, no numeric `max_tokens`, or is not JSON gets a
+   400 from the proxy, and is not a budget refusal: the fence cannot bound what it cannot read.
+3. **Settle** (`settleForSession`, in a `finally`, so it runs once on every path after a reserve).
+   One transaction charges the run (`recordCharge`: adds to `budget_charged_usd`, clears the open
+   reservation) and then releases the repo (`releaseBudget`: spent goes up by the charge, reserved
+   down by the reservation, only if the month is still the reservation's). The charge
+   (`sessionChargeUsd`) is the metered cost when every call was read and priced, the larger of the
+   reservation and the cost when a call was unknown, and the whole reservation when the session's
+   usage is not known (the close failed, or the cost is null). A settle that throws is tried 3
+   times, 500 ms apart; a lease lost (nothing written) is not tried again, because the sweep
+   charges that reservation.
+4. **Stop.** A session stops for budget only when the proxy refused one of its calls
+   (`budgetStopOf`), and that outranks what the agent reported: an agent cut off from the model
+   exits with an error that is not its own. An operator's stop outranks it.
+
+   | Where                                                        | Message                         | Ends        |
+   | ------------------------------------------------------------ | ------------------------------- | ----------- |
+   | the reserve found the run's cap used (`run_cap_used`)        | too little of the limit is left | the run     |
+   | the reserve found the repo's month used (`repo_budget_used`) | the monthly budget is used up   | the run     |
+   | a call to a model with no price                              | the model has no price          | the run     |
+   | a refused call, the reservation sized by the repo            | the monthly budget is used up   | the run     |
+   | a refused call, a session before the last                    | the session's share is reached  | the session |
+   | a refused call, the last session                             | the run's spending limit        | the run     |
+
+   A run ended this way pushes nothing and its patch is dropped. A session ended by its share keeps
+   its patch for the next session, like a time limit. The messages are the five in
+   [Failure messages](#the-headless-agent), and the ticket's "Try again" stays.
+
+A run is queued at intake whatever its repo's month holds: the check is the first reserve after a
+worker claims it, which is after the clone and before any agent starts. A repo with no room fails
+each such run there, and "Try again" works again once the month rolls over or the budget is raised.
+
+**The sweep's charge.** A worker that dies mid-session leaves its reservation open and its usage
+unknown. `endExpiredRun` charges the whole reservation (`settleExpiredSession`, see
+[Lease and sweep](#lease-and-sweep)) before it requeues or fails the run. This is the one write to a
+running run that does not check the worker.
+
+### On the API and the board
+
+`GET /api/repos` carries each repo's `budget` (`monthlyBudgetUsd`, `spentUsd`, `reservedUsd`,
+`usedUp`), read through `repoBudgetView`, which counts another month's counters as 0 so the board
+does not show last month's spend after a rollover that no run has triggered yet. `usedUp` is true
+when under $0.25 is left. A run's summary carries `runCapUsd`, the snapshot, and null for a run that
+has not reserved. The dashboard shows a budget strip above the columns, one row per repo (every
+repo, whatever the filter), and a run-cap meter on the card and the timeline header: the run's
+own cost against its cap, `≥` when the cost is a lower bound, "cost unknown" with no bar when it is
+null. The strip reads the repo's settled charges; the meter reads the current run's own metered
+cost, not its charge, so a settled overshoot can show past the bar's end.
+
+### Known limits of the budgets
+
+- **A session can still overshoot its allowance, by less.** The proxy learns a call's cost only
+  when the call ends. Each call's output is bounded by what the allowance left can pay for, but the
+  calls already in flight are not subtracted from it, so parallel calls can each spend the same
+  remainder; and a call's input and cache-write cost is not bounded at all. The settle charges the
+  real cost, so a repo's `budget_spent_usd` can pass its budget by that much; the next reserve then
+  finds no room. The first acceptance run saw 9 to 24 percent of a session's allowance before the
+  output was clamped to the remainder; the clamped figure has not been measured on a real run.
+- **Cut-off streams are counted from what was read.** A stream cut short after its first event
+  (`message_start`, which carries the input and cache tokens) is metered from what arrived: a lower
+  bound, never zero, and it spends the allowance only if that cost reaches it. Treating it as
+  unreadable would stop runs whenever Claude Code abandons a stream. So the output tokens of an
+  abandoned stream can go uncounted. A reply whose usage cannot be read, or a stream cut before any
+  usage arrived, is one unknown call and spends the whole allowance (the proxy refuses the next
+  call; the settle charges at least the reservation).
+- **A settle that throws three times halts the run, and the sweep settles it.** The phase stops
+  writing (the same null a lost lease gives, so the trace reads `lease_lost`) and leaves the run
+  `running` with its reservation open. When the lease expires the sweep charges the whole
+  reservation to the run and the repo, then requeues or fails the run. The charge is the
+  reservation, not the session's real cost, so it can be higher; the log has the failed attempts.
+- **A settle whose commit was lost changes nothing the second time.** The charge matches only
+  while the run's reservation is open, so a settle retried after a lost acknowledgement changes
+  nothing.
+- **A session that crosses a month's end is counted in neither month.** Its settle finds the repo's
+  month changed and writes nothing to the repo; the run's own `budget_charged_usd` still has it.
+- **The factory's own price table is the measure.** A cost is an estimate, and a model it cannot
+  price ends the run. The provider's bill has not been compared with it.
 
 ## Tracing
 
@@ -1146,7 +1315,8 @@ commands, so the design assumes the agent's output is hostile.
   stand-in that only the worker's model proxy accepts, and only while that run's session is open,
   and the checkout. It never gets the model key or the GitHub token: clone, push and the API calls
   happen on the host. Its container is on the default bridge network with `Bash` allowed and can
-  still spend through the proxy, so use a dedicated key with a low spend limit.
+  still spend through the proxy, up to its session's allowance ([Limits and budgets](#limits-and-budgets)),
+  so use a dedicated key with a low spend limit.
 - **Nothing the agent wrote reaches the timeline.** Messages are fixed (`RUN_FAILURES`, the PR
   number, a check's configured name). Everything else goes to the redacted run log.
 - **Nothing the agent wrote reaches a trace either.** A span carries ids, numbers, fixed labels and
@@ -1226,8 +1396,9 @@ commands, so the design assumes the agent's output is hostile.
   finished spans. The requeued run continues in the same trace and is marked cost-incomplete.
 - **Tracing has not run against a real Langfuse.** The tests use a fake receiver; the acceptance
   list in [`testing.md`](testing.md#tracing-manual-acceptance) says what is still unconfirmed.
-- **Usage monitoring has its own deferred list**, [Deferred](#deferred): the model pin is advisory,
-  there are no spend limits, and the agent's egress is not restricted.
+- **Usage monitoring has its own deferred list**, [Deferred](#deferred): the model pin is advisory
+  and the agent's egress is not restricted. The spending limits have theirs,
+  [Known limits of the budgets](#known-limits-of-the-budgets).
 
 ## The agent seam
 

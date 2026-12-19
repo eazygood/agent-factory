@@ -56,7 +56,7 @@ describe('model proxy upstream timeout is a limit on silence', () => {
     expect(Date.now() - startedAt).toBeGreaterThan(IDLE_TIMEOUT_MS);
     expect(reply.truncated).toBe(false);
     expect(reply.body.toString()).toBe(CALL_1_STREAM);
-    expect(await proxy.closeSession({ runId: session.runId })).toEqual(
+    expect((await proxy.closeSession({ runId: session.runId })).usage).toEqual(
       addCall({ usage: EMPTY_USAGE, call: CALL_1_USAGE }),
     );
   });
@@ -77,7 +77,7 @@ describe('model proxy upstream timeout is a limit on silence', () => {
       check: () => Promise.resolve(fake.requests[0]?.closedEarly === true),
       ...WAIT,
     });
-    expect(await proxy.closeSession({ runId: session.runId })).toMatchObject({
+    expect((await proxy.closeSession({ runId: session.runId })).usage).toMatchObject({
       modelCalls: 1,
       unknownCalls: 0,
       inputTokens: 5,

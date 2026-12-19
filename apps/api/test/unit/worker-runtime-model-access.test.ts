@@ -44,7 +44,7 @@ vi.mock('../../src/adapters/headless-agent-adapter.ts', async (importOriginal) =
 const RUN_ID = 5;
 const OTHER_RUN_ID = 6;
 const MODEL = 'claude-sonnet-5-5';
-const NO_SINKS = { onUsage: vi.fn(), onCall: vi.fn() };
+const OPEN_ARGS = { allowanceUsd: 1, onUsage: vi.fn(), onCall: vi.fn() };
 // The agent's entry stays the same whatever the proxy's connect host is.
 const HOSTS = ['host.docker.internal:host-gateway'];
 const AGENT_FACTORY_KEYS = ['addHosts', 'instanceId', 'runContainer', 'workerId'];
@@ -79,7 +79,7 @@ describe('createWorkerRuntime, model access', () => {
 
     return {
       access: ports.modelAccess,
-      opened: ports.modelAccess.open({ runId: RUN_ID, ...NO_SINKS }),
+      opened: ports.modelAccess.open({ runId: RUN_ID, ...OPEN_ARGS }),
     };
   };
 
@@ -127,15 +127,15 @@ describe('createWorkerRuntime, model access', () => {
   it('closes a session with its totals, refuses a second open, and refuses a close with no session', async () => {
     const { access } = await openSession();
 
-    expect(() => access.open({ runId: RUN_ID, ...NO_SINKS })).toThrow(/already open/i);
-    expect(await access.close({ runId: RUN_ID })).toEqual(EMPTY_USAGE);
+    expect(() => access.open({ runId: RUN_ID, ...OPEN_ARGS })).toThrow(/already open/i);
+    expect(await access.close({ runId: RUN_ID })).toEqual({ usage: EMPTY_USAGE, refusal: null });
     await expect(access.close({ runId: OTHER_RUN_ID })).rejects.toThrow(/no open session/i);
   });
 
   it('does not bind the proxy while building the runtime', () => {
     const { ports } = headlessOf({ env: {} });
 
-    expect(() => ports.modelAccess.open({ runId: RUN_ID, ...NO_SINKS })).toThrow(/not started/i);
+    expect(() => ports.modelAccess.open({ runId: RUN_ID, ...OPEN_ARGS })).toThrow(/not started/i);
   });
 
   it('FACTORY_AGENT_MODEL=claude-sonnet-5-5 puts ANTHROPIC_MODEL=claude-sonnet-5-5 in the open() env', async () => {

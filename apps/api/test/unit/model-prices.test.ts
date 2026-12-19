@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CallUsage } from '../../src/entities/model-usage.ts';
-import { MODEL_PRICES, priceCall } from '../../src/entities/model-prices.ts';
+import {
+  hasPrice,
+  maxOutputUsdPerToken,
+  MODEL_PRICES,
+  priceCall,
+} from '../../src/entities/model-prices.ts';
 
 const ONE_MILLION = 1_000_000;
 const PRICE_PRECISION = 8;
 const SPIKE_TWO_CALL_COST_USD = 0.099829;
 const SPIKE_COST_PRECISION = 6;
+const SONNET_5_5_OUTPUT_USD_PER_TOKEN = 0.00001;
+const HAIKU_5_5_TIER_OUTPUT_USD_PER_TOKEN = 0.0000025;
 
 const ZERO: CallUsage = {
   model: null,
@@ -86,6 +93,22 @@ describe('priceCall', () => {
   });
 });
 
+describe('hasPrice', () => {
+  it.each(['claude-sonnet-5-5', 'anthropic/claude-opus-5.5', 'claude-haiku-4-5-20251001[1m]'])(
+    'has a price for %s',
+    (model) => {
+      expect(hasPrice({ model })).toBe(true);
+    },
+  );
+
+  it.each(['claude-unknown-9', 'claude-sonnet-5-5-latest', 'constructor', ''])(
+    'has no price for %s',
+    (model) => {
+      expect(hasPrice({ model })).toBe(false);
+    },
+  );
+});
+
 describe('MODEL_PRICES', () => {
   it('has positive prices for every entry, and a tier that costs more than its base', () => {
     const entries = Object.entries(MODEL_PRICES);
@@ -139,4 +162,23 @@ describe('MODEL_PRICES', () => {
       expect(MODEL_PRICES[model]).toEqual(MODEL_PRICES['claude-opus-5']);
     },
   );
+});
+
+describe('maxOutputUsdPerToken', () => {
+  it('is the model output rate per token, in the OpenRouter and dated spellings too', () => {
+    for (const model of ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5']) {
+      expect(maxOutputUsdPerToken({ model })).toBeCloseTo(SONNET_5_5_OUTPUT_USD_PER_TOKEN, 10);
+    }
+  });
+
+  it('takes the dearest tier a model can charge', () => {
+    expect(maxOutputUsdPerToken({ model: 'claude-haiku-5-5' })).toBeCloseTo(
+      HAIKU_5_5_TIER_OUTPUT_USD_PER_TOKEN,
+      10,
+    );
+  });
+
+  it('is null for a model with no price', () => {
+    expect(maxOutputUsdPerToken({ model: 'claude-unknown-9' })).toBeNull();
+  });
 });

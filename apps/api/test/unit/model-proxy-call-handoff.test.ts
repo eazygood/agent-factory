@@ -123,7 +123,7 @@ describe('model proxy call handoff', () => {
     fake.respondWith(respondParts({ parts: [CALL_1_STREAM] }));
 
     const reply = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
 
     expect(onCall).toHaveBeenCalledTimes(1);
     expect(reply.status).toBe(expected.status);

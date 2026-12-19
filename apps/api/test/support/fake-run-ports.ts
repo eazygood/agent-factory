@@ -147,7 +147,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       calls,
       port: {
         open: () => ({ env: {}, billing: 'api_key', secrets: [] }),
-        close: () => Promise.resolve(EMPTY_USAGE),
+        close: () => Promise.resolve({ usage: EMPTY_USAGE, refusal: null }),
         ...overrides.modelAccess,
       },
     }),

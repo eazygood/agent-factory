@@ -25,6 +25,7 @@ const buildRun = (overrides: Partial<RunSummary>): RunSummary => ({
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
+  runCapUsd: null,
   usage: null,
   ...overrides,
 });

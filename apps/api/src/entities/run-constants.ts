@@ -42,6 +42,10 @@ export const CHECK_OUTPUT_TAIL_CHARACTERS = 10_000;
 // One wait between each pair of attempts, so a publish tries three times and sleeps twice.
 export const PUBLISH_ATTEMPTS = 3;
 export const PUBLISH_BACKOFF_MS = [5_000, 20_000] as const;
+// A session's settle that throws is tried again: its reservation is never charged once the run has
+// ended, so a lost one would cut the repo's monthly allowance until the month rolls over.
+export const SETTLE_ATTEMPTS = 3;
+export const SETTLE_RETRY_DELAY_MS = 500;
 export const COMMIT_SUBJECT_MAX_LENGTH = 72;
 // What a container's stderr line gets in the run log, so it reads apart from stdout.
 export const STDERR_LOG_PREFIX = '[stderr] ';

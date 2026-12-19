@@ -1,137 +1,80 @@
+import type { SessionReservation } from '../../../entities/budget.ts';
 import type { AgentOutcome, CodingAgent, SessionBrief } from '../../../entities/coding-agent.ts';
 import { addModelUsage, EMPTY_USAGE } from '../../../entities/model-usage.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
-import type { Run } from '../../../entities/run.ts';
-import { reportError, type Prepared, type RunContext } from './context.ts';
-import { AGENT_ERROR_OUTCOME, callAgent, type ModelAccess } from './agent-call.ts';
+import type { SessionClosed } from '../../../entities/run-ports.ts';
+import type { Prepared, RunContext } from './context.ts';
+import { markStarted, openAccess, saveFinalUsage, saveLiveUsage } from './agent-access.ts';
+import { AGENT_ERROR_OUTCOME, callAgent } from './agent-call.ts';
+import {
+  budgetStopOf,
+  reserveForSession,
+  reserveStopOf,
+  settleForSession,
+  type BudgetStop,
+} from './session-budget.ts';
+import { recordSessionStarted } from './session-records.ts';
 import { createUsageSaver } from './usage-saver.ts';
-import * as runManager from '../../run-manager.ts';
 
-const leaseOf = ({ ctx }: { ctx: RunContext }) => ({
-  db: ctx.db,
-  runId: ctx.claim.run.id,
-  workerId: ctx.workerId,
+// Null means nothing more may be written: the lease was lost, or the session's settle failed and
+// the sweep owns its reservation. A budget result outranks the agent's own outcome, which is
+// whatever an agent cut off from the model reported.
+export type AgentPhaseResult =
+  { kind: 'outcome'; outcome: AgentOutcome } | ({ kind: 'budget' } & BudgetStop) | null;
+
+type ReservedSession = { reservation: SessionReservation; capUsd: number; sessionNumber: number };
+
+// `final` is what the session cost, for the settle; null when it is not known.
+type SessionEnd = { result: AgentPhaseResult; final: ModelUsage | null };
+
+const outcomeResult = ({ outcome }: { outcome: AgentOutcome }): AgentPhaseResult => ({
+  kind: 'outcome',
+  outcome,
 });
 
-// A null back means the lease is lost; the next fenced write of the run finds that out, so a live
-// save has nothing more to do about it. It never throws: the saver must keep saving.
-const saveLiveUsage = async ({
-  ctx,
-  usage,
+const endOf = ({
+  outcome,
+  closed,
+  session,
 }: {
-  ctx: RunContext;
-  usage: ModelUsage;
-}): Promise<void> => {
-  try {
-    await runManager.recordUsage({ ...leaseOf({ ctx }), usage });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'usage save', error });
-  }
+  outcome: AgentOutcome;
+  closed: SessionClosed | null;
+  session: ReservedSession;
+}): SessionEnd => {
+  // A session whose close failed cannot say whether the proxy refused a call.
+  const stop = closed && budgetStopOf({ ...session, closed });
+
+  return {
+    result: stop ? { kind: 'budget', ...stop } : outcomeResult({ outcome }),
+    final: closed?.usage ?? null,
+  };
 };
 
-// The proxy throws for a run that already has a session, and that session is not this run's to
-// close, so a failed open leaves nothing to clean up.
-const openAccess = ({
-  ctx,
-  onUsage,
-}: {
-  ctx: RunContext;
-  onUsage: (usage: ModelUsage) => void;
-}): ModelAccess | null => {
-  try {
-    return ctx.ports.modelAccess.open({
-      runId: ctx.claim.run.id,
-      onUsage,
-      onCall: ctx.trace.recordModelCall,
-    });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'model access', error });
-
-    return null;
-  }
-};
-
-// The proxy throws for a run with no session. Nothing may leave here: the run's outcome does not
-// depend on whether the session could be closed.
-const closeAccess = async ({ ctx }: { ctx: RunContext }): Promise<ModelUsage | null> => {
-  try {
-    return await ctx.ports.modelAccess.close({ runId: ctx.claim.run.id });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'model access close', error });
-
-    return null;
-  }
-};
-
-// The start is the first write after the session opens, so a lease that is already lost never
-// pays for an agent. A session that will not be used is closed. The run comes back with the
-// totals of the sessions before this one.
-const markStarted = async ({
-  ctx,
-  access,
-}: {
-  ctx: RunContext;
-  access: ModelAccess;
-}): Promise<Run | null> => {
-  let startedRun: Run | null = null;
-
-  try {
-    startedRun = await runManager.recordAgentStart({
-      ...leaseOf({ ctx }),
-      billing: access.billing,
-    });
-  } finally {
-    if (startedRun === null) {
-      await closeAccess({ ctx });
-    }
-  }
-
-  return startedRun;
-};
-
-// The live saves are drained before the final one, so a late live save can never overwrite it.
-// A final that cannot be had or saved leaves the live totals, which the run reports as a lower
-// bound; it never changes the run's outcome.
-const saveFinalUsage = async ({
-  ctx,
-  drain,
-  sessionBase,
-}: {
-  ctx: RunContext;
-  drain: () => Promise<void>;
-  sessionBase: ModelUsage;
-}): Promise<void> => {
-  const final = await closeAccess({ ctx });
-
-  ctx.trace.recordSessionUsage({ usage: final });
-  await drain();
-
-  if (final === null) {
-    return;
-  }
-
-  try {
-    await runManager.recordFinalUsage({
-      ...leaseOf({ ctx }),
-      usage: addModelUsage({ base: sessionBase, session: final }),
-    });
-  } catch (error: unknown) {
-    reportError({ ctx, what: 'final usage save', error });
-  }
-};
-
-// Null means the lease was lost before the agent started, and nothing was written.
-export const runAgentPhase = async ({
+const runReservedSession = async ({
   ctx,
   agent,
   prepared,
   brief,
+  session,
 }: {
   ctx: RunContext;
   agent: CodingAgent;
   prepared: Prepared;
   brief: SessionBrief;
-}): Promise<AgentOutcome | null> => {
+  session: ReservedSession;
+}): Promise<SessionEnd> => {
+  // Written after the reserve, so a session the budget refuses is never shown as started. A null
+  // is a lost lease: nothing more may be written, and the sweep charges the reservation.
+  if (
+    !(await recordSessionStarted({
+      ctx,
+      sessionNumber: session.sessionNumber,
+      kind: brief.kind,
+    }))
+  ) {
+    return { result: null, final: null };
+  }
+
   // What the run's earlier sessions summed to; known once this session's start has been written,
   // which is before the agent can make a call.
   let sessionBase: ModelUsage = EMPTY_USAGE;
@@ -139,10 +82,15 @@ export const runAgentPhase = async ({
     save: (usage) =>
       saveLiveUsage({ ctx, usage: addModelUsage({ base: sessionBase, session: usage }) }),
   });
-  const access = openAccess({ ctx, onUsage: saver.offer });
+  const access = openAccess({
+    ctx,
+    allowanceUsd: session.reservation.reservedUsd,
+    onUsage: saver.offer,
+  });
 
+  // The agent never ran, so the session cost nothing.
   if (access === null) {
-    return AGENT_ERROR_OUTCOME;
+    return { result: outcomeResult({ outcome: AGENT_ERROR_OUTCOME }), final: EMPTY_USAGE };
   }
 
   for (const secret of access.secrets) {
@@ -152,14 +100,67 @@ export const runAgentPhase = async ({
   const startedRun = await markStarted({ ctx, access });
 
   if (startedRun === null) {
-    return null;
+    return { result: null, final: null };
   }
 
   sessionBase = startedRun.usage ?? EMPTY_USAGE;
 
+  let outcome: AgentOutcome;
+  let closed: SessionClosed | null;
+
   try {
-    return await callAgent({ ctx, agent, prepared, access, brief });
+    outcome = await callAgent({ ctx, agent, prepared, access, brief });
   } finally {
-    await saveFinalUsage({ ctx, drain: saver.drain, sessionBase });
+    closed = await saveFinalUsage({ ctx, drain: saver.drain, sessionBase });
   }
+
+  return endOf({ outcome, closed, session });
+};
+
+// Reserves the session's allowance, runs the agent inside it and settles what it cost. The settle
+// is in one `finally`, so every path after a reserve ends it, and a settle that is repeated
+// changes nothing.
+export const runAgentPhase = async ({
+  ctx,
+  agent,
+  prepared,
+  brief,
+  sessionNumber,
+}: {
+  ctx: RunContext;
+  agent: CodingAgent;
+  prepared: Prepared;
+  brief: SessionBrief;
+  sessionNumber: number;
+}): Promise<AgentPhaseResult> => {
+  const reserved = await reserveForSession({ ctx, sessionNumber });
+
+  if (reserved.kind === 'lease_lost') {
+    return null;
+  }
+
+  if (reserved.kind !== 'reserved') {
+    return { kind: 'budget', ...reserveStopOf({ refused: reserved }) };
+  }
+
+  const { reservation, capUsd } = reserved;
+  // Charged in full unless the session reports otherwise, so a throw can never charge nothing.
+  let end: SessionEnd = { result: null, final: null };
+  let settled = false;
+
+  try {
+    end = await runReservedSession({
+      ctx,
+      agent,
+      prepared,
+      brief,
+      session: { reservation, capUsd, sessionNumber },
+    });
+  } finally {
+    settled = await settleForSession({ ctx, reservation, final: end.final });
+  }
+
+  // A reservation that could not be settled belongs to the sweep once this worker stops beating,
+  // so the run must neither end nor start another session on top of it.
+  return settled ? end.result : null;
 };

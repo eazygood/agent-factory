@@ -41,7 +41,7 @@ const callWith = async ({ responder }: { responder: UpstreamResponder }) => {
   harness.fake.respondWith(responder);
 
   const reply = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-  const usage = await harness.proxy.closeSession({ runId: session.runId });
+  const { usage } = await harness.proxy.closeSession({ runId: session.runId });
 
   return { reply, usage, session };
 };
@@ -107,35 +107,58 @@ describe('model proxy content encodings', () => {
 });
 
 describe('model proxy unmetered answers', () => {
-  it('a 400 or 404 upstream answer adds no call and no unknown call; a 2xx with unreadable usage adds one unknown call', async () => {
+  it('a 400, 404, 429 or 500 upstream answer adds no call and no unknown call', async () => {
     const { fake, open, proxy } = await startHarness();
     const session = open();
-    const send = () => callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
 
     for (const status of [400, 404, 429, 500]) {
       fake.respondWith(respondBytes({ status, body: ERROR_NOT_FOUND }));
 
-      expect((await send()).status).toBe(status);
+      const reply = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
+
+      expect(reply.status).toBe(status);
     }
 
     expect(session.onUsage).not.toHaveBeenCalled();
+    expect((await proxy.closeSession({ runId: session.runId })).usage).toEqual(EMPTY_USAGE);
+  });
 
-    fake.respondWith(respondBytes({ body: '{"id":"msg_1","type":"message"}' }));
-    await send();
-    fake.respondWith(respondParts({ parts: [PING, DESTROY_CONNECTION] }));
-    expect((await send()).truncated).toBe(true);
-    fake.respondWith(respondBytes({ contentType: 'text/plain', body: 'ok' }));
-    await send();
-    fake.respondWith(
-      respondParts({
+  // An unreadable 2xx spends the session's allowance, so each one needs a session of its own.
+  it.each([
+    {
+      name: 'a JSON answer without usage',
+      responder: respondBytes({ body: '{"id":"msg_1","type":"message"}' }),
+      truncated: false,
+    },
+    {
+      name: 'a stream cut off after a ping',
+      responder: respondParts({ parts: [PING, DESTROY_CONNECTION] }),
+      truncated: true,
+    },
+    {
+      name: 'a plain text answer',
+      responder: respondBytes({ contentType: 'text/plain', body: 'ok' }),
+      truncated: false,
+    },
+  ])(
+    'a 2xx with unreadable usage adds one unknown call: $name',
+    async ({ responder, truncated }) => {
+      const { reply, usage, session } = await callWith({ responder });
+
+      expect(reply.truncated).toBe(truncated);
+      expect(usage).toMatchObject({ modelCalls: 0, unknownCalls: 1 });
+      expect(session.onUsage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('a 2xx that carries usage adds one call and no unknown call', async () => {
+    const { usage, session } = await callWith({
+      responder: respondParts({
         parts: [frame({ event: startEvent({ model: OPUS_MODEL, usage: JSON_USAGE }) })],
       }),
-    );
-    await send();
+    });
 
-    const usage = await proxy.closeSession({ runId: session.runId });
-
-    expect(usage).toMatchObject({ modelCalls: 1, unknownCalls: 3, inputTokens: 7 });
-    expect(session.onUsage).toHaveBeenCalledTimes(4);
+    expect(usage).toMatchObject({ modelCalls: 1, unknownCalls: 0, inputTokens: 7 });
+    expect(session.onUsage).toHaveBeenCalledTimes(1);
   });
 });

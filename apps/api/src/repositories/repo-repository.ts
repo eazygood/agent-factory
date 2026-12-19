@@ -1,28 +1,15 @@
-import { RepoStatusSchema } from '@agent-factory/contracts';
 import type { RepoStatus } from '@agent-factory/contracts';
 
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
-import type { NewRepo, Repo, RepoCheck, RepoConfigPatch } from '../entities/repo.ts';
+import type { NewRepo, Repo, RepoConfigPatch } from '../entities/repo.ts';
 import { DbTables } from './db-tables.ts';
+import { reverseTransform } from './repo-row.ts';
+import type { RepoRow } from './repo-row.ts';
 
 type NewRepoRow = {
   github_id: number;
   owner: string;
   name: string;
-};
-
-type RepoRow = Omit<NewRepoRow, 'github_id'> & {
-  id: number;
-  // int8 reaches us as a string.
-  github_id: number | string;
-  status: string;
-  installation_id: number | string | null;
-  default_branch: string | null;
-  allowed_senders: string[];
-  // pg decodes jsonb, so this arrives parsed.
-  checks: RepoCheck[];
-  created_at: Date;
-  updated_at: Date;
 };
 
 const CONNECTED_STATUS: RepoStatus = 'connected';
@@ -44,20 +31,6 @@ const transform = ({ repo }: { repo: NewRepo }): NewRepoRow => ({
   github_id: repo.githubId,
   owner: repo.owner,
   name: repo.name,
-});
-
-const reverseTransform = ({ row }: { row: RepoRow }): Repo => ({
-  id: row.id,
-  githubId: Number(row.github_id),
-  owner: row.owner,
-  name: row.name,
-  status: RepoStatusSchema.parse(row.status),
-  installationId: row.installation_id === null ? null : Number(row.installation_id),
-  defaultBranch: row.default_branch,
-  allowedSenders: row.allowed_senders,
-  checks: row.checks,
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
 });
 
 // GitHub renames repos but never reuses the id, so the id is the identity and owner and
@@ -160,7 +133,8 @@ export const findMany = async ({ db }: { db: DbExecutor }): Promise<Repo[]> => {
 };
 
 // One statement, so concurrent patches queue on the row lock and each edits the latest list. A
-// column the patch does not name is left alone. Null: no such repo.
+// column the patch does not name is left alone, and a budget it names as null is reset. Null back:
+// no such repo.
 export const updateConfig = async ({
   db,
   repoId,
@@ -181,6 +155,8 @@ export const updateConfig = async ({
         ]),
       }),
       ...(patch.checks && { checks: JSON.stringify(patch.checks) }),
+      ...(patch.runCapUsd !== undefined && { run_cap_usd: patch.runCapUsd }),
+      ...(patch.monthlyBudgetUsd !== undefined && { monthly_budget_usd: patch.monthlyBudgetUsd }),
       updated_at: db.fn.now(),
     })
     .returning<RepoRow[]>('*');

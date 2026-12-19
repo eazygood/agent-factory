@@ -86,7 +86,7 @@ describe('model proxy forwarding', () => {
     fake.respondWith(respondParts({ parts: [CALL_2_STREAM] }));
 
     const second = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
     const afterFirst = addCall({ usage: EMPTY_USAGE, call: CALL_1_USAGE });
     const afterSecond = addCall({ usage: afterFirst, call: CALL_2_USAGE });
 
@@ -117,7 +117,7 @@ describe('model proxy forwarding', () => {
     fake.respondWith(respondParts({ parts: [SMALL_START, errorFrame] }));
 
     const second = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
 
     expect(second.body.toString()).toBe(broken);
     expect(usage).toMatchObject({
@@ -148,7 +148,7 @@ describe('model proxy forwarding', () => {
       ...WAIT,
     });
 
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
 
     expect(usage).toMatchObject({
       modelCalls: 1,
@@ -175,7 +175,7 @@ describe('model proxy forwarding', () => {
     await waitFor({ check: () => Promise.resolve(fake.requests.length === 1), ...WAIT });
 
     let closed = false;
-    const closing = proxy.closeSession({ runId: session.runId }).then((usage) => {
+    const closing = proxy.closeSession({ runId: session.runId }).then(({ usage }) => {
       closed = true;
 
       return usage;

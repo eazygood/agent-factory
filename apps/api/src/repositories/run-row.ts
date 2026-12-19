@@ -1,10 +1,13 @@
 import { RunStatusSchema } from '@agent-factory/contracts';
 import { z } from 'zod';
 
+import { BUDGET_LIMITS } from '../entities/budget.ts';
+import type { SessionReservation } from '../entities/budget.ts';
 import { RUN_BILLING_MODES } from '../entities/run.ts';
-import type { Run, RunUsageFacts } from '../entities/run.ts';
+import type { Run, RunBudget, RunUsageFacts } from '../entities/run.ts';
 
 const BillingSchema = z.enum(RUN_BILLING_MODES);
+const BudgetLimitSchema = z.enum(BUDGET_LIMITS);
 
 // Shared by every run-*-repository: one table, so one mapper. Not itself a repository, so the
 // sibling-repository import rule does not apply to it.
@@ -29,6 +32,13 @@ export type RunRow = {
   claim_count: number;
   pushed_commits: string[];
   usage_incomplete: boolean;
+  // numeric reaches us as a string. The three reservation columns are all null or all set, which
+  // a check in the database keeps.
+  run_cap_usd: number | string | null;
+  budget_charged_usd: number | string;
+  budget_reserved_usd: number | string | null;
+  budget_reserved_month: string | null;
+  budget_limited_by: string | null;
   // int8 and numeric reach us as strings; model_calls and unknown_calls are integer.
   input_tokens: number | string | null;
   output_tokens: number | string | null;
@@ -77,6 +87,26 @@ const usageOf = ({ row }: { row: RunRow }): RunUsageFacts | null => {
   };
 };
 
+// Parsing the month and the limit throws on a null, so a row the check should have refused cannot
+// pass as a reservation.
+const reservationOf = ({ row }: { row: RunRow }): SessionReservation | null => {
+  if (row.budget_reserved_usd === null) {
+    return null;
+  }
+
+  return {
+    reservedUsd: Number(row.budget_reserved_usd),
+    month: z.string().parse(row.budget_reserved_month),
+    limitedBy: BudgetLimitSchema.parse(row.budget_limited_by),
+  };
+};
+
+const budgetOf = ({ row }: { row: RunRow }): RunBudget => ({
+  capUsd: row.run_cap_usd === null ? null : Number(row.run_cap_usd),
+  chargedUsd: Number(row.budget_charged_usd),
+  reservation: reservationOf({ row }),
+});
+
 export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   id: row.id,
   ticketId: row.ticket_id,
@@ -97,5 +127,6 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   pushedCommits: row.pushed_commits,
   usageIncomplete: row.usage_incomplete,
   usage: usageOf({ row }),
+  budget: budgetOf({ row }),
   createdAt: row.created_at,
 });

@@ -64,7 +64,8 @@ export const startClaimTrace = ({
   }
 };
 
-// Null is the lost lease: the run is no longer this worker's to report on.
+// Null is the lost lease, or a settle that failed every try: either way the run is no longer this
+// worker's to write or report on, and the sweep finishes it.
 const claimOutcomeOf = ({ run }: { run: Run | null }): ClaimOutcome => {
   if (run === null) {
     return { status: 'lease_lost', pullRequest: null, usage: null, usageState: null };

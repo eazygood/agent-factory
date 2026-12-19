@@ -91,7 +91,7 @@ describe('model proxy with a meter that throws', () => {
       meterFault.throwOn = throwOn;
 
       const failed = await send();
-      const usage = await proxy.closeSession({ runId: session.runId });
+      const { usage } = await proxy.closeSession({ runId: session.runId });
       const afterFirst = addCall({ usage: EMPTY_USAGE, call: CALL_1_USAGE });
 
       expect(failed.status).toBe(200);

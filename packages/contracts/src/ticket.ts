@@ -26,6 +26,9 @@ export const RunSummarySchema = z.object({
   traceUrl: TraceUrlSchema.nullable(),
   // Out of MAX_AGENT_SESSIONS: the repair loop's budget, which a retry starts over.
   sessionsStarted: z.number().int().nonnegative(),
+  // The run's spending cap in US dollars, fixed when its first session reserved. Null for a run
+  // that never reserved one: a queued run, or a simulated one.
+  runCapUsd: z.number().positive().nullable(),
   // Null for a run whose agent never started: it has no usage to show.
   usage: RunUsageSchema.nullable(),
 });

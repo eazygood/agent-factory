@@ -29,7 +29,12 @@ Integration covers:
   proxy;
 - tracing: the `runs.trace_id` column and its claim (`run-trace-id`), a traced run's spans and what
   they may carry (`github-run-tracing*`), the worker's flush at shutdown (`headless-worker-tracing`)
-  and the trace link on the run summary (`run-summary-fields`).
+  and the trace link on the run summary (`run-summary-fields`);
+- budgets: the migration (`budgets-migration`), the repo's reserve and release and the run's budget
+  writes (`repo-budget*`, `run-budget`), a session's reserve and settle (`budget-manager-*`), the
+  sweep's charge for a dead worker (`run-lease-budget`), the pipeline's stops and settles
+  (`github-run-budget*`), the configuration route (`repo-config-budget-*`) and the board's output
+  (`board-budget`). See [Budget tests](#budget-tests).
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -628,6 +633,93 @@ The contract (`packages/contracts/test/ticket.test.ts`) takes `http` and `https`
 null, and refuses `javascript:` and anything that is not a URL. `run-links-trace.test.tsx` (web)
 shows "Open trace" in a new tab beside "View log", shows nothing without a trace, and never turns a
 `javascript:` URL into a link.
+
+## Budget tests
+
+Nothing here needs Docker, GitHub or a model key. The proxy tests use the fake upstream
+(`fake-anthropic.ts`), and the pipeline tests use fake run ports and a scripted model access
+(`session-budget-fixtures.ts`): they show what the factory does with a refusal or a cost, not what
+Claude Code does when a call is refused (see [Budgets (manual acceptance)](#budgets-manual-acceptance)).
+
+Unit tests, no database:
+
+- `budget-policy.test.ts`: the defaults ($2 a run, $25 a month, $0.25 minimum reservation); a
+  repository's own cap or budget replaces its default; `sessionShareUsd` splits a $2 cap across three
+  sessions, lifts a share under the minimum to the minimum, is null under $0.25 or past the last
+  session, and gives the last session what is left; `reservationLimit` names the repo only when it
+  gave less than the share; `sessionChargeUsd` charges the known cost, the whole reservation when
+  the final is lost or the cost unknown, at least the reservation after an unreadable call, and an
+  overshoot in full; the five fixed failure messages; `currentBudgetMonth` is the UTC month.
+- `model-proxy-allowance.test.ts`: a call is refused (403) once the session's cost reaches its
+  allowance, and not below it; an unreadable reply spends the allowance; a session that was never
+  refused closes with `refusal: null`, even when its last call crossed the line; an allowance of
+  nothing refuses the first call; an unpriced model is refused before it is forwarded; the first
+  refusal is the one kept; `count_tokens` ignores both the allowance and the body policy.
+- `model-proxy-clamp.test.ts`: the next call's `max_tokens` is lowered to the output the allowance
+  left can pay for; a call it cannot pay a useful reply for is refused as `allowance_spent`; a body
+  the proxy cannot read gets a 400 and no refusal on the session.
+- `proxy-body-policy.test.ts`: `max_tokens` is lowered to the least of the ask, the per-call cap and
+  what the remaining allowance pays for at the dearest output rate (the tier rate counts),
+  `thinking.budget_tokens` is refitted below it and never under its minimum, a body that already
+  fits is forwarded byte-identical, a model with no price is refused whatever else the body says,
+  and a body with no model, no numeric `max_tokens`, or no JSON is refused as unreadable.
+- `repo-budget-view.test.ts`: the board's view of a repository's month, against the default or its
+  own budget; another month's counters read as 0; `usedUp` once less than $0.25 is left.
+
+Integration tests (Postgres):
+
+- `budgets-migration.test.ts`: the ten columns on the right tables, sized like `runs.cost_usd`; a
+  new repo and run get the defaults; the `budget_limited_by` check, and the three reservation
+  columns all null or all set; decimals read back as numbers; `down` drops every column.
+- `repo-budget.test.ts`, `repo-budget-release.test.ts`: a reserve takes the wanted amount or what
+  is left, counts reservations as committed, refuses under the minimum, truncates to the column's
+  scale, and starts the counters over in a new month; a release moves reserved to spent, never takes
+  reserved below 0 and leaves another month alone; two reserves at once never exceed the budget, and
+  a reserve that waited on the row lock sees what the holder committed.
+- `run-budget.test.ts`: a run starts uncapped and uncharged; the first cap snapshot is kept;
+  reservation and charge round-trip and charges add up; a charge with no open reservation, a lost
+  lease and a finished run are not written; `chargeExpiredReservation` charges the whole
+  reservation once, and a run with none open, or no longer running, is left alone.
+- `budget-manager-reserve.test.ts`, `budget-manager-settle.test.ts`: a session's reserve is its share,
+  or the repo's remainder marked `repo_budget`; `run_cap_used`, `repo_budget_used` and `lease_lost`
+  leave nothing reserved; a second reserve over an open one throws; two runs at once cannot exceed
+  the repo budget; a settle charges the run and moves the repo, and writes nothing once the lease is
+  lost; a second settle of one reservation returns false and leaves the run's charge, the repo's
+  spent and another run's reserved as they were; the sweep's settle releases the repo, and refuses
+  a run read before its reservation opened.
+- `run-lease-budget.test.ts`: the sweep charges a dead worker's open reservation and releases the
+  repo when it requeues a run and when it gives up on one; the restart claim still has room to
+  reserve; a stalled owner's late settle is refused, so the sweep's charge stands; the charge rolls
+  back with the run when the sweep fails after it.
+- `github-run-budget.test.ts`: a session whose share is spent, with sessions left, keeps its patch
+  and starts the next; the last session's spent share ends the run with the run-cap message; a repo
+  out of budget ends the run before the agent opens; a refusal ends the session with the budget
+  failure and not `agentError`; an unpriced model ends the run at once; a session that crossed its
+  allowance but was never refused publishes; the proxy is opened with the reserved allowance.
+- `github-run-budget-settle.test.ts`, `github-run-budget-settle-retry.test.ts`: every reservation is
+  settled once (two sessions charged what they cost, nothing left reserved); a session whose model
+  access never opened is charged nothing, one whose close failed is charged its whole reservation,
+  and an agent that throws is charged what its session cost; a lease lost after the reserve leaves
+  the reservation to the sweep; a settle that throws once is retried and charges exactly once, one
+  that committed before it threw is retried and changes nothing the second time, and one that
+  throws every time gives up after its attempts and the phase still returns.
+- `repo-config-budget-routes.test.ts`, `repo-config-budget-limits.test.ts`: the PATCH sets and
+  resets a cap and a budget (null is the default), changes one field and leaves the other, the
+  allowlist and the checks alone, and takes all of them in one request; the accepted range is
+  $0.25 to $100 and $0.01 to $1000, in whole cents.
+- `board-budget.test.ts`: `GET /repos` carries each repo's budget (its own or the default, what is
+  reserved, last month's spend as 0); a card's current run carries its cap, and a simulated run, or
+  one that never reserved, has none.
+- `github-run-lock-order.test.ts` was updated: a session's reserve and settle write the run row
+  and the repo's counters and no event.
+
+The contracts (`repo.test.ts`, `ticket.test.ts`) take a repo's budget and a run's `runCapUsd` (null
+when it never reserved), and refuse a repo without a budget, a budget of 0 or less, a negative
+spend or reservation, and a cap of 0, a negative cap or a string. Web tests: `budget-level.test.ts` (normal below 80 percent, near from there, used
+at the limit or past it), `budget-strip.test.tsx` and `budget-strip-polling.test.tsx` (one row per
+repo whatever the filter says, "used up" below $0.25 left, its own loading, empty and error states,
+a changed spend after one poll), and `run-cap-meter.test.tsx` ("$0.43 of $2.00 this run", "≥" for a
+lower bound, "cost unknown" with no bar, a retry starting the bar over).
 
 ## Concurrency tests
 
@@ -1280,6 +1372,159 @@ cannot be undone, so the four data volumes were dumped first. What was seen:
 
 Not done on v4: a real headless run (only the synthetic trace above), and the trace page and the
 dashboard's link as Langfuse's web page draws them.
+
+## Budgets (manual acceptance)
+
+The budget tests stand in for Claude Code, Docker and the provider (see
+[Budget tests](#budget-tests)). This list is what they cannot prove, so run it with the owner against
+the private test repo before trusting the limits. **Result: run once on 2026-12-18, from a shell
+rather than at a browser; see [Result of the first run](#result-of-the-first-run).** The
+expectations below are what the code and its tests say should happen, and that section says where
+the real run differed.
+
+Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test repo
+and key (a dedicated one with its own spend limit: the run cap and the monthly budget are estimates
+from the factory's own price table, see
+[Known limits of the budgets](architecture.md#known-limits-of-the-budgets)). Set up as in
+[Set up](#set-up), with `FACTORY_AGENT_MODEL=claude-sonnet-5-5`. `pnpm db:migrate` matters: the budget
+columns come from `20261218000001_budgets.ts`, and a worker on the older schema fails at its first
+reserve.
+
+**If any step or item below fails, stop and bring it back.** Do not loosen a limit or patch the proxy
+to make it pass: a stop that only works after a workaround is the thing this acceptance exists to
+catch.
+
+### Procedure
+
+1. **The strip.** Open the dashboard with the API running and the worker stopped. Above the
+   columns, the budget strip lists the test repo with its month, for example `$0.00 of $25.00`,
+   whatever the repository filter says. A repo that never reserved reads as unspent.
+   **Expected:** one row per repo, a bar, and no "used up" note.
+2. **Set a run cap.** `pnpm repo:configure --repo <owner/name> --run-cap 0.25` prints `Run cap: $0.25`
+   and `Monthly budget: $25.00 (default)`. Then `--run-cap 0.20` and `--run-cap 101`: the API
+   refuses both (the CLI checks only that the figure is a number), and the stored cap stays $0.25.
+3. **Start a run that costs more than the cap.** `AGENT=claude-headless WORKER_ID=headless-a pnpm
+worker`, then label `factory` an issue that cannot be done in a handful of calls (several files
+   and their tests). The earlier acceptance runs on this repo were small changes at a few cents
+   each, and such a run finishes under the cap and publishes: that shows the meter and nothing
+   else, so use a bigger issue. The cap cannot go below $0.25, so a run cannot be made to hit it by lowering it. **Expected
+   while it runs:** the card shows `$<cost> of $0.25 this run` with a bar that fills, goes to the
+   "near" colour at 80 percent ($0.20), and to "used" at $0.25. The ticket page's header shows the
+   same meter. The strip's spend does not move yet: it counts settled sessions, not the one in
+   progress.
+4. **The stop.** **Expected:** the first session's whole allowance is the cap ($0.25, the minimum
+   reservation), so once its cost reaches $0.25 the proxy refuses the agent's next call. Claude
+   Code stops instead of retrying or hanging. The timeline shows `Agent session 1 ended: The session
+reached its share of the run's spending limit`, then the run fails with `Too little of the run's
+$0.25 spending limit is left for another session` when the next session's reserve is refused, before that session's agent
+   starts. The ticket moves to Failed, no pull request is opened, and "Try again" appears. No
+   message carries the agent's own error text.
+5. **Nothing is left reserved, and the figures agree.** Read the rows:
+   `docker compose exec postgres psql -U agent_factory -c 'select id, run_cap_usd,
+budget_charged_usd, budget_reserved_usd, budget_reserved_month, budget_limited_by, cost_usd from
+runs order by id desc limit 1'` and `... -c 'select budget_month, budget_spent_usd,
+budget_reserved_usd from repos'`. **Expected:** `run_cap_usd` 0.25; the run's reservation
+   columns null; `budget_charged_usd` equal to `cost_usd` while no call was unknown (an overshoot
+   is charged in full, so it is at least $0.25); the repo's `budget_reserved_usd` 0 and its `budget_spent_usd` raised by that
+   charge; after one poll interval the strip shows the new spend. Note how far the charge went
+   past $0.25 (the call in flight when the allowance ran out is paid for), and compare the cost
+   with the provider's usage page for the key.
+6. **A retry starts again.** `pnpm repo:configure --repo <owner/name> --run-cap default` prints
+   `Run cap: $2.00 (default)`. Press "Try again" on the failed card. **Expected:** the new run
+   snapshots $2.00 at its first reserve and its meter starts at $0.00 of $2.00 (it does not carry
+   the failed run's spend), then it goes on to a pull request or stops by one of the same
+   messages. The earlier acceptance never pressed "Try again" in a browser (see above), so this is
+   the chance to.
+7. **A used-up month.** Read the strip's spend `S` for the repo, then set the budget to leave under
+   $0.25: `pnpm repo:configure --repo <owner/name> --monthly-budget <S + 0.10>`. **Expected:** after
+   one poll interval the row reads `$S of $<S + 0.10> · used up`, its bar in the danger colour (the
+   fill is still the spent share, so it is not full). Label a new issue (or press "Try again" on a
+   failed card): the run is claimed and its repo cloned, then fails with
+   `The repository's monthly budget is used up`, and no agent container starts (`docker ps` shows no
+   `agent-factory-agent` container for it). Then `--monthly-budget default`: the "used up" note
+   goes after a poll, and a new run is reserved and starts as usual. This step costs nothing for
+   the model.
+8. **Put it back.** `--run-cap default` and `--monthly-budget default` leave the repo as it was.
+
+If the first session finished under the cap in step 3, say so in the result and repeat with a larger
+issue; do not record the stop as seen.
+
+### Result of the first run
+
+Run on 2026-12-18 against the private test repo with `claude-sonnet-5-5` and the Anthropic key. The
+database was a copy of the dev one (`CREATE DATABASE … TEMPLATE`, then `pnpm db:migrate`), so the
+shared dev database and the other branches' schema were not touched. The worker's
+`FACTORY_WORKSPACES_DIR` sat inside Colima's mount, and webhooks came through smee. About $1.02 of
+real spend in all. Every step ran; the differences from the procedure are marked.
+
+| Step | What was seen                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Before any run, both repos read `$0.00 of $25.00`, not used up (the API's figures; the board was not looked at before the first run).                                                                                                                                                                                                                                                                                                     |
+| 2    | `--run-cap 0.25` printed `Run cap: $0.25` and `Monthly budget: $25.00 (default)`. `--run-cap 0.20` and `--run-cap 101` exited 1, and the stored cap stayed $0.25.                                                                                                                                                                                                                                                                         |
+| 3    | Issue #30 (nine small functions) finished under the cap: run 20018, one session, $0.135596, pull request opened, charge equal to cost, reservation cleared. That is the "finished under the cap" case, so it is not the stop. Issue #32 (five modules) was the bigger one.                                                                                                                                                                |
+| 4    | Run 20019 (issue #32), cap $0.25 reserved while it ran. Timeline: `Agent session 1`, `Agent session 1 ended: The session reached its share of the run's spending limit`, `Agent session 2 · retry after an agent failure`, then `The run reached its $0.25 spending limit`. Failed, no pull request, no agent error text. Claude Code did not retry or hang on the 403.                                                                   |
+| 5    | `budget_charged_usd` equal to `cost_usd`, $0.2714: **$0.0214 past the $0.25 allowance**. Reservation columns null, the repo's reserved figure 0, its spent figure up by exactly that charge.                                                                                                                                                                                                                                              |
+| 6    | **Differed:** the cap was set to $0.50, not the default $2, to bound the spend, and "Try again" was `POST /api/tickets/:id/retry` (202), not a click. Run 20020 snapshotted $0.50 and its meter started at $0.00. It stopped at $0.298086 with `The run reached its $0.50 spending limit`.                                                                                                                                                |
+| 7    | `--monthly-budget 0.81` over a spend of $0.705082: the strip read `usedUp` within one poll. Run 20021 was claimed and failed with `The repository's monthly budget is used up`, charged $0, reservation null, and no `agent-factory-agent` container at any sample. `--monthly-budget default` cleared it, and run 20022 reserved $0.25, started an agent container, and stopped at its share at $0.309407, with its reservation cleared. |
+| 8    | `--run-cap default --monthly-budget default` printed `$2.00 (default)` and `$25.00 (default)`; the row holds both as default.                                                                                                                                                                                                                                                                                                             |
+
+What differed from the expectations, and what is still open:
+
+- **Session 2 appears on the timeline though it never starts.** Step 4 expected the run to fail at
+  the next reserve with no session-2 event. The timeline shows `Agent session 2 · retry after an
+agent failure` first, and the used-up run 20021 shows `Agent session 1` though its first reserve
+  was refused and no container started. `session-loop.ts` recorded the start before
+  `agent-phase.ts` reserved. Cosmetic, but the timeline claimed a session that did not run.
+  **Fixed since:** the start is recorded after the reserve succeeds, so a refused reserve leaves
+  no start event.
+- **A run stops with money left.** Run 20020 stopped with $0.20 of its $0.50 unspent: a session
+  needs at least $0.25, so the next reserve was refused. The message says the run reached its
+  limit, which reads oddly beside `$0.30 of $0.50` on the card. **Fixed since:** a reserve the cap
+  refuses with part of it unspent says `Too little of the run's $0.50 spending limit is left for
+another session`; rows 4 and 6 above show the wording of the day.
+- **The overshoot was 9 to 24 percent of a session's allowance.** $0.0214 (run 20019), and
+  $0.048 and $0.059 in runs 20020 and 20022 (those $0.25 allowances come from the share formula,
+  not from a stored figure). Three samples, not a bound. **Since:** each call's `max_tokens` is
+  clamped to what the allowance left can pay for, which has not been measured on a real run.
+- **Claude Code on a 403** is answered: the three sessions that hit their allowance ended with the
+  fixed message and their runs reached a terminal state. Nothing hung, and no agent container was
+  left at the next sample.
+- **The cost against the bill is still not compared** with the provider's usage page.
+- **The board in a browser** was seen once, in a headless Chrome screenshot taken after the reset:
+  the strip rows with their bars (`$1.01 of $25.00`, `$0.00 of $25.00`), the failed card's `$0.31
+of $0.50 this run` meter and its fixed reason, and the "Try again" button. Not seen: the "near" and
+  "used" colours of a live meter, the ticket page's meter, and the used-up note (the screenshot came
+  after the reset).
+- **The repair loop still has not run for real.** Session 2 never started an agent in any run, so
+  "Try again" has run only through its API, never as a click.
+- **Not run:** the two cases in item 5 below.
+
+### What only the real thing can show
+
+None of these is covered by a test. The first run answered items 1 and 2 and part of item 4; items
+3 and 5 are still open (see its result above).
+
+1. **Claude Code on a 403.** The proxy refuses a spent session's next call with a 403
+   (`allowance_spent`, or `unpriced_model`), because Claude Code is expected not to retry one. If
+   it retries, waits or crashes without a clean exit, the session may outlive its refusal. Step 4
+   shows it.
+2. **How far a session overshoots.** The allowance is compared with the cost after each reply, and
+   each call's output is clamped to what the allowance left pays for. Calls in flight are not
+   subtracted and a call's input is not bounded, so the call in flight when it is spent is paid in
+   full. The size of the overshoot against $0.25 is the number to record (step 5); the first run
+   saw 9 to 24 percent before the clamp existed.
+3. **The cost against the bill.** The run cap, the monthly budget and the strip all use the
+   factory's price table. Nobody has compared that with the provider's usage page for a capped run
+   (the same gap as in the headless acceptance above).
+4. **The strip and the meter in a browser.** The component tests render them, and the polling test
+   shows a changed spend, but the bar colours, the "used up" note and the meter's placement on the
+   card and the ticket page have only been seen in jsdom.
+5. **A monthly budget that stops a session part way, and a stream cut mid-reply.** A budget that
+   gives a session less than its share ends it with the repository message; a reply cut after its
+   first usage is counted from what was read. Neither is reached by the steps above. The first
+   needs `--monthly-budget` set between $0.25 and the session's share ($0.67 for a $2 run cap)
+   above the month's spend, and the second a deliberate network cut, so run them only if the owner
+   wants them.
 
 ## Running
 

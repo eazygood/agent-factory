@@ -24,7 +24,9 @@ import {
 
 const WAIT_TIMEOUT_MS = 5_000;
 const WAIT_INTERVAL_MS = 20;
-const PRICE_OVERFLOW = 10_000_000;
+// Postgres refuses a NUL in text, so it fails the usage write alone; a cost too big for the column
+// would fail the session's charge as well, and that halts the run (github-run-budget-settle-retry).
+const UNSTORABLE_MODEL = 'claude-sonnet-5-5\u0000';
 
 describe('the agent phase when usage handling fails', () => {
   const db = useMigratedDatabase();
@@ -94,10 +96,10 @@ describe('the agent phase when usage handling fails', () => {
   });
 
   it('a failed final save is reported and does not change the outcome', async () => {
-    const overflowing = { ...FINAL_USAGE, costUsd: PRICE_OVERFLOW };
+    const unsavable = { ...FINAL_USAGE, models: [UNSTORABLE_MODEL] };
     const claim = await claimConfiguredRun({ db });
     const logger = capturingLogger();
-    const fake = fakeRunPorts({ modelAccess: fakeModelAccess({ final: overflowing }).port });
+    const fake = fakeRunPorts({ modelAccess: fakeModelAccess({ final: unsavable }).port });
 
     const run = await runHeadless({ db, claim, fake, agent: succeedingAgent(), logger });
     const usage = await readUsage({ db, runId: claim.run.id });
@@ -105,7 +107,7 @@ describe('the agent phase when usage handling fails', () => {
 
     expect(run?.status).toBe('succeeded');
     expect(logger.errors.map(({ message }) => message)).toContain('final usage save failed');
-    expect(JSON.stringify(events)).not.toContain('numeric');
+    expect(JSON.stringify(events)).not.toContain('byte sequence');
     expect(usage?.usageFinalAt).toBeNull();
   });
 });

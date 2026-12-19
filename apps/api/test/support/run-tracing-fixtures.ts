@@ -29,7 +29,7 @@ export const meteringModelAccess = ({
         onCall?.(pricedCall());
       }
 
-      return Promise.resolve(EMPTY_USAGE);
+      return Promise.resolve({ usage: EMPTY_USAGE, refusal: null });
     },
   };
 };

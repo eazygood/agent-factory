@@ -100,6 +100,20 @@ const findPrice = ({ model }: { model: string }): ModelPrice | null => {
   return lookupPrice({ id }) ?? lookupPrice({ id: id.replace(DATE_SUFFIX, '') });
 };
 
+export const hasPrice = ({ model }: { model: string }): boolean => findPrice({ model }) !== null;
+
+// The dearest rate the model can charge for an output token, in dollars. A call's prompt size
+// picks the tier and is not known before the call, so a bound on the output cost takes the top.
+export const maxOutputUsdPerToken = ({ model }: { model: string }): number | null => {
+  const price = findPrice({ model });
+
+  if (price === null) {
+    return null;
+  }
+
+  return Math.max(price.base.output, price.tier?.rates.output ?? 0) / TOKENS_PER_MTOK;
+};
+
 const promptTokens = ({ call }: { call: CallUsage }): number =>
   call.inputTokens + call.cacheWrite5mTokens + call.cacheWrite1hTokens + call.cacheReadTokens;
 

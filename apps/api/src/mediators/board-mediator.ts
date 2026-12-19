@@ -11,6 +11,7 @@ import type {
 import type { Knex } from 'knex';
 
 import type { AppConfig } from '../config/index.ts';
+import { currentBudgetMonth, repoBudgetView } from '../entities/budget.ts';
 import { SIMULATED_AGENT_NAME } from '../entities/coding-agent.ts';
 import type { TicketEvent } from '../entities/event.ts';
 import { usageStateOf } from '../entities/model-usage.ts';
@@ -88,6 +89,7 @@ const toRunSummary = ({ run, traceLinks }: { run: Run; traceLinks: TraceLinks })
   hasLog: run.logPath !== null,
   traceUrl: traceUrlOf({ traceLinks, traceId: run.traceId }),
   sessionsStarted: run.sessionsStarted,
+  runCapUsd: run.budget.capUsd,
   usage: toRunUsage({ run }),
 });
 
@@ -140,14 +142,16 @@ const toTimelineEvent = ({ event }: { event: TicketEvent }): TimelineEvent => ({
 
 export const listRepos = async ({ db }: { db: Knex }): Promise<RepoList> => {
   const repos = await repoManager.findMany({ db });
+  const month = currentBudgetMonth({ now: new Date() });
 
   return {
-    repos: repos.map(({ id, githubId, owner, name, status }) => ({
-      id,
-      githubId,
-      owner,
-      name,
-      status,
+    repos: repos.map((repo) => ({
+      id: repo.id,
+      githubId: repo.githubId,
+      owner: repo.owner,
+      name: repo.name,
+      status: repo.status,
+      budget: repoBudgetView({ repo, month }),
     })),
   };
 };

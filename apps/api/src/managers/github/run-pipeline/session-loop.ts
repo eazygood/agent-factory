@@ -2,7 +2,7 @@ import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.t
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
 import { endRun } from './records.ts';
-import { recordSessionEnded, recordSessionStarted, startNextSession } from './session-records.ts';
+import { recordSessionEnded, startNextSession } from './session-records.ts';
 import { runSession, stopped, type SessionInput, type TestedChange } from './agent-session.ts';
 
 export type { TestedChange } from './agent-session.ts';
@@ -40,14 +40,17 @@ const runSessionsFrom = async ({
 
   const { sessionNumber, brief, previousPatch } = next;
 
-  if (!(await recordSessionStarted({ ctx, sessionNumber, kind: brief.kind }))) {
-    return halted({ run: null });
-  }
-
   ctx.trace.startSession({ sessionNumber, kind: brief.kind });
 
   // A session that ends the run is left open: the claim's end closes it.
-  const session = await runSession({ ctx, agent, prepared, brief, previousPatch });
+  const session = await runSession({
+    ctx,
+    agent,
+    prepared,
+    brief,
+    previousPatch,
+    sessionNumber,
+  });
 
   if (!session.ok) {
     return session;
