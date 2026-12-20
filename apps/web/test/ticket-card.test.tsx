@@ -174,10 +174,10 @@ describe('the run cap meter on a ticket card', () => {
   it("shows the current run's spend against its cap under the usage line", async () => {
     renderCard(
       buildCard({
-        usageTotal: buildUsageTotal({ costUsd: 5 }),
+        usageTotal: buildUsageTotal({ cost: 5 }),
         currentRun: buildRun({
-          runCapUsd: 2,
-          usage: buildRunUsage({ costUsd: 0.43 }),
+          runCap: 2,
+          usage: buildRunUsage({ cost: 0.43 }),
         }),
       }),
     );
@@ -189,7 +189,7 @@ describe('the run cap meter on a ticket card', () => {
   });
 
   it('shows no meter on a card whose run has no cap', async () => {
-    renderCard(buildCard({ currentRun: buildRun({ runCapUsd: null }) }));
+    renderCard(buildCard({ currentRun: buildRun({ runCap: null }) }));
 
     expect(await cardLink()).not.toHaveTextContent('this run');
   });

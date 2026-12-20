@@ -148,13 +148,13 @@ export type GithubPort = {
 
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call
 // the model: `env` for its container, the `secrets` the log must scrub, and how the calls bill.
-// `allowanceUsd` is required, so a forgotten one cannot be an unlimited session. `open` throws for
+// `allowance` is required, so a forgotten one cannot be an unlimited session. `open` throws for
 // a run that already has a session. `close` returns the final totals and the refusal, if any, and
 // throws for a run that has none. `onUsage` gets the totals after each call, `onCall` the call.
 export type ModelAccessPort = {
   open: (input: {
     runId: number;
-    allowanceUsd: number;
+    allowance: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }) => {

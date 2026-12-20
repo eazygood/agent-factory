@@ -1,4 +1,4 @@
-import { sessionChargeUsd, type SessionReservation } from '../../../entities/budget.ts';
+import { sessionCharge, type SessionReservation } from '../../../entities/budget.ts';
 import type { ModelUsage } from '../../../entities/model-usage.ts';
 import {
   MAX_AGENT_SESSIONS,
@@ -36,7 +36,7 @@ export const reserveForSession = ({
 // A run or a repo with too little left for any session ends before the agent starts.
 export const reserveStopOf = ({ refused }: { refused: ReserveRefused }): BudgetStop =>
   refused.kind === 'run_cap_used'
-    ? { failure: RUN_FAILURES.runCapNoRoom({ capUsd: refused.capUsd }), endsRun: true }
+    ? { failure: RUN_FAILURES.runCapNoRoom({ cap: refused.cap }), endsRun: true }
     : { failure: RUN_FAILURES.repoBudgetUsedUp, endsRun: true };
 
 // Never throws: it runs in a `finally`, where an error would hide the session's own result. A
@@ -53,7 +53,7 @@ export const settleForSession = async ({
   reservation: SessionReservation;
   final: ModelUsage | null;
 }): Promise<boolean> => {
-  const chargeUsd = sessionChargeUsd({ reservedUsd: reservation.reservedUsd, final });
+  const charge = sessionCharge({ reserved: reservation.reserved, final });
 
   for (let attemptNumber = 1; attemptNumber <= SETTLE_ATTEMPTS; attemptNumber += 1) {
     // A false is a lost lease (the sweep charges the reservation) or a reservation an earlier
@@ -61,7 +61,7 @@ export const settleForSession = async ({
     const settled = await settle({
       ctx,
       what: 'budget settle',
-      action: () => budgetManager.settleSession({ ...budgetOf({ ctx }), reservation, chargeUsd }),
+      action: () => budgetManager.settleSession({ ...budgetOf({ ctx }), reservation, charge }),
     });
 
     if (settled.ok) {
@@ -80,12 +80,12 @@ export const settleForSession = async ({
 // an agent cut off from the model usually exits with an error, which is not an ordinary one.
 export const budgetStopOf = ({
   reservation,
-  capUsd,
+  cap,
   closed,
   sessionNumber,
 }: {
   reservation: SessionReservation;
-  capUsd: number;
+  cap: number;
   closed: SessionClosed;
   sessionNumber: number;
 }): BudgetStop | null => {
@@ -106,5 +106,5 @@ export const budgetStopOf = ({
     return { failure: RUN_FAILURES.sessionShareReached, endsRun: false };
   }
 
-  return { failure: RUN_FAILURES.runCapReached({ capUsd }), endsRun: true };
+  return { failure: RUN_FAILURES.runCapReached({ cap }), endsRun: true };
 };

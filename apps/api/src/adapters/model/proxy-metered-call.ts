@@ -12,10 +12,10 @@ export const meteredCall = ({
   endedAt: Date;
 }): MeteredCall => {
   if (call === null) {
-    return { startedAt, endedAt, model: null, tokens: null, costUsd: null };
+    return { startedAt, endedAt, model: null, tokens: null, cost: null };
   }
 
-  const { model, costUsd } = pricedCall({ call });
+  const { model, cost } = pricedCall({ call });
 
   return {
     startedAt,
@@ -28,6 +28,6 @@ export const meteredCall = ({
       cacheWrite1hTokens: call.cacheWrite1hTokens,
       cacheReadTokens: call.cacheReadTokens,
     },
-    costUsd,
+    cost,
   };
 };

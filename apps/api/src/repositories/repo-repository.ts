@@ -155,8 +155,8 @@ export const updateConfig = async ({
         ]),
       }),
       ...(patch.checks && { checks: JSON.stringify(patch.checks) }),
-      ...(patch.runCapUsd !== undefined && { run_cap_usd: patch.runCapUsd }),
-      ...(patch.monthlyBudgetUsd !== undefined && { monthly_budget_usd: patch.monthlyBudgetUsd }),
+      ...(patch.runCap !== undefined && { run_cap: patch.runCap }),
+      ...(patch.monthlyBudget !== undefined && { monthly_budget: patch.monthlyBudget }),
       updated_at: db.fn.now(),
     })
     .returning<RepoRow[]>('*');

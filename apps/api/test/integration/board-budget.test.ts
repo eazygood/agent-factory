@@ -12,15 +12,15 @@ import { sampleIntake } from '../support/intake-fixtures.ts';
 import { seedBudgetRepo } from '../support/repo-budget-fixtures.ts';
 import type { BudgetColumns } from '../support/repo-budget-fixtures.ts';
 
-const DEFAULT_MONTHLY_BUDGET_USD = 25;
-const DEFAULT_RUN_CAP_USD = 2;
+const DEFAULT_MONTHLY_BUDGET = 25;
+const DEFAULT_RUN_CAP = 2;
 const FIRST_SESSION = 1;
-const SPENT_USD = 3.2;
-const OWN_MONTHLY_BUDGET_USD = 10;
-const LAST_MONTH_SPENT_USD = 24.9;
-const MONTH_MOSTLY_SPENT_USD = 24.8;
-const MINIMUM_LEFT_SPENT_USD = 24.75;
-const SMALL_BUDGET_NEARLY_SPENT_USD = 9.750001;
+const SPENT = 3.2;
+const OWN_MONTHLY_BUDGET = 10;
+const LAST_MONTH_SPENT = 24.9;
+const MONTH_MOSTLY_SPENT = 24.8;
+const MINIMUM_LEFT_SPENT = 24.75;
+const SMALL_BUDGET_NEARLY_SPENT = 9.750001;
 
 const monthBefore = ({ now }: { now: Date }): string =>
   currentBudgetMonth({
@@ -42,12 +42,13 @@ describe('repository budgets and run caps on the board', () => {
   };
 
   it("GET /repos returns each repo's budget", async () => {
-    await seedRepoWith({ columns: { budget_month: month, budget_spent_usd: SPENT_USD } });
+    await seedRepoWith({ columns: { budget_month: month, budget_spent: SPENT } });
 
     expect(await readRepoBudget()).toEqual({
-      monthlyBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
-      spentUsd: SPENT_USD,
-      reservedUsd: 0,
+      monthlyBudget: DEFAULT_MONTHLY_BUDGET,
+      spent: SPENT,
+      reserved: 0,
+      currency: 'USD',
       usedUp: false,
     });
   });
@@ -55,16 +56,17 @@ describe('repository budgets and run caps on the board', () => {
   it("shows the repo's own monthly budget and what is reserved", async () => {
     await seedRepoWith({
       columns: {
-        monthly_budget_usd: OWN_MONTHLY_BUDGET_USD,
+        monthly_budget: OWN_MONTHLY_BUDGET,
         budget_month: month,
-        budget_reserved_usd: SPENT_USD,
+        budget_reserved: SPENT,
       },
     });
 
     expect(await readRepoBudget()).toEqual({
-      monthlyBudgetUsd: OWN_MONTHLY_BUDGET_USD,
-      spentUsd: 0,
-      reservedUsd: SPENT_USD,
+      monthlyBudget: OWN_MONTHLY_BUDGET,
+      spent: 0,
+      reserved: SPENT,
+      currency: 'USD',
       usedUp: false,
     });
   });
@@ -73,9 +75,10 @@ describe('repository budgets and run caps on the board', () => {
     await seedRepoWith({ columns: {} });
 
     expect(await readRepoBudget()).toEqual({
-      monthlyBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
-      spentUsd: 0,
-      reservedUsd: 0,
+      monthlyBudget: DEFAULT_MONTHLY_BUDGET,
+      spent: 0,
+      reserved: 0,
+      currency: 'USD',
       usedUp: false,
     });
   });
@@ -84,31 +87,32 @@ describe('repository budgets and run caps on the board', () => {
     await seedRepoWith({
       columns: {
         budget_month: monthBefore({ now: new Date() }),
-        budget_spent_usd: LAST_MONTH_SPENT_USD,
-        budget_reserved_usd: SPENT_USD,
+        budget_spent: LAST_MONTH_SPENT,
+        budget_reserved: SPENT,
       },
     });
 
     expect(await readRepoBudget()).toEqual({
-      monthlyBudgetUsd: DEFAULT_MONTHLY_BUDGET_USD,
-      spentUsd: 0,
-      reservedUsd: 0,
+      monthlyBudget: DEFAULT_MONTHLY_BUDGET,
+      spent: 0,
+      reserved: 0,
+      currency: 'USD',
       usedUp: false,
     });
   });
 
   it.each([
-    ['less than the minimum left', {}, MONTH_MOSTLY_SPENT_USD, true],
-    ['exactly the minimum left', {}, MINIMUM_LEFT_SPENT_USD, false],
+    ['less than the minimum left', {}, MONTH_MOSTLY_SPENT, true],
+    ['exactly the minimum left', {}, MINIMUM_LEFT_SPENT, false],
     [
       'a money unit less than the minimum left in a smaller budget',
-      { monthly_budget_usd: OWN_MONTHLY_BUDGET_USD },
-      SMALL_BUDGET_NEARLY_SPENT_USD,
+      { monthly_budget: OWN_MONTHLY_BUDGET },
+      SMALL_BUDGET_NEARLY_SPENT,
       true,
     ],
-  ])('a repo with %s', async (_label, budgetColumns, spentUsd, usedUp) => {
+  ])('a repo with %s', async (_label, budgetColumns, spent, usedUp) => {
     await seedRepoWith({
-      columns: { ...budgetColumns, budget_month: month, budget_spent_usd: spentUsd },
+      columns: { ...budgetColumns, budget_month: month, budget_spent: spent },
     });
 
     expect((await readRepoBudget())?.usedUp).toBe(usedUp);
@@ -127,7 +131,8 @@ describe('repository budgets and run caps on the board', () => {
 
     const [card] = BoardSchema.parse((await app().inject({ url: '/api/tickets' })).json()).tickets;
 
-    expect(card?.currentRun?.runCapUsd).toBe(DEFAULT_RUN_CAP_USD);
+    expect(card?.currentRun?.runCap).toBe(DEFAULT_RUN_CAP);
+    expect(card?.currentRun?.currency).toBe('USD');
   });
 
   it('a simulated run, and a run that never reserved, have no cap', async () => {
@@ -141,7 +146,7 @@ describe('repository budgets and run caps on the board', () => {
 
     const { tickets } = BoardSchema.parse((await app().inject({ url: '/api/tickets' })).json());
 
-    expect(tickets.map((card) => card.currentRun?.runCapUsd)).toEqual([null, null]);
+    expect(tickets.map((card) => card.currentRun?.runCap)).toEqual([null, null]);
     expect(tickets.map((card) => card.currentRun?.status).sort()).toEqual(['queued', 'running']);
   });
 });

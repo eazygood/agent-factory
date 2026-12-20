@@ -11,7 +11,7 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 import { OTHER_WORKER } from '../support/run-lease-fixtures.ts';
 
 const FIRST_SESSION = 1;
-const CHARGE_USD = 0.05;
+const CHARGE = 0.05;
 const SECOND_ISSUE = 13;
 const SECOND_WORKER = 'headless-c3d5';
 
@@ -61,7 +61,7 @@ describe('settling a session', () => {
       workerId,
       repoId: run.repoId,
       reservation,
-      chargeUsd: CHARGE_USD,
+      charge: CHARGE,
     });
 
   it("charges the run and moves the repo's month", async () => {
@@ -71,11 +71,11 @@ describe('settling a session', () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: CHARGE_USD, reservation: null });
+    expect(runBudget).toMatchObject({ charged: CHARGE, reservation: null });
     expect(repo).toMatchObject({
       budgetMonth: month,
-      budgetSpentUsd: CHARGE_USD,
-      budgetReservedUsd: 0,
+      budgetSpent: CHARGE,
+      budgetReserved: 0,
     });
   });
 
@@ -88,9 +88,9 @@ describe('settling a session', () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget.chargedUsd).toBe(CHARGE_USD);
-    expect(repo.budgetSpentUsd).toBe(CHARGE_USD);
-    expect(repo.budgetReservedUsd).toBe(other.reservation.reservedUsd);
+    expect(runBudget.charged).toBe(CHARGE);
+    expect(repo.budgetSpent).toBe(CHARGE);
+    expect(repo.budgetReserved).toBe(other.reservation.reserved);
   });
 
   it('returns false and writes nothing once the lease is lost', async () => {
@@ -100,10 +100,10 @@ describe('settling a session', () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: 0, reservation });
+    expect(runBudget).toMatchObject({ charged: 0, reservation });
     expect(repo).toMatchObject({
-      budgetSpentUsd: 0,
-      budgetReservedUsd: reservation.reservedUsd,
+      budgetSpent: 0,
+      budgetReserved: reservation.reserved,
     });
   });
 });
@@ -129,14 +129,14 @@ describe('settling an expired session', () => {
       repoId: run.repoId,
       sessionNumber: FIRST_SESSION,
     });
-    const reservedUsd = result.kind === 'reserved' ? result.reservation.reservedUsd : null;
+    const reserved = result.kind === 'reserved' ? result.reservation.reserved : null;
 
     await sweepSettle({ runId: run.runId });
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: reservedUsd, reservation: null });
-    expect(repo).toMatchObject({ budgetSpentUsd: reservedUsd, budgetReservedUsd: 0 });
+    expect(runBudget).toMatchObject({ charged: reserved, reservation: null });
+    expect(repo).toMatchObject({ budgetSpent: reserved, budgetReserved: 0 });
   });
 
   it('leaves the repo alone when no reservation was open', async () => {
@@ -146,8 +146,8 @@ describe('settling an expired session', () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: 0, reservation: null });
-    expect(repo).toMatchObject({ budgetMonth: null, budgetSpentUsd: 0, budgetReservedUsd: 0 });
+    expect(runBudget).toMatchObject({ charged: 0, reservation: null });
+    expect(repo).toMatchObject({ budgetMonth: null, budgetSpent: 0, budgetReserved: 0 });
   });
 
   it('refuses a run read before its reservation was opened', async () => {
@@ -171,7 +171,7 @@ describe('settling an expired session', () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget.chargedUsd).toBe(0);
-    expect(repo.budgetSpentUsd).toBe(0);
+    expect(runBudget.charged).toBe(0);
+    expect(repo.budgetSpent).toBe(0);
   });
 });

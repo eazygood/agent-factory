@@ -13,23 +13,26 @@ const MONEY_PRECISION = 12;
 const MONEY_SCALE = 6;
 const MONTH_LENGTH = 7;
 const FIRST_RUN_ID = 1;
-const SMALL_AMOUNT_USD = 0.25;
-const NEGATIVE_AMOUNT_USD = -0.01;
+const SMALL_AMOUNT = 0.25;
+const NEGATIVE_AMOUNT = -0.01;
 const MONTH = '2026-12';
+const SUPPORTED_CURRENCY = 'USD';
 
 const REPO_COLUMNS = [
   'budget_month',
-  'budget_reserved_usd',
-  'budget_spent_usd',
-  'monthly_budget_usd',
-  'run_cap_usd',
+  'budget_reserved',
+  'budget_spent',
+  'currency',
+  'monthly_budget',
+  'run_cap',
 ];
 const RUN_COLUMNS = [
-  'budget_charged_usd',
+  'budget_charged',
   'budget_limited_by',
+  'budget_reserved',
   'budget_reserved_month',
-  'budget_reserved_usd',
-  'run_cap_usd',
+  'currency',
+  'run_cap',
 ];
 
 type ColumnInfo = {
@@ -69,18 +72,20 @@ describe('budgets migration', () => {
     const run = await runManager.findOne({ db, runId: FIRST_RUN_ID });
 
     expect(repo).toMatchObject({
-      runCapUsd: null,
-      monthlyBudgetUsd: null,
+      runCap: null,
+      monthlyBudget: null,
       budgetMonth: null,
-      budgetSpentUsd: 0,
-      budgetReservedUsd: 0,
+      budgetSpent: 0,
+      budgetReserved: 0,
+      currency: SUPPORTED_CURRENCY,
     });
-    expect(run?.budget).toEqual({ capUsd: null, chargedUsd: 0, reservation: null });
+    expect(run?.budget).toEqual({ cap: null, charged: 0, reservation: null });
+    expect(run?.currency).toBe(SUPPORTED_CURRENCY);
   });
 
-  it('adds the columns to the right tables, sized like runs.cost_usd', async () => {
+  it('adds the columns to the right tables, sized like runs.cost', async () => {
     const columns = await readColumns();
-    const money = columns.filter(({ column_name }) => column_name.endsWith('_usd'));
+    const money = columns.filter(({ data_type }) => data_type === 'numeric');
     const months = columns.filter(({ column_name }) => column_name.endsWith('_month'));
 
     expect(namesOf({ columns, table: 'repos' })).toEqual(REPO_COLUMNS);
@@ -104,13 +109,13 @@ describe('budgets migration', () => {
   });
 
   it.each([
-    { table: DbTables.Repos, column: 'budget_spent_usd', value: NEGATIVE_AMOUNT_USD },
-    { table: DbTables.Repos, column: 'budget_reserved_usd', value: NEGATIVE_AMOUNT_USD },
-    { table: DbTables.Runs, column: 'budget_charged_usd', value: NEGATIVE_AMOUNT_USD },
-    { table: DbTables.Runs, column: 'budget_reserved_usd', value: NEGATIVE_AMOUNT_USD },
-    { table: DbTables.Repos, column: 'run_cap_usd', value: 0 },
-    { table: DbTables.Repos, column: 'monthly_budget_usd', value: 0 },
-    { table: DbTables.Runs, column: 'run_cap_usd', value: NEGATIVE_AMOUNT_USD },
+    { table: DbTables.Repos, column: 'budget_spent', value: NEGATIVE_AMOUNT },
+    { table: DbTables.Repos, column: 'budget_reserved', value: NEGATIVE_AMOUNT },
+    { table: DbTables.Runs, column: 'budget_charged', value: NEGATIVE_AMOUNT },
+    { table: DbTables.Runs, column: 'budget_reserved', value: NEGATIVE_AMOUNT },
+    { table: DbTables.Repos, column: 'run_cap', value: 0 },
+    { table: DbTables.Repos, column: 'monthly_budget', value: 0 },
+    { table: DbTables.Runs, column: 'run_cap', value: NEGATIVE_AMOUNT },
   ])('refuses $value in $column on $table', async ({ table, column, value }) => {
     await intakeIssue({ db, intake: sampleIntake() });
 
@@ -124,7 +129,7 @@ describe('budgets migration', () => {
 
     await expect(
       db(DbTables.Runs).update({
-        budget_reserved_usd: SMALL_AMOUNT_USD,
+        budget_reserved: SMALL_AMOUNT,
         budget_reserved_month: MONTH,
         budget_limited_by: 'other',
       }),
@@ -134,21 +139,21 @@ describe('budgets migration', () => {
   it('keeps the three reservation columns all null or all set', async () => {
     await intakeIssue({ db, intake: sampleIntake() });
 
-    await expect(
-      db(DbTables.Runs).update({ budget_reserved_usd: SMALL_AMOUNT_USD }),
-    ).rejects.toMatchObject({ code: CHECK_VIOLATION });
+    await expect(db(DbTables.Runs).update({ budget_reserved: SMALL_AMOUNT })).rejects.toMatchObject(
+      { code: CHECK_VIOLATION },
+    );
     await expect(
       db(DbTables.Runs).update({ budget_limited_by: 'run_cap', budget_reserved_month: MONTH }),
     ).rejects.toMatchObject({ code: CHECK_VIOLATION });
 
     await db(DbTables.Runs).update({
-      budget_reserved_usd: SMALL_AMOUNT_USD,
+      budget_reserved: SMALL_AMOUNT,
       budget_reserved_month: MONTH,
       budget_limited_by: 'repo_budget',
     });
 
     expect((await runManager.findOne({ db, runId: FIRST_RUN_ID }))?.budget.reservation).toEqual({
-      reservedUsd: SMALL_AMOUNT_USD,
+      reserved: SMALL_AMOUNT,
       month: MONTH,
       limitedBy: 'repo_budget',
     });
@@ -157,25 +162,25 @@ describe('budgets migration', () => {
   it('reads the decimals back as numbers', async () => {
     await intakeIssue({ db, intake: sampleIntake() });
     await db(DbTables.Repos).update({
-      run_cap_usd: '1.500000',
-      monthly_budget_usd: '25',
+      run_cap: '1.500000',
+      monthly_budget: '25',
       budget_month: MONTH,
-      budget_spent_usd: '3.2',
-      budget_reserved_usd: SMALL_AMOUNT_USD,
+      budget_spent: '3.2',
+      budget_reserved: SMALL_AMOUNT,
     });
-    await db(DbTables.Runs).update({ run_cap_usd: '1.5', budget_charged_usd: '0.43' });
+    await db(DbTables.Runs).update({ run_cap: '1.5', budget_charged: '0.43' });
 
     const [repo] = await repoManager.findMany({ db });
     const run = await runManager.findOne({ db, runId: FIRST_RUN_ID });
 
     expect(repo).toMatchObject({
-      runCapUsd: 1.5,
-      monthlyBudgetUsd: 25,
+      runCap: 1.5,
+      monthlyBudget: 25,
       budgetMonth: MONTH,
-      budgetSpentUsd: 3.2,
-      budgetReservedUsd: SMALL_AMOUNT_USD,
+      budgetSpent: 3.2,
+      budgetReserved: SMALL_AMOUNT,
     });
-    expect(run?.budget).toEqual({ capUsd: 1.5, chargedUsd: 0.43, reservation: null });
+    expect(run?.budget).toEqual({ cap: 1.5, charged: 0.43, reservation: null });
   });
 
   it('drops every column on the way down and brings them back on the way up', async () => {

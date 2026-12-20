@@ -2,9 +2,10 @@ import type { RepoBudget, RepoView } from '@agent-factory/contracts';
 
 // A repository part way through a month on the default $25 budget.
 export const buildRepoBudget = (overrides: Partial<RepoBudget> = {}): RepoBudget => ({
-  monthlyBudgetUsd: 25,
-  spentUsd: 3.2,
-  reservedUsd: 0,
+  monthlyBudget: 25,
+  spent: 3.2,
+  reserved: 0,
+  currency: 'USD',
   usedUp: false,
   ...overrides,
 });

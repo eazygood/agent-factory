@@ -8,10 +8,10 @@ const POLL_INTERVAL_MS = 10;
 const BLOCKED_TIMEOUT_MS = 5_000;
 
 export type BudgetColumns = {
-  monthly_budget_usd?: number | null;
+  monthly_budget?: number | null;
   budget_month?: string | null;
-  budget_spent_usd?: number;
-  budget_reserved_usd?: number;
+  budget_spent?: number;
+  budget_reserved?: number;
 };
 
 export const seedBudgetRepo = async ({

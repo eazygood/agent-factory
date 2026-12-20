@@ -3,17 +3,17 @@ import { describe, expect, it } from 'vitest';
 import type { CallUsage } from '../../src/entities/model-usage.ts';
 import {
   hasPrice,
-  maxOutputUsdPerToken,
+  maxOutputPricePerToken,
   MODEL_PRICES,
   priceCall,
 } from '../../src/entities/model-prices.ts';
 
 const ONE_MILLION = 1_000_000;
 const PRICE_PRECISION = 8;
-const SPIKE_TWO_CALL_COST_USD = 0.099829;
+const SPIKE_TWO_CALL_COST = 0.099829;
 const SPIKE_COST_PRECISION = 6;
-const SONNET_5_5_OUTPUT_USD_PER_TOKEN = 0.00001;
-const HAIKU_5_5_TIER_OUTPUT_USD_PER_TOKEN = 0.0000025;
+const SONNET_5_5_OUTPUT_PRICE_PER_TOKEN = 0.00001;
+const HAIKU_5_5_TIER_OUTPUT_PRICE_PER_TOKEN = 0.0000025;
 
 const ZERO: CallUsage = {
   model: null,
@@ -81,7 +81,7 @@ describe('priceCall', () => {
     };
 
     expect((priceCall({ call: call1 }) ?? 0) + (priceCall({ call: call2 }) ?? 0)).toBeCloseTo(
-      SPIKE_TWO_CALL_COST_USD,
+      SPIKE_TWO_CALL_COST,
       SPIKE_COST_PRECISION,
     );
   });
@@ -164,21 +164,21 @@ describe('MODEL_PRICES', () => {
   );
 });
 
-describe('maxOutputUsdPerToken', () => {
+describe('maxOutputPricePerToken', () => {
   it('is the model output rate per token, in the OpenRouter and dated spellings too', () => {
     for (const model of ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5.5']) {
-      expect(maxOutputUsdPerToken({ model })).toBeCloseTo(SONNET_5_5_OUTPUT_USD_PER_TOKEN, 10);
+      expect(maxOutputPricePerToken({ model })).toBeCloseTo(SONNET_5_5_OUTPUT_PRICE_PER_TOKEN, 10);
     }
   });
 
   it('takes the dearest tier a model can charge', () => {
-    expect(maxOutputUsdPerToken({ model: 'claude-haiku-5-5' })).toBeCloseTo(
-      HAIKU_5_5_TIER_OUTPUT_USD_PER_TOKEN,
+    expect(maxOutputPricePerToken({ model: 'claude-haiku-5-5' })).toBeCloseTo(
+      HAIKU_5_5_TIER_OUTPUT_PRICE_PER_TOKEN,
       10,
     );
   });
 
   it('is null for a model with no price', () => {
-    expect(maxOutputUsdPerToken({ model: 'claude-unknown-9' })).toBeNull();
+    expect(maxOutputPricePerToken({ model: 'claude-unknown-9' })).toBeNull();
   });
 });

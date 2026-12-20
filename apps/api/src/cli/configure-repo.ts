@@ -12,10 +12,10 @@ const NO_SENDERS = '(none)';
 const MISSING_API_TOKEN_MESSAGE = 'FACTORY_API_TOKEN is not set';
 const DEFAULT_BUDGET_FLAG = 'default';
 const BUDGET_AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
-const BUDGET_FLAG_MESSAGE = `Expected a dollar amount such as 2.50, or ${DEFAULT_BUDGET_FLAG}`;
+const BUDGET_FLAG_MESSAGE = `Expected an amount such as 2.50, or ${DEFAULT_BUDGET_FLAG}`;
 const DEFAULT_SUFFIX = ' (default)';
 const CHANGE_FLAGS = ['allow', 'disallow', 'checks-file', 'run-cap', 'monthly-budget'] as const;
-const USD_DECIMALS = 2;
+const MONEY_LOCALE = 'en-US';
 
 // Only the shape is checked here; the API owns the range and the cents, so the limits live once.
 const BudgetFlagSchema = z.union(
@@ -77,13 +77,19 @@ const readChecks = async ({ file }: { file: string }): Promise<unknown> => {
 
 const budgetLine = ({
   label,
-  usd,
+  amount,
+  currency,
   isDefault,
 }: {
   label: string;
-  usd: number;
+  amount: number;
+  currency: string;
   isDefault: boolean;
-}): string => `${label}: $${usd.toFixed(USD_DECIMALS)}${isDefault ? DEFAULT_SUFFIX : ''}`;
+}): string => {
+  const money = new Intl.NumberFormat(MONEY_LOCALE, { style: 'currency', currency }).format(amount);
+
+  return `${label}: ${money}${isDefault ? DEFAULT_SUFFIX : ''}`;
+};
 
 const printConfig = ({ config, output }: { config: RepoConfig; output: Output }) => {
   output.log(`Allowed senders: ${config.allowedSenders.join(', ') || NO_SENDERS}`);
@@ -92,13 +98,21 @@ const printConfig = ({ config, output }: { config: RepoConfig; output: Output })
     output.log(`Check ${name}: ${command}`);
   }
 
+  const { currency } = config;
+
   output.log(
-    budgetLine({ label: 'Run cap', usd: config.runCapUsd, isDefault: config.runCapIsDefault }),
+    budgetLine({
+      label: 'Run cap',
+      amount: config.runCap,
+      currency,
+      isDefault: config.runCapIsDefault,
+    }),
   );
   output.log(
     budgetLine({
       label: 'Monthly budget',
-      usd: config.monthlyBudgetUsd,
+      amount: config.monthlyBudget,
+      currency,
       isDefault: config.monthlyBudgetIsDefault,
     }),
   );
@@ -127,8 +141,8 @@ export const runConfigureRepo = async ({
       allow: args.allow,
       disallow: args.disallow,
       ...(checksFile !== undefined && { checks: await readChecks({ file: checksFile }) }),
-      runCapUsd: args['run-cap'],
-      monthlyBudgetUsd: args['monthly-budget'],
+      runCap: args['run-cap'],
+      monthlyBudget: args['monthly-budget'],
     };
     const { apiHost, apiPort, apiToken } = loadConfig({ env });
 

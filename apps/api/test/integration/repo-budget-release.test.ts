@@ -11,14 +11,14 @@ import {
 import type { BudgetColumns } from '../support/repo-budget-fixtures.ts';
 
 const OLD_MONTH = '2026-11';
-const MONTHLY_BUDGET_USD = 25;
-const SMALL_BUDGET_USD = 1;
-const WANTED_USD = 0.67;
-const LARGE_WANT_USD = 0.8;
-const CHARGE_USD = 0.43;
-const SPENT_BEFORE_USD = 3;
-const SPENT_AFTER_USD = 3.43;
-const OLD_SPENT_USD = 20;
+const MONTHLY_BUDGET = 25;
+const SMALL_BUDGET = 1;
+const WANTED = 0.67;
+const LARGE_WANT = 0.8;
+const CHARGE = 0.43;
+const SPENT_BEFORE = 3;
+const SPENT_AFTER = 3.43;
+const OLD_SPENT = 20;
 
 describe('releasing a repository budget reservation', () => {
   const db = useMigratedDatabase();
@@ -31,44 +31,44 @@ describe('releasing a repository budget reservation', () => {
       db,
       repoId,
       month: inMonth,
-      reservedUsd: WANTED_USD,
-      chargeUsd: CHARGE_USD,
+      reserved: WANTED,
+      charge: CHARGE,
     });
 
   it('release moves reserved to spent', async () => {
     const repoId = await seedRepo({
-      monthly_budget_usd: MONTHLY_BUDGET_USD,
+      monthly_budget: MONTHLY_BUDGET,
       budget_month: month,
-      budget_spent_usd: SPENT_BEFORE_USD,
+      budget_spent: SPENT_BEFORE,
     });
 
-    await repoManager.reserveBudget({ db, repoId, wantedUsd: WANTED_USD });
+    await repoManager.reserveBudget({ db, repoId, wanted: WANTED });
 
     await release({ repoId, inMonth: month });
 
     expect(await readRepo({ repoId })).toMatchObject({
       budgetMonth: month,
-      budgetSpentUsd: SPENT_AFTER_USD,
-      budgetReservedUsd: 0,
+      budgetSpent: SPENT_AFTER,
+      budgetReserved: 0,
     });
   });
 
   it('release never drives reserved below zero', async () => {
-    const repoId = await seedRepo({ budget_month: month, budget_reserved_usd: CHARGE_USD });
+    const repoId = await seedRepo({ budget_month: month, budget_reserved: CHARGE });
 
     await release({ repoId, inMonth: month });
 
     expect(await readRepo({ repoId })).toMatchObject({
-      budgetSpentUsd: CHARGE_USD,
-      budgetReservedUsd: 0,
+      budgetSpent: CHARGE,
+      budgetReserved: 0,
     });
   });
 
   it('release in an old month changes nothing', async () => {
     const repoId = await seedRepo({
       budget_month: month,
-      budget_spent_usd: SPENT_BEFORE_USD,
-      budget_reserved_usd: WANTED_USD,
+      budget_spent: SPENT_BEFORE,
+      budget_reserved: WANTED,
     });
     const before = await readRepo({ repoId });
 
@@ -79,46 +79,44 @@ describe('releasing a repository budget reservation', () => {
 
   it('release after the counters moved to a new month leaves the new month alone', async () => {
     const repoId = await seedRepo({
-      monthly_budget_usd: MONTHLY_BUDGET_USD,
+      monthly_budget: MONTHLY_BUDGET,
       budget_month: OLD_MONTH,
-      budget_spent_usd: OLD_SPENT_USD,
-      budget_reserved_usd: WANTED_USD,
+      budget_spent: OLD_SPENT,
+      budget_reserved: WANTED,
     });
 
-    await repoManager.reserveBudget({ db, repoId, wantedUsd: WANTED_USD });
+    await repoManager.reserveBudget({ db, repoId, wanted: WANTED });
 
     await release({ repoId, inMonth: OLD_MONTH });
 
     expect(await readRepo({ repoId })).toMatchObject({
       budgetMonth: month,
-      budgetSpentUsd: 0,
-      budgetReservedUsd: WANTED_USD,
+      budgetSpent: 0,
+      budgetReserved: WANTED,
     });
   });
 
   it('two reserves at once never exceed the budget', async () => {
-    const repoId = await seedRepo({ monthly_budget_usd: SMALL_BUDGET_USD });
+    const repoId = await seedRepo({ monthly_budget: SMALL_BUDGET });
     const reserveInOwnTransaction = () =>
-      db.transaction((trx) =>
-        repoManager.reserveBudget({ db: trx, repoId, wantedUsd: LARGE_WANT_USD }),
-      );
+      db.transaction((trx) => repoManager.reserveBudget({ db: trx, repoId, wanted: LARGE_WANT }));
 
     const reservations = await Promise.all([reserveInOwnTransaction(), reserveInOwnTransaction()]);
 
     expect(reservations.filter((reservation) => reservation !== null)).toEqual([
-      { reservedUsd: LARGE_WANT_USD, month },
+      { reserved: LARGE_WANT, month },
     ]);
-    expect((await readRepo({ repoId })).budgetReservedUsd).toBe(LARGE_WANT_USD);
+    expect((await readRepo({ repoId })).budgetReserved).toBe(LARGE_WANT);
   });
 
   it('makes a reserve that waits on the row lock see what the holder committed', async () => {
-    const repoId = await seedRepo({ monthly_budget_usd: SMALL_BUDGET_USD });
+    const repoId = await seedRepo({ monthly_budget: SMALL_BUDGET });
     const holder = await db.transaction();
 
     try {
-      await repoManager.reserveBudget({ db: holder, repoId, wantedUsd: LARGE_WANT_USD });
+      await repoManager.reserveBudget({ db: holder, repoId, wanted: LARGE_WANT });
       const waiting = db.transaction((trx) =>
-        repoManager.reserveBudget({ db: trx, repoId, wantedUsd: LARGE_WANT_USD }),
+        repoManager.reserveBudget({ db: trx, repoId, wanted: LARGE_WANT }),
       );
 
       await waitUntilReserveIsBlocked({ db });
@@ -131,6 +129,6 @@ describe('releasing a repository budget reservation', () => {
       }
     }
 
-    expect((await readRepo({ repoId })).budgetReservedUsd).toBe(LARGE_WANT_USD);
+    expect((await readRepo({ repoId })).budgetReserved).toBe(LARGE_WANT);
   });
 });

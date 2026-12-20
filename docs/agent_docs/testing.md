@@ -644,10 +644,10 @@ Claude Code does when a call is refused (see [Budgets (manual acceptance)](#budg
 Unit tests, no database:
 
 - `budget-policy.test.ts`: the defaults ($2 a run, $25 a month, $0.25 minimum reservation); a
-  repository's own cap or budget replaces its default; `sessionShareUsd` splits a $2 cap across three
+  repository's own cap or budget replaces its default; `sessionShare` splits a $2 cap across three
   sessions, lifts a share under the minimum to the minimum, is null under $0.25 or past the last
   session, and gives the last session what is left; `reservationLimit` names the repo only when it
-  gave less than the share; `sessionChargeUsd` charges the known cost, the whole reservation when
+  gave less than the share; `sessionCharge` charges the known cost, the whole reservation when
   the final is lost or the cost unknown, at least the reservation after an unreadable call, and an
   overshoot in full; the five fixed failure messages; `currentBudgetMonth` is the UTC month.
 - `model-proxy-allowance.test.ts`: a call is refused (403) once the session's cost reaches its
@@ -668,7 +668,7 @@ Unit tests, no database:
 
 Integration tests (Postgres):
 
-- `budgets-migration.test.ts`: the ten columns on the right tables, sized like `runs.cost_usd`; a
+- `budgets-migration.test.ts`: the ten columns on the right tables, sized like `runs.cost`; a
   new repo and run get the defaults; the `budget_limited_by` check, and the three reservation
   columns all null or all set; decimals read back as numbers; `down` drops every column.
 - `repo-budget.test.ts`, `repo-budget-release.test.ts`: a reserve takes the wanted amount or what
@@ -713,7 +713,7 @@ Integration tests (Postgres):
 - `github-run-lock-order.test.ts` was updated: a session's reserve and settle write the run row
   and the repo's counters and no event.
 
-The contracts (`repo.test.ts`, `ticket.test.ts`) take a repo's budget and a run's `runCapUsd` (null
+The contracts (`repo.test.ts`, `ticket.test.ts`) take a repo's budget and a run's `runCap` (null
 when it never reserved), and refuse a repo without a budget, a budget of 0 or less, a negative
 spend or reservation, and a cap of 0, a negative cap or a string. Web tests: `budget-level.test.ts` (normal below 80 percent, near from there, used
 at the limit or past it), `budget-strip.test.tsx` and `budget-strip-polling.test.tsx` (one row per
@@ -1264,7 +1264,7 @@ each step.
    claim, carries the cost incomplete marker (`costIncomplete`), and the dashboard shows "at
    least". **Passed.** For run 20018 the three calls' costs were $0.049149, $0.0055522 and
    $0.0043364, summing to Langfuse's `totalCost` of $0.0590376, the dashboard's $0.059038 and the
-   trace's `costUsd`. Two kills. The first came about 17 s into the run, after the agent session had
+   trace's `cost`. Two kills. The first came about 17 s into the run, after the agent session had
    ended and the final usage was written: the requeued run was exact (`costIncomplete` false), and
    the first claim's session and calls were in the trace, parented to a claim span that was never
    sent. **Kill within a few seconds of the agent starting**, as the second did, 3 s in with one
@@ -1323,11 +1323,11 @@ what the acceptance showed is under each. Two stay open, and they are the ones t
    and no cost. Langfuse must show it with no cost, and not infer one from the tokens. **Not
    seen.** Every call in these runs was priced (`unknownCalls` 0), and only `claude-sonnet-5-5` may
    be used here. It needs a call to a model the factory does not price.
-4. **Numbers and booleans in metadata.** The cost totals (`costUsd`) and `costIncomplete` are
+4. **Numbers and booleans in metadata.** The cost totals (`cost`) and `costIncomplete` are
    sent as a number and a boolean. Langfuse's documentation types metadata values as strings, so
    check that they are kept and shown, and not dropped or turned into something else. **Seen.**
-   Both are returned as a number and a boolean, on the trace (`costUsd`, `costIncomplete`
-   true and false) and on the session span (`modelCalls`, `costUsd`, `costIncomplete`).
+   Both are returned as a number and a boolean, on the trace (`cost`, `costIncomplete`
+   true and false) and on the session span (`modelCalls`, `cost`, `costIncomplete`).
 5. **Basic auth on the OTLP endpoint.** The endpoint accepts the public key and the secret key as
    Basic auth. The test server only checks that the header is sent. **Seen.** Traces from every
    run arrived with Basic auth, and the same keys read them back from the public API.
@@ -1420,12 +1420,12 @@ $0.25 spending limit is left for another session` when the next session's reserv
    starts. The ticket moves to Failed, no pull request is opened, and "Try again" appears. No
    message carries the agent's own error text.
 5. **Nothing is left reserved, and the figures agree.** Read the rows:
-   `docker compose exec postgres psql -U agent_factory -c 'select id, run_cap_usd,
-budget_charged_usd, budget_reserved_usd, budget_reserved_month, budget_limited_by, cost_usd from
-runs order by id desc limit 1'` and `... -c 'select budget_month, budget_spent_usd,
-budget_reserved_usd from repos'`. **Expected:** `run_cap_usd` 0.25; the run's reservation
-   columns null; `budget_charged_usd` equal to `cost_usd` while no call was unknown (an overshoot
-   is charged in full, so it is at least $0.25); the repo's `budget_reserved_usd` 0 and its `budget_spent_usd` raised by that
+   `docker compose exec postgres psql -U agent_factory -c 'select id, run_cap,
+budget_charged, budget_reserved, budget_reserved_month, budget_limited_by, cost from
+runs order by id desc limit 1'` and `... -c 'select budget_month, budget_spent,
+budget_reserved from repos'`. **Expected:** `run_cap` 0.25; the run's reservation
+   columns null; `budget_charged` equal to `cost` while no call was unknown (an overshoot
+   is charged in full, so it is at least $0.25); the repo's `budget_reserved` 0 and its `budget_spent` raised by that
    charge; after one poll interval the strip shows the new spend. Note how far the charge went
    past $0.25 (the call in flight when the allowance ran out is paid for), and compare the cost
    with the provider's usage page for the key.
@@ -1463,7 +1463,7 @@ real spend in all. Every step ran; the differences from the procedure are marked
 | 2    | `--run-cap 0.25` printed `Run cap: $0.25` and `Monthly budget: $25.00 (default)`. `--run-cap 0.20` and `--run-cap 101` exited 1, and the stored cap stayed $0.25.                                                                                                                                                                                                                                                                         |
 | 3    | Issue #30 (nine small functions) finished under the cap: run 20018, one session, $0.135596, pull request opened, charge equal to cost, reservation cleared. That is the "finished under the cap" case, so it is not the stop. Issue #32 (five modules) was the bigger one.                                                                                                                                                                |
 | 4    | Run 20019 (issue #32), cap $0.25 reserved while it ran. Timeline: `Agent session 1`, `Agent session 1 ended: The session reached its share of the run's spending limit`, `Agent session 2 · retry after an agent failure`, then `The run reached its $0.25 spending limit`. Failed, no pull request, no agent error text. Claude Code did not retry or hang on the 403.                                                                   |
-| 5    | `budget_charged_usd` equal to `cost_usd`, $0.2714: **$0.0214 past the $0.25 allowance**. Reservation columns null, the repo's reserved figure 0, its spent figure up by exactly that charge.                                                                                                                                                                                                                                              |
+| 5    | `budget_charged` equal to `cost`, $0.2714: **$0.0214 past the $0.25 allowance**. Reservation columns null, the repo's reserved figure 0, its spent figure up by exactly that charge.                                                                                                                                                                                                                                                      |
 | 6    | **Differed:** the cap was set to $0.50, not the default $2, to bound the spend, and "Try again" was `POST /api/tickets/:id/retry` (202), not a click. Run 20020 snapshotted $0.50 and its meter started at $0.00. It stopped at $0.298086 with `The run reached its $0.50 spending limit`.                                                                                                                                                |
 | 7    | `--monthly-budget 0.81` over a spend of $0.705082: the strip read `usedUp` within one poll. Run 20021 was claimed and failed with `The repository's monthly budget is used up`, charged $0, reservation null, and no `agent-factory-agent` container at any sample. `--monthly-budget default` cleared it, and run 20022 reserved $0.25, started an agent container, and stopped at its share at $0.309407, with its reservation cleared. |
 | 8    | `--run-cap default --monthly-budget default` printed `$2.00 (default)` and `$25.00 (default)`; the row holds both as default.                                                                                                                                                                                                                                                                                                             |

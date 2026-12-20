@@ -1,7 +1,7 @@
 import { RepoIdSchema } from '@agent-factory/contracts';
 import { z } from 'zod';
 
-import { MIN_SESSION_RESERVATION_USD } from '../../entities/budget.ts';
+import { MIN_SESSION_RESERVATION } from '../../entities/budget.ts';
 import type { RepoConfigPatch } from '../../entities/repo.ts';
 import { GITHUB_LOGIN_PATTERN } from './github-names.ts';
 import { withoutNul } from './without-nul.ts';
@@ -10,9 +10,9 @@ const MAX_LOGINS_PER_LIST = 20;
 const MAX_CHECKS = 10;
 const CHECK_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CHECK_COMMAND_MAX_LENGTH = 2000;
-const MAX_RUN_CAP_USD = 100;
-const MAX_MONTHLY_BUDGET_USD = 1000;
-const ONE_CENT_USD = 0.01;
+const MAX_RUN_CAP = 100;
+const MAX_MONTHLY_BUDGET = 1000;
+const ONE_CENT = 0.01;
 
 // Logins are stored lowercased, so the pattern is tested first and the transform follows once.
 const LoginListSchema = z
@@ -38,15 +38,15 @@ const RepoCheckSchema = z.object({
 // a 500. Null resets to the default, so it is a value here and `undefined` is the absence.
 const RunCapSchema = z
   .number()
-  .multipleOf(ONE_CENT_USD)
-  .min(MIN_SESSION_RESERVATION_USD)
-  .max(MAX_RUN_CAP_USD)
+  .multipleOf(ONE_CENT)
+  .min(MIN_SESSION_RESERVATION)
+  .max(MAX_RUN_CAP)
   .nullable();
 const MonthlyBudgetSchema = z
   .number()
-  .multipleOf(ONE_CENT_USD)
+  .multipleOf(ONE_CENT)
   .positive()
-  .max(MAX_MONTHLY_BUDGET_USD)
+  .max(MAX_MONTHLY_BUDGET)
   .nullable();
 
 // The checks column is trusted when it is read, so this schema is the only gate on what it holds.
@@ -55,13 +55,13 @@ export const RepoConfigPatchSchema = z
     allow: LoginListSchema.optional(),
     disallow: LoginListSchema.optional(),
     checks: z.array(RepoCheckSchema).max(MAX_CHECKS).optional(),
-    runCapUsd: RunCapSchema.optional(),
-    monthlyBudgetUsd: MonthlyBudgetSchema.optional(),
+    runCap: RunCapSchema.optional(),
+    monthlyBudget: MonthlyBudgetSchema.optional(),
   })
   .refine(
-    ({ allow, disallow, checks, runCapUsd, monthlyBudgetUsd }) =>
-      [allow, disallow, checks, runCapUsd, monthlyBudgetUsd].some((field) => field !== undefined),
-    { message: 'Provide at least one of allow, disallow, checks, runCapUsd or monthlyBudgetUsd' },
+    ({ allow, disallow, checks, runCap, monthlyBudget }) =>
+      [allow, disallow, checks, runCap, monthlyBudget].some((field) => field !== undefined),
+    { message: 'Provide at least one of allow, disallow, checks, runCap or monthlyBudget' },
   )
   .refine(({ allow = [], disallow = [] }) => !allow.some((login) => disallow.includes(login)), {
     message: 'A login cannot be in both allow and disallow',

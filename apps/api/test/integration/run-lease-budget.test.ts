@@ -23,7 +23,7 @@ import {
 const SWEEPER = 'sweeper-1';
 const FIRST_SESSION = 1;
 const SECOND_SESSION = 2;
-const THIRD_OF_DEFAULT_CAP_USD = 0.6667;
+const THIRD_OF_DEFAULT_CAP = 0.6667;
 const SHARE_PRECISION_DIGITS = 4;
 const GAVE_UP_MESSAGE = 'Gave up after 3 agent sessions';
 
@@ -69,11 +69,11 @@ describe("sweepExpiredRuns: a dead worker's reservation", () => {
   }) => {
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: reservation.reservedUsd, reservation: null });
+    expect(runBudget).toMatchObject({ charged: reservation.reserved, reservation: null });
     expect(repo).toMatchObject({
       budgetMonth: month,
-      budgetSpentUsd: reservation.reservedUsd,
-      budgetReservedUsd: 0,
+      budgetSpent: reservation.reserved,
+      budgetReserved: 0,
     });
   };
 
@@ -120,10 +120,7 @@ describe("sweepExpiredRuns: a dead worker's reservation", () => {
     if (result.kind !== 'reserved') {
       throw new Error('Expected a reservation');
     }
-    expect(result.reservation.reservedUsd).toBeCloseTo(
-      THIRD_OF_DEFAULT_CAP_USD,
-      SHARE_PRECISION_DIGITS,
-    );
+    expect(result.reservation.reserved).toBeCloseTo(THIRD_OF_DEFAULT_CAP, SHARE_PRECISION_DIGITS);
   });
 
   it('leaves the repo alone when the run holds no reservation', async () => {
@@ -135,8 +132,8 @@ describe("sweepExpiredRuns: a dead worker's reservation", () => {
 
     const { run: runBudget, repo } = await readBudget({ db, ...run });
 
-    expect(runBudget).toMatchObject({ chargedUsd: 0, reservation: null });
-    expect(repo).toMatchObject({ budgetSpentUsd: 0, budgetReservedUsd: 0 });
+    expect(runBudget).toMatchObject({ charged: 0, reservation: null });
+    expect(repo).toMatchObject({ budgetSpent: 0, budgetReserved: 0 });
     expect(await readRunRow({ db, runId: run.runId })).toMatchObject({ status: 'queued' });
   });
 
@@ -151,7 +148,7 @@ describe("sweepExpiredRuns: a dead worker's reservation", () => {
       workerId: run.workerId,
       repoId: run.repoId,
       reservation,
-      chargeUsd: reservation.reservedUsd / 2,
+      charge: reservation.reserved / 2,
     });
 
     expect(settled).toBe(false);

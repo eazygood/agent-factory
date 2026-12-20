@@ -1,3 +1,5 @@
+import type { Currency } from '@agent-factory/contracts';
+
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
 import type { SessionReservation } from '../entities/budget.ts';
 import type { Run } from '../entities/run.ts';
@@ -9,24 +11,29 @@ import type { RunRow } from './run-row.ts';
 
 // The three columns of an open reservation are all set or all null, which a check keeps.
 const NO_RESERVATION = {
-  budget_reserved_usd: null,
+  budget_reserved: null,
   budget_reserved_month: null,
   budget_limited_by: null,
 };
 
 // The first value wins, so a repo's cap changed mid-run cannot make the allowance, the stop
-// message and the card disagree.
+// message and the card disagree. The currency is stamped with the cap, and for the same reason: the
+// cap is only a number in some currency. Both read the row as it was before this update.
 export const snapshotRunCap = ({
   db,
   runId,
   workerId,
-  capUsd,
-}: Lease & { capUsd: number }): Promise<Run | null> =>
+  cap,
+  currency,
+}: Lease & { cap: number; currency: Currency }): Promise<Run | null> =>
   updateOwned({
     db,
     runId,
     workerId,
-    changes: { run_cap_usd: db.raw('COALESCE(run_cap_usd, ?)', [capUsd]) },
+    changes: {
+      run_cap: db.raw('COALESCE(run_cap, ?)', [cap]),
+      currency: db.raw('CASE WHEN run_cap IS NULL THEN ?::char(3) ELSE currency END', [currency]),
+    },
   });
 
 export const recordReservation = ({
@@ -40,7 +47,7 @@ export const recordReservation = ({
     runId,
     workerId,
     changes: {
-      budget_reserved_usd: reservation.reservedUsd,
+      budget_reserved: reservation.reserved,
       budget_reserved_month: reservation.month,
       budget_limited_by: reservation.limitedBy,
     },
@@ -53,13 +60,13 @@ export const recordCharge = async ({
   db,
   runId,
   workerId,
-  chargeUsd,
-}: Lease & { chargeUsd: number }): Promise<Run | null> => {
+  charge,
+}: Lease & { charge: number }): Promise<Run | null> => {
   const [row] = await db(DbTables.Runs)
     .where({ id: runId, status: 'running', worker_id: workerId })
-    .whereNotNull('budget_reserved_usd')
+    .whereNotNull('budget_reserved')
     .update({
-      budget_charged_usd: db.raw('budget_charged_usd + ?', [chargeUsd]),
+      budget_charged: db.raw('budget_charged + ?', [charge]),
       ...NO_RESERVATION,
     })
     .returning<RunRow[]>('*');
@@ -79,9 +86,9 @@ export const chargeExpiredReservation = async ({
 }): Promise<Run | null> => {
   const [row] = await db(DbTables.Runs)
     .where({ id: runId, status: 'running' })
-    .whereNotNull('budget_reserved_usd')
+    .whereNotNull('budget_reserved')
     .update({
-      budget_charged_usd: db.raw('budget_charged_usd + budget_reserved_usd'),
+      budget_charged: db.raw('budget_charged + budget_reserved'),
       ...NO_RESERVATION,
     })
     .returning<RunRow[]>('*');

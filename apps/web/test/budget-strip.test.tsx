@@ -14,7 +14,7 @@ const USED_UP = buildRepoView({
   id: 2,
   githubId: 102,
   name: 'billing-api',
-  budget: buildRepoBudget({ spentUsd: 25, usedUp: true }),
+  budget: buildRepoBudget({ spent: 25, usedUp: true }),
 });
 
 const reposOf = ({ repos }: RepoList): RepoList => ({ repos });
@@ -39,7 +39,7 @@ describe('the budget strip', () => {
       id: 3,
       githubId: 103,
       name: 'web-app',
-      budget: buildRepoBudget({ spentUsd: 21 }),
+      budget: buildRepoBudget({ spent: 21 }),
     });
 
     stubApi({
@@ -71,7 +71,7 @@ describe('the budget strip', () => {
 
   it('caps the bar at full when the spend is past a budget that was lowered afterwards', async () => {
     const overspent = buildRepoView({
-      budget: buildRepoBudget({ monthlyBudgetUsd: 10, spentUsd: 14, usedUp: true }),
+      budget: buildRepoBudget({ monthlyBudget: 10, spent: 14, usedUp: true }),
     });
 
     stubApi({ 'GET /api/repos': respondOk({ body: reposOf({ repos: [overspent] }) }) });
@@ -85,7 +85,7 @@ describe('the budget strip', () => {
 
   it('shows the used-up bar for a month that cannot start another session, even below the budget', async () => {
     const almostOut = buildRepoView({
-      budget: buildRepoBudget({ spentUsd: 24.9, reservedUsd: 0.05, usedUp: true }),
+      budget: buildRepoBudget({ spent: 24.9, reserved: 0.05, usedUp: true }),
     });
 
     stubApi({ 'GET /api/repos': respondOk({ body: reposOf({ repos: [almostOut] }) }) });

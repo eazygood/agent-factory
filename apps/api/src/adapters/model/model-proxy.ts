@@ -87,12 +87,12 @@ export const createModelProxy = ({
     boundPort = address.port;
   };
 
-  const openSession: ModelProxy['openSession'] = ({ runId, allowanceUsd, onUsage, onCall }) => {
+  const openSession: ModelProxy['openSession'] = ({ runId, allowance, onUsage, onCall }) => {
     if (boundPort === undefined) {
       throw new Error('The model proxy is not started');
     }
 
-    const standIn = sessions.open({ runId, allowanceUsd, onUsage, onCall });
+    const standIn = sessions.open({ runId, allowance, onUsage, onCall });
     const baseUrl = `http://${hostForUrl({ host: connectHost })}:${boundPort}`;
 
     return {

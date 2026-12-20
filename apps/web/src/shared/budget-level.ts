@@ -4,19 +4,13 @@ export type BudgetLevel = 'normal' | 'near' | 'used';
 
 // An owner can lower a budget after spending, so spent may be past the limit: both helpers hold
 // for any spent >= 0.
-export const budgetLevel = ({
-  spentUsd,
-  limitUsd,
-}: {
-  spentUsd: number;
-  limitUsd: number;
-}): BudgetLevel => {
-  if (spentUsd >= limitUsd) {
+export const budgetLevel = ({ spent, limit }: { spent: number; limit: number }): BudgetLevel => {
+  if (spent >= limit) {
     return 'used';
   }
 
-  return spentUsd / limitUsd >= NEAR_LIMIT_RATIO ? 'near' : 'normal';
+  return spent / limit >= NEAR_LIMIT_RATIO ? 'near' : 'normal';
 };
 
-export const usedFraction = ({ spentUsd, limitUsd }: { spentUsd: number; limitUsd: number }) =>
-  Math.min(spentUsd / limitUsd, 1);
+export const usedFraction = ({ spent, limit }: { spent: number; limit: number }) =>
+  Math.min(spent / limit, 1);

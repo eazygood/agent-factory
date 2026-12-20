@@ -1,8 +1,10 @@
 import type { Knex } from 'knex';
 
 import { withTransaction } from '../adapters/postgres-adapter.ts';
-import { effectiveRunCapUsd, reservationLimit, sessionShareUsd } from '../entities/budget.ts';
+import { effectiveRunCap, reservationLimit, sessionShare } from '../entities/budget.ts';
 import type { SessionReservation } from '../entities/budget.ts';
+import { assertSameCurrency } from '../entities/currency.ts';
+import { PRICE_CURRENCY } from '../entities/model-prices.ts';
 import type { Run } from '../entities/run.ts';
 import { MAX_AGENT_SESSIONS } from '../entities/run-constants.ts';
 import * as repoManager from './repo-manager.ts';
@@ -10,8 +12,8 @@ import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 
 export type ReserveResult =
-  | { kind: 'reserved'; reservation: SessionReservation; capUsd: number }
-  | { kind: 'run_cap_used'; capUsd: number }
+  | { kind: 'reserved'; reservation: SessionReservation; cap: number }
+  | { kind: 'run_cap_used'; cap: number }
   | { kind: 'repo_budget_used' }
   | { kind: 'lease_lost' };
 
@@ -41,52 +43,58 @@ const reserveInTransaction = async ({
     db,
     runId,
     workerId,
-    capUsd: effectiveRunCapUsd({ runCapUsd: repo.runCapUsd }),
+    cap: effectiveRunCap({ runCap: repo.runCap }),
+    currency: repo.currency,
   });
 
   if (!run) {
     return { kind: 'lease_lost' };
   }
 
+  assertSameCurrency({
+    runId,
+    currencies: { run: run.currency, repo: repo.currency, price: PRICE_CURRENCY },
+  });
+
   // Overwriting an open reservation would orphan its share of the repo's counters for good.
   if (run.budget.reservation) {
     throw new Error(`Run ${runId} already has a reservation`);
   }
 
-  const { capUsd, chargedUsd } = run.budget;
+  const { cap, charged } = run.budget;
 
-  if (capUsd === null) {
+  if (cap === null) {
     throw new Error(`Run ${runId} has no cap after its snapshot`);
   }
 
-  const wantedUsd = sessionShareUsd({
-    capUsd,
-    chargedUsd,
+  const wanted = sessionShare({
+    cap,
+    charged,
     sessionNumber,
     maxSessions: MAX_AGENT_SESSIONS,
   });
 
-  if (wantedUsd === null) {
-    return { kind: 'run_cap_used', capUsd };
+  if (wanted === null) {
+    return { kind: 'run_cap_used', cap };
   }
 
-  const reserved = await repoManager.reserveBudget({ db, repoId, wantedUsd });
+  const reserved = await repoManager.reserveBudget({ db, repoId, wanted });
 
   if (!reserved) {
     return { kind: 'repo_budget_used' };
   }
 
   const reservation: SessionReservation = {
-    reservedUsd: reserved.reservedUsd,
+    reserved: reserved.reserved,
     month: reserved.month,
-    limitedBy: reservationLimit({ wantedUsd, reservedUsd: reserved.reservedUsd }),
+    limitedBy: reservationLimit({ wanted, reserved: reserved.reserved }),
   };
 
   if (!(await runManager.recordReservation({ db, runId, workerId, reservation }))) {
     throw new LeaseLostDuringReserve();
   }
 
-  return { kind: 'reserved', reservation, capUsd };
+  return { kind: 'reserved', reservation, cap };
 };
 
 // Sizes the next session's allowance and takes it from the repo's month in one transaction, so the
@@ -122,17 +130,17 @@ export const settleSession = ({
   workerId,
   repoId,
   reservation,
-  chargeUsd,
+  charge,
 }: Lease & {
   db: Knex;
   repoId: number;
   reservation: SessionReservation;
-  chargeUsd: number;
+  charge: number;
 }): Promise<boolean> =>
   withTransaction({
     db,
     callback: async (trx) => {
-      if (!(await runManager.recordCharge({ db: trx, runId, workerId, chargeUsd }))) {
+      if (!(await runManager.recordCharge({ db: trx, runId, workerId, charge }))) {
         return false;
       }
 
@@ -140,8 +148,8 @@ export const settleSession = ({
         db: trx,
         repoId,
         month: reservation.month,
-        reservedUsd: reservation.reservedUsd,
-        chargeUsd,
+        reserved: reservation.reserved,
+        charge,
       });
 
       return true;
@@ -177,7 +185,7 @@ export const settleExpiredSession = async ({
     db,
     repoId: ticket.repoId,
     month: reservation.month,
-    reservedUsd: reservation.reservedUsd,
-    chargeUsd: reservation.reservedUsd,
+    reserved: reservation.reserved,
+    charge: reservation.reserved,
   });
 };

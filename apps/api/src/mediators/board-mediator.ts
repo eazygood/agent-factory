@@ -38,7 +38,7 @@ const toRunUsage = ({ run }: { run: Run }): RunUsage | null => {
     modelCalls: usage.modelCalls,
     unknownCalls: usage.unknownCalls,
     models: usage.models,
-    costUsd: usage.costUsd,
+    cost: usage.cost,
     billing: usage.billing,
     state: usageStateOf({
       status: run.status,
@@ -56,7 +56,8 @@ const toUsageTotal = ({ total }: { total: TicketUsageTotal }): UsageTotal => ({
   outputTokens: total.outputTokens,
   cacheWriteTokens: total.cacheWriteTokens,
   cacheReadTokens: total.cacheReadTokens,
-  costUsd: total.costUsd,
+  cost: total.cost,
+  currency: total.currency,
   atLeast: total.atLeast,
   live: total.live,
   costUnknown: total.costUnknown,
@@ -89,7 +90,8 @@ const toRunSummary = ({ run, traceLinks }: { run: Run; traceLinks: TraceLinks })
   hasLog: run.logPath !== null,
   traceUrl: traceUrlOf({ traceLinks, traceId: run.traceId }),
   sessionsStarted: run.sessionsStarted,
-  runCapUsd: run.budget.capUsd,
+  runCap: run.budget.cap,
+  currency: run.currency,
   usage: toRunUsage({ run }),
 });
 

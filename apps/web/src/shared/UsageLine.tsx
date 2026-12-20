@@ -2,7 +2,7 @@ import type { UsageTotal } from '@agent-factory/contracts';
 
 import styles from './UsageLine.module.css';
 import { usageCopy } from './usage-copy.ts';
-import { formatTokens, formatUsd } from './usage-format.ts';
+import { formatTokens, formatMoney } from './usage-format.ts';
 
 const atLeastOf = ({ text, atLeast }: { text: string; atLeast: boolean }) =>
   atLeast ? `${usageCopy.atLeast} ${text}` : text;
@@ -13,9 +13,9 @@ const summarise = ({ usage }: { usage: UsageTotal }) => {
   const { atLeast } = usage;
   const tokens = `${formatTokens({ tokens: usage.totalTokens })} ${usageCopy.tokens}`;
   const cost =
-    usage.costUnknown || usage.costUsd === null
+    usage.costUnknown || usage.cost === null
       ? usageCopy.costUnknown
-      : atLeastOf({ text: formatUsd({ usd: usage.costUsd }), atLeast });
+      : atLeastOf({ text: formatMoney({ amount: usage.cost, currency: usage.currency }), atLeast });
 
   return [
     atLeastOf({ text: tokens, atLeast }),

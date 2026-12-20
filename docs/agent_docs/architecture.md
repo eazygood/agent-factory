@@ -866,9 +866,9 @@ the worker's error.
 ### The model-access seam
 
 `ModelAccessPort` (`entities/run-ports.ts`, implemented by `adapters/model/model-access-adapter.ts`) is
-how a manager reaches the proxy. `open({ runId, allowanceUsd, onUsage, onCall })` is synchronous
+how a manager reaches the proxy. `open({ runId, allowance, onUsage, onCall })` is synchronous
 and returns the container's `env` (plus `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set),
-`billing` and `secrets: [standIn]`; `allowanceUsd` is required, so no session can open without one.
+`billing` and `secrets: [standIn]`; `allowance` is required, so no session can open without one.
 `close({ runId })` returns a `SessionClosed`: the run's final totals and `refusal`, the first
 reason the proxy refused a call (`allowance_spent`, `unpriced_model`) or null. `ModelAccessHost`
 (`start`, `stop`) is the worker's own and no manager sees it.
@@ -1043,16 +1043,21 @@ the lease sweep.
 ## Limits and budgets
 
 A run has a spending cap and a repo a monthly budget, both enforced by the worker's proxy. Nothing
-is unlimited: a repo that set neither gets `DEFAULT_RUN_CAP_USD` ($2) and
-`DEFAULT_MONTHLY_BUDGET_USD` ($25) from `entities/budget.ts`, and a stored null means the default,
+is unlimited: a repo that set neither gets `DEFAULT_RUN_CAP` ($2) and
+`DEFAULT_MONTHLY_BUDGET` ($25) from `entities/budget.ts`, and a stored null means the default,
 so changing a constant moves every repo that never set one. `pnpm repo:configure --run-cap` and
 `--monthly-budget` set them. The columns are in [database.md](database.md#budgets-on-repos-and-runs).
 
-**The repo's counters are the enforced figure, not a sum over `runs`.** `repos.budget_spent_usd`
-and `budget_reserved_usd` change in the same statement that decides a reservation, so two workers
-cannot both take the last dollar. `runs.cost_usd` is a measurement that can be a lower bound or
+Amounts are bare numbers in the row's `currency` (only `USD` is supported), the repo's, copied to
+a run with its cap. The price table is in `PRICE_CURRENCY`, and the reserve throws if the run, the
+repo and the table disagree (`assertSameCurrency`), so a second currency cannot be summed silently
+as the first. The fixed stop messages, and the defaults above, are still written in dollars.
+
+**The repo's counters are the enforced figure, not a sum over `runs`.** `repos.budget_spent`
+and `budget_reserved` change in the same statement that decides a reservation, so two workers
+cannot both take the last dollar. `runs.cost` is a measurement that can be a lower bound or
 null, so a budget is never checked against it; a run's cap is checked against
-`runs.budget_charged_usd`, the sum of its settled charges.
+`runs.budget_charged`, the sum of its settled charges.
 
 ### One session's path
 
@@ -1061,11 +1066,11 @@ proxy enforces the allowance in memory and never calls the database.
 
 1. **Reserve** (`budget-manager.reserveSession`, one transaction, the run row locked first and the
    repo row second).
-   - The run's cap is snapshotted at its first reservation (`runs.run_cap_usd`), so changing the
+   - The run's cap is snapshotted at its first reservation (`runs.run_cap`), so changing the
      repo's cap does not move a run that has begun; a "Try again" run takes the current one.
-   - The session's share (`sessionShareUsd`) is what the cap has left divided by the sessions left
+   - The session's share (`sessionShare`) is what the cap has left divided by the sessions left
      (the run's `MAX_AGENT_SESSIONS` minus this one, plus one), and at least
-     `MIN_SESSION_RESERVATION_USD` ($0.25). With under $0.25 left, there is no session
+     `MIN_SESSION_RESERVATION` ($0.25). With under $0.25 left, there is no session
      (`run_cap_used`).
    - The repo takes the share in one statement (`reserveBudget`): it locks the repo row, cuts the
      share down to what the month has left (the budget minus spent minus reserved) and refuses
@@ -1074,10 +1079,10 @@ proxy enforces the allowance in memory and never calls the database.
      nothing runs on a timer.
    - The run then records the reservation, its month and which limit sized it (`limitedBy`:
      `repo_budget` when the repo gave less than the share, otherwise `run_cap`). Both writes are
-     one transaction, so the repo's `budget_reserved_usd` and its runs' open reservations agree. A
+     one transaction, so the repo's `budget_reserved` and its runs' open reservations agree. A
      lost lease rolls the repo's counters back (`lease_lost`). A run with a reservation already
      open is a bug and throws.
-2. **Allowance.** `open` takes the reservation as `allowanceUsd`. The proxy marks the session spent
+2. **Allowance.** `open` takes the reservation as `allowance`. The proxy marks the session spent
    once its metered cost reaches the allowance, or once a call's usage or cost could not be read
    (`isAllowanceSpent`: the proxy cannot tell how much is left). Spent stays spent. The next call
    of a spent session gets 403 `allowance_spent` before anything is forwarded. A metered request
@@ -1085,16 +1090,16 @@ proxy enforces the allowance in memory and never calls the database.
    are 403 because Claude Code does not retry a 403. The proxy keeps the first refusal for `close`.
    The same policy lowers each call's `max_tokens` to the least of what it asked,
    `MAX_OUTPUT_TOKENS_PER_CALL` (32,000) and what the session's remaining allowance pays for in
-   output at the model's dearest output rate (`maxOutputUsdPerToken`), and refits a
+   output at the model's dearest output rate (`maxOutputPricePerToken`), and refits a
    `thinking.budget_tokens` that no longer fits under it. A call the remainder cannot pay a useful
    reply for (under 2,048 output tokens, or under its own ask when that is smaller) is refused as
    `allowance_spent`. A body that names no model, no numeric `max_tokens`, or is not JSON gets a
    400 from the proxy, and is not a budget refusal: the fence cannot bound what it cannot read.
 3. **Settle** (`settleForSession`, in a `finally`, so it runs once on every path after a reserve).
-   One transaction charges the run (`recordCharge`: adds to `budget_charged_usd`, clears the open
+   One transaction charges the run (`recordCharge`: adds to `budget_charged`, clears the open
    reservation) and then releases the repo (`releaseBudget`: spent goes up by the charge, reserved
    down by the reservation, only if the month is still the reservation's). The charge
-   (`sessionChargeUsd`) is the metered cost when every call was read and priced, the larger of the
+   (`sessionCharge`) is the metered cost when every call was read and priced, the larger of the
    reservation and the cost when a call was unknown, and the whole reservation when the session's
    usage is not known (the close failed, or the cost is null). A settle that throws is tried 3
    times, 500 ms apart; a lease lost (nothing written) is not tried again, because the sweep
@@ -1127,10 +1132,10 @@ running run that does not check the worker.
 
 ### On the API and the board
 
-`GET /api/repos` carries each repo's `budget` (`monthlyBudgetUsd`, `spentUsd`, `reservedUsd`,
+`GET /api/repos` carries each repo's `budget` (`monthlyBudget`, `spent`, `reserved`,
 `usedUp`), read through `repoBudgetView`, which counts another month's counters as 0 so the board
 does not show last month's spend after a rollover that no run has triggered yet. `usedUp` is true
-when under $0.25 is left. A run's summary carries `runCapUsd`, the snapshot, and null for a run that
+when under $0.25 is left. A run's summary carries `runCap`, the snapshot, and null for a run that
 has not reserved. The dashboard shows a budget strip above the columns, one row per repo (every
 repo, whatever the filter), and a run-cap meter on the card and the timeline header: the run's
 own cost against its cap, `≥` when the cost is a lower bound, "cost unknown" with no bar when it is
@@ -1143,7 +1148,7 @@ cost, not its charge, so a settled overshoot can show past the bar's end.
   when the call ends. Each call's output is bounded by what the allowance left can pay for, but the
   calls already in flight are not subtracted from it, so parallel calls can each spend the same
   remainder; and a call's input and cache-write cost is not bounded at all. The settle charges the
-  real cost, so a repo's `budget_spent_usd` can pass its budget by that much; the next reserve then
+  real cost, so a repo's `budget_spent` can pass its budget by that much; the next reserve then
   finds no room. The first acceptance run saw 9 to 24 percent of a session's allowance before the
   output was clamped to the remainder; the clamped figure has not been measured on a real run.
 - **Cut-off streams are counted from what was read.** A stream cut short after its first event
@@ -1162,7 +1167,7 @@ cost, not its charge, so a settled overshoot can show past the bar's end.
   while the run's reservation is open, so a settle retried after a lost acknowledgement changes
   nothing.
 - **A session that crosses a month's end is counted in neither month.** Its settle finds the repo's
-  month changed and writes nothing to the repo; the run's own `budget_charged_usd` still has it.
+  month changed and writes nothing to the repo; the run's own `budget_charged` still has it.
 - **The factory's own price table is the measure.** A cost is an estimate, and a model it cannot
   price ends the run. The provider's bill has not been compared with it.
 
@@ -1244,7 +1249,7 @@ claim                 one per claim; a requeued run has several, as siblings
 A model call's cost is Langfuse's own cost field, from the factory's price table (`pricedCall` in
 `entities/model-usage.ts`, the one place a call is normalized and priced, so a trace and the
 dashboard cannot disagree). The totals for a session, a claim and the trace go in metadata only
-(`costUsd`, `costIncomplete`, `usageState`), so Langfuse does not add a call's cost into its own
+(`cost`, `costIncomplete`, `usageState`), so Langfuse does not add a call's cost into its own
 total twice.
 
 An unknown cost is never zero. A call with no price, or whose usage the meter could not read, carries

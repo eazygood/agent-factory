@@ -35,13 +35,12 @@ export const startBudgetRun = async ({
 export const setRunCharged = ({
   db,
   runId,
-  chargedUsd,
+  charged,
 }: {
   db: Knex;
   runId: number;
-  chargedUsd: number;
-}): Promise<unknown> =>
-  db(DbTables.Runs).where({ id: runId }).update({ budget_charged_usd: chargedUsd });
+  charged: number;
+}): Promise<unknown> => db(DbTables.Runs).where({ id: runId }).update({ budget_charged: charged });
 
 export const readBudget = async ({
   db,

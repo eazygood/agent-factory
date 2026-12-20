@@ -62,25 +62,24 @@ export const updateConfig = ({
 export const reserveBudget = ({
   db,
   repoId,
-  wantedUsd,
+  wanted,
 }: {
   db: Knex;
   repoId: number;
-  wantedUsd: number;
-}): Promise<{ reservedUsd: number; month: string } | null> =>
-  repoBudgetRepository.reserveBudget({ db, repoId, wantedUsd });
+  wanted: number;
+}): Promise<{ reserved: number; month: string } | null> =>
+  repoBudgetRepository.reserveBudget({ db, repoId, wanted });
 
 export const releaseBudget = ({
   db,
   repoId,
   month,
-  reservedUsd,
-  chargeUsd,
+  reserved,
+  charge,
 }: {
   db: Knex;
   repoId: number;
   month: string;
-  reservedUsd: number;
-  chargeUsd: number;
-}): Promise<void> =>
-  repoBudgetRepository.releaseBudget({ db, repoId, month, reservedUsd, chargeUsd });
+  reserved: number;
+  charge: number;
+}): Promise<void> => repoBudgetRepository.releaseBudget({ db, repoId, month, reserved, charge });

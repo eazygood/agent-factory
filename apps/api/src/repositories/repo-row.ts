@@ -1,4 +1,4 @@
-import { RepoStatusSchema } from '@agent-factory/contracts';
+import { CurrencySchema, RepoStatusSchema } from '@agent-factory/contracts';
 
 import type { Repo, RepoCheck } from '../entities/repo.ts';
 
@@ -17,11 +17,13 @@ export type RepoRow = {
   // pg decodes jsonb, so this arrives parsed.
   checks: RepoCheck[];
   // numeric reaches us as a string; the month is a char(7).
-  run_cap_usd: number | string | null;
-  monthly_budget_usd: number | string | null;
+  run_cap: number | string | null;
+  monthly_budget: number | string | null;
   budget_month: string | null;
-  budget_spent_usd: number | string;
-  budget_reserved_usd: number | string;
+  budget_spent: number | string;
+  budget_reserved: number | string;
+  // char(3), and every code is three letters, so there is no padding to trim.
+  currency: string;
   created_at: Date;
   updated_at: Date;
 };
@@ -39,11 +41,12 @@ export const reverseTransform = ({ row }: { row: RepoRow }): Repo => ({
   defaultBranch: row.default_branch,
   allowedSenders: row.allowed_senders,
   checks: row.checks,
-  runCapUsd: nullableNumber({ value: row.run_cap_usd }),
-  monthlyBudgetUsd: nullableNumber({ value: row.monthly_budget_usd }),
+  runCap: nullableNumber({ value: row.run_cap }),
+  monthlyBudget: nullableNumber({ value: row.monthly_budget }),
   budgetMonth: row.budget_month,
-  budgetSpentUsd: Number(row.budget_spent_usd),
-  budgetReservedUsd: Number(row.budget_reserved_usd),
+  budgetSpent: Number(row.budget_spent),
+  budgetReserved: Number(row.budget_reserved),
+  currency: CurrencySchema.parse(row.currency),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

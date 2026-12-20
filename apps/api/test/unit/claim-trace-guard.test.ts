@@ -60,8 +60,8 @@ const throwingProcessor = ({ onStart }: { onStart: boolean }): SpanProcessor => 
 const driveFullClaim = ({ claim }: { claim: ClaimTrace }): void => {
   claim.startSession({ sessionNumber: 1, kind: 'first' });
   claim.recordModelCall(pricedCall());
-  claim.recordModelCall({ ...pricedCall(), model: 'some-model', costUsd: null });
-  claim.recordModelCall({ ...pricedCall(), model: null, tokens: null, costUsd: null });
+  claim.recordModelCall({ ...pricedCall(), model: 'some-model', cost: null });
+  claim.recordModelCall({ ...pricedCall(), model: null, tokens: null, cost: null });
   claim.recordSessionUsage({ usage: sessionUsage({ unknownCalls: 1 }) });
   claim.recordCheck({
     name: 'lint',

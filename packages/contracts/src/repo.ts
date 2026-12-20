@@ -1,14 +1,16 @@
 import { z } from 'zod';
 
 import { RepoIdSchema } from './ids.ts';
+import { CurrencySchema } from './money.ts';
 import { RepoStatusSchema } from './workflow.ts';
 
-// This month's money, in US dollars. A repo that set no budget of its own shows the default, so
+// This month's money, in the repo's currency. A repo that set no budget of its own shows the default, so
 // the dashboard never re-derives either the default or when a month is used up.
 export const RepoBudgetSchema = z.object({
-  monthlyBudgetUsd: z.number().positive(),
-  spentUsd: z.number().nonnegative(),
-  reservedUsd: z.number().nonnegative(),
+  monthlyBudget: z.number().positive(),
+  spent: z.number().nonnegative(),
+  reserved: z.number().nonnegative(),
+  currency: CurrencySchema,
   // Less than a session needs is left, so a new run would be refused until the month turns.
   usedUp: z.boolean(),
 });

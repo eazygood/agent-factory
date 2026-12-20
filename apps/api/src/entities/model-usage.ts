@@ -25,7 +25,7 @@ export type ModelUsage = {
   unknownCalls: number;
   models: string[];
   // Null once any call had a model with no price; a sum with a hole in it is not a lower bound.
-  costUsd: number | null;
+  cost: number | null;
 };
 
 export const EMPTY_USAGE: ModelUsage = {
@@ -37,7 +37,7 @@ export const EMPTY_USAGE: ModelUsage = {
   modelCalls: 0,
   unknownCalls: 0,
   models: [],
-  costUsd: 0,
+  cost: 0,
 };
 
 // The one place a call's model id is normalized, checked against MODEL_ID and priced, so the
@@ -48,11 +48,11 @@ export const pricedCall = ({
   call,
 }: {
   call: CallUsage;
-}): { model: string | null; costUsd: number | null } => {
+}): { model: string | null; cost: number | null } => {
   const normalized = call.model === null ? null : normalizeModelId({ model: call.model });
   const model = normalized !== null && MODEL_ID.test(normalized) ? normalized : null;
 
-  return { model, costUsd: priceCall({ call: { ...call, model } }) };
+  return { model, cost: priceCall({ call: { ...call, model } }) };
 };
 
 // A null call is one whose usage could not be read: it adds no tokens, only the count.
@@ -68,7 +68,7 @@ export const addCall = ({
     return { ...usage, unknownCalls: usage.unknownCalls + 1 };
   }
 
-  const { model, costUsd: price } = pricedCall({ call });
+  const { model, cost: price } = pricedCall({ call });
   const listed = model === null || usage.models.includes(model) ? [] : [model];
 
   return {
@@ -80,7 +80,7 @@ export const addCall = ({
     modelCalls: usage.modelCalls + 1,
     unknownCalls: usage.unknownCalls,
     models: [...usage.models, ...listed],
-    costUsd: usage.costUsd === null || price === null ? null : usage.costUsd + price,
+    cost: usage.cost === null || price === null ? null : usage.cost + price,
   };
 };
 
@@ -102,8 +102,7 @@ export const addModelUsage = ({
   modelCalls: base.modelCalls + session.modelCalls,
   unknownCalls: base.unknownCalls + session.unknownCalls,
   models: [...new Set([...base.models, ...session.models])].sort(),
-  costUsd:
-    base.costUsd === null || session.costUsd === null ? null : base.costUsd + session.costUsd,
+  cost: base.cost === null || session.cost === null ? null : base.cost + session.cost,
 });
 
 export type UsageState = 'live' | 'exact' | 'at_least';

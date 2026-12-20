@@ -2,21 +2,21 @@ import type { SessionClosed, SessionRefusal } from '../../src/entities/model-ses
 import { EMPTY_USAGE } from '../../src/entities/model-usage.ts';
 import type { ModelAccessPort } from '../../src/entities/run-ports.ts';
 
-export const CAP_USD = 2;
-export const FIRST_SHARE_USD = CAP_USD / 3;
+export const CAP = 2;
+export const FIRST_SHARE = CAP / 3;
 
 // What the proxy hands back when a session closes: the calls' known cost, and why it turned a call
 // away, if it did.
 export const closedWith = ({
-  costUsd,
+  cost,
   refusal = null,
   unknownCalls = 0,
 }: {
-  costUsd: number;
+  cost: number;
   refusal?: SessionRefusal | null;
   unknownCalls?: number;
 }): SessionClosed => ({
-  usage: { ...EMPTY_USAGE, modelCalls: 1, unknownCalls, costUsd },
+  usage: { ...EMPTY_USAGE, modelCalls: 1, unknownCalls, cost },
   refusal,
 });
 
@@ -47,6 +47,6 @@ export const scriptedModelAccess = ({
     close: () =>
       closeFails
         ? Promise.reject(new Error('the proxy lost the session'))
-        : Promise.resolve(remaining.shift() ?? closedWith({ costUsd: 0 })),
+        : Promise.resolve(remaining.shift() ?? closedWith({ cost: 0 })),
   };
 };

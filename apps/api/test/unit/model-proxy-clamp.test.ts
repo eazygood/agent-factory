@@ -15,8 +15,8 @@ const HTTP_OK = 200;
 const BAD_REQUEST_STATUS = 400;
 const MODEL = 'claude-sonnet-5-5';
 const BIG_ASK_BODY = `{"model":"${MODEL}","max_tokens":16000,"messages":[]}`;
-const ROOM_AFTER_COSTLY_CALL_USD = 0.1;
-const TOO_LITTLE_FOR_A_REPLY_USD = 0.01;
+const ROOM_AFTER_COSTLY_CALL = 0.1;
+const TOO_LITTLE_FOR_A_REPLY = 0.01;
 // What $0.039 pays for at $10 per million output tokens, give or take float rounding.
 const TOKENS_LEFT_MIN = 3_800;
 const TOKENS_LEFT_MAX = 3_900;
@@ -51,7 +51,7 @@ const send = ({ session, body }: { session: OpenedSession; body?: string }) =>
 describe('model proxy output clamp', () => {
   it('lowers the next call to the output the allowance left can pay for', async () => {
     const { fake, open } = await startHarness();
-    const session = open({ allowanceUsd: ROOM_AFTER_COSTLY_CALL_USD });
+    const session = open({ allowance: ROOM_AFTER_COSTLY_CALL });
 
     fake.respondWith(respondBytes({ body: COSTLY_REPLY }));
     await send({ session });
@@ -68,7 +68,7 @@ describe('model proxy output clamp', () => {
 
   it('refuses a call the allowance left cannot pay a useful reply for, as spent', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: TOO_LITTLE_FOR_A_REPLY_USD });
+    const session = open({ allowance: TOO_LITTLE_FOR_A_REPLY });
     const reply = await send({ session, body: BIG_ASK_BODY });
 
     expect(reply.status).toBe(HTTP_FORBIDDEN);

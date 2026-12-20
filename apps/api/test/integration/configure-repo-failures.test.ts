@@ -9,7 +9,7 @@ import { CONFIG_REPO } from '../support/repo-config-fixtures.ts';
 const UNKNOWN_REPO = 'nobody/nothing';
 const UNKNOWN_REPO_MESSAGE = `Repo ${UNKNOWN_REPO} is not known to the factory. Install the GitHub App on it first.`;
 const MISSING_TOKEN_MESSAGE = 'FACTORY_API_TOKEN is not set';
-const BUDGET_FLAG_MESSAGE = 'Expected a dollar amount such as 2.50, or default';
+const BUDGET_FLAG_MESSAGE = 'Expected an amount such as 2.50, or default';
 
 describe('repo:configure failures', () => {
   const { run, exec, stored, storedBudgets, directory, writeChecksFile } = useConfigureRepoCli();
@@ -172,6 +172,6 @@ describe('repo:configure failures', () => {
 
     expect({ exitCode, log }).toEqual({ exitCode: 1, log: [] });
     expect(error).toHaveLength(1);
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: null });
   });
 });

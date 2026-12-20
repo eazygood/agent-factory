@@ -18,7 +18,7 @@ import { useMigratedDatabase } from '../support/integration-db.ts';
 import { messagesOf } from '../support/session-loop-fixtures.ts';
 import { useRunLogDirectory } from '../support/run-log-directory.ts';
 import { OTHER_WORKER } from '../support/run-lease-fixtures.ts';
-import { FIRST_SHARE_USD } from '../support/session-budget-fixtures.ts';
+import { FIRST_SHARE } from '../support/session-budget-fixtures.ts';
 import {
   fakeModelAccess,
   FINAL_USAGE,
@@ -68,7 +68,7 @@ describe('the agent phase saves usage', () => {
     expect(fake.inputsOf('modelAccess.open')).toEqual([
       {
         runId,
-        allowanceUsd: expect.closeTo(FIRST_SHARE_USD, SHARE_PRECISION_DIGITS) as number,
+        allowance: expect.closeTo(FIRST_SHARE, SHARE_PRECISION_DIGITS) as number,
         onUsage: expect.any(Function) as () => void,
         onCall: expect.any(Function) as () => void,
       },

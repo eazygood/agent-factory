@@ -24,14 +24,14 @@ const USAGE: ModelUsage = {
   modelCalls: 6,
   unknownCalls: 1,
   models: ['claude-sonnet-5-5', 'claude-haiku-4-5'],
-  costUsd: 1.234567,
+  cost: 1.234567,
 };
 
 const FINAL_USAGE: ModelUsage = {
   ...USAGE,
   outputTokens: 2_400,
   modelCalls: 7,
-  costUsd: 2.5,
+  cost: 2.5,
 };
 
 describe('run usage writes', () => {
@@ -75,8 +75,8 @@ describe('run usage writes', () => {
     });
     expect(typeof live?.usage?.inputTokens).toBe('number');
     expect(typeof live?.usage?.cacheReadTokens).toBe('number');
-    expect(typeof live?.usage?.costUsd).toBe('number');
-    expect(live?.usage?.costUsd).toBe(1.234567);
+    expect(typeof live?.usage?.cost).toBe('number');
+    expect(live?.usage?.cost).toBe(1.234567);
     expect(live?.usage?.models).toEqual(['claude-sonnet-5-5', 'claude-haiku-4-5']);
 
     const final = await runManager.recordFinalUsage({ ...lease, usage: FINAL_USAGE });
@@ -109,7 +109,7 @@ describe('run usage writes', () => {
 
     const run = await runManager.findOne({ db, runId: lease.runId });
 
-    expect(run?.usage).toMatchObject({ ...EMPTY_USAGE, costUsd: 0, usageUpdatedAt: null });
+    expect(run?.usage).toMatchObject({ ...EMPTY_USAGE, cost: 0, usageUpdatedAt: null });
     expect(await readRunRow({ db, runId: lease.runId })).toMatchObject({
       input_tokens: '0',
       output_tokens: '0',
@@ -119,7 +119,7 @@ describe('run usage writes', () => {
       model_calls: 0,
       unknown_calls: 0,
       models: [],
-      cost_usd: '0.000000',
+      cost: '0.000000',
       usage_updated_at: null,
     });
   });
@@ -129,15 +129,15 @@ describe('run usage writes', () => {
 
     const run = await runManager.recordUsage({
       ...lease,
-      usage: { ...USAGE, models: [], costUsd: null },
+      usage: { ...USAGE, models: [], cost: null },
     });
 
-    expect(run?.usage).toMatchObject({ models: [], costUsd: null });
+    expect(run?.usage).toMatchObject({ models: [], cost: null });
     expect((await runManager.findOne({ db, runId: lease.runId }))?.usage).toMatchObject({
       models: [],
-      costUsd: null,
+      cost: null,
     });
-    expect(await readRunRow({ db, runId: lease.runId })).toMatchObject({ cost_usd: null });
+    expect(await readRunRow({ db, runId: lease.runId })).toMatchObject({ cost: null });
   });
 
   it('every usage write returns null and changes nothing once the run is failed or owned by another worker', async () => {

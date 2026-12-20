@@ -4,19 +4,19 @@ import { NEAR_LIMIT_RATIO, budgetLevel, usedFraction } from '../src/shared/budge
 
 describe('budgetLevel', () => {
   it.each([
-    { spentUsd: 0, limitUsd: 25, level: 'normal' },
-    { spentUsd: 0.43, limitUsd: 2, level: 'normal' },
-    { spentUsd: 1.59, limitUsd: 2, level: 'normal' },
-    { spentUsd: 1.6, limitUsd: 2, level: 'near' },
-    { spentUsd: 1.7, limitUsd: 2, level: 'near' },
-    { spentUsd: 1.99, limitUsd: 2, level: 'near' },
-    { spentUsd: 2, limitUsd: 2, level: 'used' },
-  ])('$spentUsd of $limitUsd is $level', ({ spentUsd, limitUsd, level }) => {
-    expect(budgetLevel({ spentUsd, limitUsd })).toBe(level);
+    { spent: 0, limit: 25, level: 'normal' },
+    { spent: 0.43, limit: 2, level: 'normal' },
+    { spent: 1.59, limit: 2, level: 'normal' },
+    { spent: 1.6, limit: 2, level: 'near' },
+    { spent: 1.7, limit: 2, level: 'near' },
+    { spent: 1.99, limit: 2, level: 'near' },
+    { spent: 2, limit: 2, level: 'used' },
+  ])('$spent of $limit is $level', ({ spent, limit, level }) => {
+    expect(budgetLevel({ spent, limit })).toBe(level);
   });
 
   it('reads an overspent limit as used up, because an owner can lower a budget after spending', () => {
-    expect(budgetLevel({ spentUsd: 30, limitUsd: 25 })).toBe('used');
+    expect(budgetLevel({ spent: 30, limit: 25 })).toBe('used');
   });
 
   it('starts "near" at 80 percent', () => {
@@ -26,10 +26,10 @@ describe('budgetLevel', () => {
 
 describe('usedFraction', () => {
   it('is the share of the limit spent', () => {
-    expect(usedFraction({ spentUsd: 0.5, limitUsd: 2 })).toBe(0.25);
+    expect(usedFraction({ spent: 0.5, limit: 2 })).toBe(0.25);
   });
 
   it('never goes past a full bar', () => {
-    expect(usedFraction({ spentUsd: 30, limitUsd: 25 })).toBe(1);
+    expect(usedFraction({ spent: 30, limit: 25 })).toBe(1);
   });
 });

@@ -27,7 +27,7 @@ export const LIVE_USAGE: ModelUsage = {
   outputTokens: 100,
   modelCalls: 1,
   models: ['claude-sonnet-5-5'],
-  costUsd: 0.0027,
+  cost: 0.0027,
 };
 
 export const FINAL_USAGE: ModelUsage = {
@@ -35,7 +35,7 @@ export const FINAL_USAGE: ModelUsage = {
   inputTokens: 1_200,
   outputTokens: 300,
   modelCalls: 2,
-  costUsd: 0.0081,
+  cost: 0.0081,
 };
 
 export type FakeModelAccess = {

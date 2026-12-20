@@ -24,7 +24,7 @@ import {
 } from '../support/run-lease-fixtures.ts';
 import { closedWith, scriptedModelAccess } from '../support/session-budget-fixtures.ts';
 
-const SESSION_COST_USD = 0.3;
+const SESSION_COST = 0.3;
 const DATABASE_FAILURE = 'connection reset by peer';
 
 describe('a session whose settle throws is settled again, so its reservation is not leaked', () => {
@@ -40,7 +40,7 @@ describe('a session whose settle throws is settled again, so its reservation is 
       .mockRejectedValueOnce(new Error(DATABASE_FAILURE));
     const waits = recordingWaits();
     const modelAccess = scriptedModelAccess({
-      closes: [closedWith({ costUsd: SESSION_COST_USD })],
+      closes: [closedWith({ cost: SESSION_COST })],
     });
     const { claim, run } = await runScenario({
       db,
@@ -56,10 +56,10 @@ describe('a session whose settle throws is settled again, so its reservation is 
     expect(run?.status).toBe('succeeded');
     expect(settle).toHaveBeenCalledTimes(2);
     expect(waits.delays).toEqual([SETTLE_RETRY_DELAY_MS]);
-    expect(runBudget.chargedUsd).toBe(SESSION_COST_USD);
+    expect(runBudget.charged).toBe(SESSION_COST);
     expect(runBudget.reservation).toBeNull();
-    expect(repo.budgetSpentUsd).toBe(SESSION_COST_USD);
-    expect(repo.budgetReservedUsd).toBe(0);
+    expect(repo.budgetSpent).toBe(SESSION_COST);
+    expect(repo.budgetReserved).toBe(0);
   });
 
   it('a settle that committed but threw is retried and changes nothing the second time', async () => {
@@ -72,7 +72,7 @@ describe('a session whose settle throws is settled again, so its reservation is 
         throw new Error(DATABASE_FAILURE);
       });
     const modelAccess = scriptedModelAccess({
-      closes: [closedWith({ costUsd: SESSION_COST_USD })],
+      closes: [closedWith({ cost: SESSION_COST })],
     });
     const { claim, run } = await runScenario({
       db,
@@ -87,10 +87,10 @@ describe('a session whose settle throws is settled again, so its reservation is 
 
     expect(run?.status).toBe('succeeded');
     expect(settle).toHaveBeenCalledTimes(2);
-    expect(runBudget.chargedUsd).toBe(SESSION_COST_USD);
+    expect(runBudget.charged).toBe(SESSION_COST);
     expect(runBudget.reservation).toBeNull();
-    expect(repo.budgetSpentUsd).toBe(SESSION_COST_USD);
-    expect(repo.budgetReservedUsd).toBe(0);
+    expect(repo.budgetSpent).toBe(SESSION_COST);
+    expect(repo.budgetReserved).toBe(0);
   });
 
   it('a settle that throws every time halts the phase, and the sweep then settles the run', async () => {
@@ -114,7 +114,7 @@ describe('a session whose settle throws is settled again, so its reservation is 
     expect(phase).toBeNull();
     expect(await readRunRow({ db, runId: claim.run.id })).toMatchObject({ status: 'running' });
     expect(open.run.reservation).not.toBeNull();
-    expect(open.repo.budgetReservedUsd).toBeGreaterThan(0);
+    expect(open.repo.budgetReserved).toBeGreaterThan(0);
 
     const settleAttempts = settle.mock.calls.length;
 
@@ -133,8 +133,8 @@ describe('a session whose settle throws is settled again, so its reservation is 
     const settled = await readBudget(budgetIds);
 
     expect(settled.run.reservation).toBeNull();
-    expect(settled.run.chargedUsd).toBe(open.run.reservation?.reservedUsd);
-    expect(settled.repo.budgetReservedUsd).toBe(0);
+    expect(settled.run.charged).toBe(open.run.reservation?.reserved);
+    expect(settled.repo.budgetReserved).toBe(0);
     expect(settleAttempts).toBe(SETTLE_ATTEMPTS);
     expect(waits.delays).toEqual(Array(SETTLE_ATTEMPTS - 1).fill(SETTLE_RETRY_DELAY_MS));
     expect(

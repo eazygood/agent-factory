@@ -22,7 +22,7 @@ import { createUsageSaver } from './usage-saver.ts';
 export type AgentPhaseResult =
   { kind: 'outcome'; outcome: AgentOutcome } | ({ kind: 'budget' } & BudgetStop) | null;
 
-type ReservedSession = { reservation: SessionReservation; capUsd: number; sessionNumber: number };
+type ReservedSession = { reservation: SessionReservation; cap: number; sessionNumber: number };
 
 // `final` is what the session cost, for the settle; null when it is not known.
 type SessionEnd = { result: AgentPhaseResult; final: ModelUsage | null };
@@ -84,7 +84,7 @@ const runReservedSession = async ({
   });
   const access = openAccess({
     ctx,
-    allowanceUsd: session.reservation.reservedUsd,
+    allowance: session.reservation.reserved,
     onUsage: saver.offer,
   });
 
@@ -143,7 +143,7 @@ export const runAgentPhase = async ({
     return { kind: 'budget', ...reserveStopOf({ refused: reserved }) };
   }
 
-  const { reservation, capUsd } = reserved;
+  const { reservation, cap } = reserved;
   // Charged in full unless the session reports otherwise, so a throw can never charge nothing.
   let end: SessionEnd = { result: null, final: null };
   let settled = false;
@@ -154,7 +154,7 @@ export const runAgentPhase = async ({
       agent,
       prepared,
       brief,
-      session: { reservation, capUsd, sessionNumber },
+      session: { reservation, cap, sessionNumber },
     });
   } finally {
     settled = await settleForSession({ ctx, reservation, final: end.final });

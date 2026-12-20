@@ -1,14 +1,15 @@
-import { ApiErrorBodySchema, RepoListSchema } from '@agent-factory/contracts';
+import { ApiErrorBodySchema, CurrencySchema, RepoListSchema } from '@agent-factory/contracts';
 import { z } from 'zod';
 
 // Only what the CLI prints; the API has already validated and stored the rest.
 const RepoConfigSchema = z.object({
   allowedSenders: z.array(z.string()),
   checks: z.array(z.object({ name: z.string(), command: z.string() })),
-  runCapUsd: z.number(),
+  runCap: z.number(),
   runCapIsDefault: z.boolean(),
-  monthlyBudgetUsd: z.number(),
+  monthlyBudget: z.number(),
   monthlyBudgetIsDefault: z.boolean(),
+  currency: CurrencySchema,
 });
 
 export type RepoConfig = z.infer<typeof RepoConfigSchema>;
@@ -19,8 +20,8 @@ export type RepoConfigRequest = {
   allow?: string[];
   disallow?: string[];
   checks?: unknown;
-  runCapUsd?: number | null;
-  monthlyBudgetUsd?: number | null;
+  runCap?: number | null;
+  monthlyBudget?: number | null;
 };
 
 const errorMessageFrom = async ({ response }: { response: Response }): Promise<string> => {

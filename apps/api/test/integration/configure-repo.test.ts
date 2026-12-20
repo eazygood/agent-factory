@@ -92,14 +92,14 @@ describe('repo:configure', () => {
       'Run cap: $2.00 (default)',
       'Monthly budget: $40.00',
     ]);
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: 40 });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: 40 });
   });
 
   it('sets a run cap in cents, then resets it with default', async () => {
     const set = await run({ argv: ['--repo', FULL_NAME, '--run-cap', '2.05'] });
 
     expect(set.log).toContain('Run cap: $2.05');
-    expect(await storedBudgets()).toEqual({ runCapUsd: 2.05, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: 2.05, monthlyBudget: null });
 
     const reset = await run({ argv: ['--repo', FULL_NAME, '--run-cap', 'default'] });
 
@@ -107,7 +107,7 @@ describe('repo:configure', () => {
       exitCode: 0,
       log: [`Allowed senders: ${OWNER}`, ...DEFAULT_BUDGET_LINES],
     });
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: null });
   });
 
   it('changes one budget and keeps the other, and takes both in one call', async () => {
@@ -116,7 +116,7 @@ describe('repo:configure', () => {
     const { log } = await run({ argv: ['--repo', FULL_NAME, '--monthly-budget', 'default'] });
 
     expect(log.slice(-2)).toEqual(['Run cap: $5.00', 'Monthly budget: $25.00 (default)']);
-    expect(await storedBudgets()).toEqual({ runCapUsd: 5, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: 5, monthlyBudget: null });
   });
 
   it('does not touch the allowlist when only a budget is passed', async () => {

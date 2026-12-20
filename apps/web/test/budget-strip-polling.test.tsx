@@ -24,7 +24,7 @@ describe('the budget strip while the board polls', () => {
   });
 
   it('shows a changed spend and the used-up note after one poll interval, without a reload', async () => {
-    let answer = respondOk({ body: reposWith({ budget: buildRepoBudget({ spentUsd: 3.2 }) }) });
+    let answer = respondOk({ body: reposWith({ budget: buildRepoBudget({ spent: 3.2 }) }) });
     const fetchStub = stubApi({ 'GET /api/repos': () => answer() });
 
     renderWithQuery(<BudgetStrip />);
@@ -32,7 +32,7 @@ describe('the budget strip while the board polls', () => {
     expect(await screen.findByText('$3.20 of $25.00')).toBeVisible();
 
     answer = respondOk({
-      body: reposWith({ budget: buildRepoBudget({ spentUsd: 25, usedUp: true }) }),
+      body: reposWith({ budget: buildRepoBudget({ spent: 25, usedUp: true }) }),
     });
     await waitOnePollInterval();
 

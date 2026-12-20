@@ -11,7 +11,7 @@ const FIRST_SESSION: ModelUsage = {
   modelCalls: 2,
   unknownCalls: 1,
   models: ['claude-sonnet-5-5'],
-  costUsd: 0.01,
+  cost: 0.01,
 };
 
 const SECOND_SESSION: ModelUsage = {
@@ -23,7 +23,7 @@ const SECOND_SESSION: ModelUsage = {
   modelCalls: 3,
   unknownCalls: 2,
   models: ['claude-sonnet-5-5', 'claude-haiku-5-5'],
-  costUsd: 0.005,
+  cost: 0.005,
 };
 
 describe('addModelUsage', () => {
@@ -37,7 +37,7 @@ describe('addModelUsage', () => {
       modelCalls: 5,
       unknownCalls: 3,
       models: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
-      costUsd: expect.closeTo(0.015) as number,
+      cost: expect.closeTo(0.015) as number,
     });
   });
 
@@ -52,13 +52,13 @@ describe('addModelUsage', () => {
   });
 
   it.each([
-    ['the base', { ...FIRST_SESSION, costUsd: null }, SECOND_SESSION],
-    ['the session', FIRST_SESSION, { ...SECOND_SESSION, costUsd: null }],
-    ['both sides', { ...FIRST_SESSION, costUsd: null }, { ...SECOND_SESSION, costUsd: null }],
+    ['the base', { ...FIRST_SESSION, cost: null }, SECOND_SESSION],
+    ['the session', FIRST_SESSION, { ...SECOND_SESSION, cost: null }],
+    ['both sides', { ...FIRST_SESSION, cost: null }, { ...SECOND_SESSION, cost: null }],
   ])('has no cost when it is unknown on %s, but still adds the tokens', (_label, base, session) => {
     const total = addModelUsage({ base, session });
 
-    expect(total.costUsd).toBeNull();
+    expect(total.cost).toBeNull();
     expect(total.inputTokens).toBe(150);
   });
 

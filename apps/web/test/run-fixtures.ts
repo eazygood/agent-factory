@@ -17,7 +17,8 @@ export const buildRun = (overrides: Partial<RunSummary> = {}): RunSummary => ({
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
-  runCapUsd: null,
+  runCap: null,
+  currency: 'USD',
   usage: null,
   ...overrides,
 });

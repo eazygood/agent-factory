@@ -6,9 +6,9 @@ import type { CallUsage, ModelUsage } from '../../entities/model-usage.ts';
 export const isAllowanceSpent = ({
   usage,
   call,
-  allowanceUsd,
+  allowance,
 }: {
   usage: ModelUsage;
   call: CallUsage | null;
-  allowanceUsd: number;
-}): boolean => call === null || usage.costUsd === null || usage.costUsd >= allowanceUsd;
+  allowance: number;
+}): boolean => call === null || usage.cost === null || usage.cost >= allowance;

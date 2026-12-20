@@ -16,12 +16,12 @@ export * from './proxy-call.ts';
 
 export const LOOPBACK = '127.0.0.1';
 // Large enough that a test of something else never runs into the allowance.
-export const GENEROUS_ALLOWANCE_USD = 1_000;
+export const GENEROUS_ALLOWANCE = 1_000;
 
 // An openSession input for a test that wants nothing from the session but its existence.
 export const bareSessionInput = ({ runId }: { runId: number }) => ({
   runId,
-  allowanceUsd: GENEROUS_ALLOWANCE_USD,
+  allowance: GENEROUS_ALLOWANCE,
   onUsage: vi.fn(),
   onCall: vi.fn(),
 });
@@ -88,7 +88,7 @@ export type ProxyHarness = {
   logger: LoggerCapture;
   open: (input?: {
     runId?: number;
-    allowanceUsd?: number;
+    allowance?: number;
     onUsage?: UsageSink;
     onCall?: CallSink;
   }) => OpenedSession;
@@ -133,11 +133,11 @@ export const startHarness = async ({
     logger,
     open: ({
       runId = 1,
-      allowanceUsd = GENEROUS_ALLOWANCE_USD,
+      allowance = GENEROUS_ALLOWANCE,
       onUsage = vi.fn(),
       onCall = vi.fn(),
     } = {}) => {
-      const session = proxy.openSession({ runId, allowanceUsd, onUsage, onCall });
+      const session = proxy.openSession({ runId, allowance, onUsage, onCall });
 
       return {
         ...session,

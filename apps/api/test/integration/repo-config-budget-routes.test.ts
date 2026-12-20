@@ -16,9 +16,9 @@ const OWNER = CONFIG_REPO.owner;
 const UNIT_CHECK = { name: 'unit', command: 'pnpm test' };
 
 type BudgetView = {
-  runCapUsd: number;
+  runCap: number;
   runCapIsDefault: boolean;
-  monthlyBudgetUsd: number;
+  monthlyBudget: number;
   monthlyBudgetIsDefault: boolean;
 };
 
@@ -35,35 +35,35 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
   const storedBudgets = () => readStoredBudgets({ db: app().db, repoId });
 
   it('sets and resets a run cap', async () => {
-    const set = await patch({ payload: { runCapUsd: 5 } });
+    const set = await patch({ payload: { runCap: 5 } });
 
     expect(set.statusCode).toBe(200);
-    expect(set.json<BudgetView>()).toMatchObject({ runCapUsd: 5, runCapIsDefault: false });
-    expect(await storedBudgets()).toEqual({ runCapUsd: 5, monthlyBudgetUsd: null });
+    expect(set.json<BudgetView>()).toMatchObject({ runCap: 5, runCapIsDefault: false });
+    expect(await storedBudgets()).toEqual({ runCap: 5, monthlyBudget: null });
 
-    const reset = await patch({ payload: { runCapUsd: null } });
+    const reset = await patch({ payload: { runCap: null } });
 
     expect(reset.statusCode).toBe(200);
-    expect(reset.json<BudgetView>()).toMatchObject({ runCapUsd: 2, runCapIsDefault: true });
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
+    expect(reset.json<BudgetView>()).toMatchObject({ runCap: 2, runCapIsDefault: true });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: null });
   });
 
   it('sets and resets a monthly budget', async () => {
-    const set = await patch({ payload: { monthlyBudgetUsd: 40 } });
+    const set = await patch({ payload: { monthlyBudget: 40 } });
 
     expect(set.json<BudgetView>()).toMatchObject({
-      monthlyBudgetUsd: 40,
+      monthlyBudget: 40,
       monthlyBudgetIsDefault: false,
     });
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: 40 });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: 40 });
 
-    const reset = await patch({ payload: { monthlyBudgetUsd: null } });
+    const reset = await patch({ payload: { monthlyBudget: null } });
 
     expect(reset.json<BudgetView>()).toMatchObject({
-      monthlyBudgetUsd: 25,
+      monthlyBudget: 25,
       monthlyBudgetIsDefault: true,
     });
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: null });
   });
 
   it('reports the defaults for a repo that never set a cap or a budget', async () => {
@@ -78,28 +78,28 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
   });
 
   it('changes one budget field and leaves the other as it was', async () => {
-    await patch({ payload: { runCapUsd: 5, monthlyBudgetUsd: 40 } });
+    await patch({ payload: { runCap: 5, monthlyBudget: 40 } });
 
-    const resetBudget = await patch({ payload: { monthlyBudgetUsd: null } });
+    const resetBudget = await patch({ payload: { monthlyBudget: null } });
 
     expect(resetBudget.json<BudgetView>()).toMatchObject({
-      runCapUsd: 5,
+      runCap: 5,
       runCapIsDefault: false,
-      monthlyBudgetUsd: 25,
+      monthlyBudget: 25,
       monthlyBudgetIsDefault: true,
     });
-    expect(await storedBudgets()).toEqual({ runCapUsd: 5, monthlyBudgetUsd: null });
+    expect(await storedBudgets()).toEqual({ runCap: 5, monthlyBudget: null });
 
-    await patch({ payload: { monthlyBudgetUsd: 60 } });
-    const resetCap = await patch({ payload: { runCapUsd: null } });
+    await patch({ payload: { monthlyBudget: 60 } });
+    const resetCap = await patch({ payload: { runCap: null } });
 
     expect(resetCap.json<BudgetView>()).toMatchObject({
-      runCapUsd: 2,
+      runCap: 2,
       runCapIsDefault: true,
-      monthlyBudgetUsd: 60,
+      monthlyBudget: 60,
       monthlyBudgetIsDefault: false,
     });
-    expect(await storedBudgets()).toEqual({ runCapUsd: null, monthlyBudgetUsd: 60 });
+    expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: 60 });
   });
 
   it('leaves the allowlist and the checks untouched when only a budget is patched', async () => {
@@ -110,7 +110,7 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
       checks: [UNIT_CHECK],
     });
 
-    const response = await patch({ payload: { runCapUsd: 5 } });
+    const response = await patch({ payload: { runCap: 5 } });
 
     expect(response.json()).toMatchObject({
       allowedSenders: ['zed', 'alice'],
@@ -123,33 +123,34 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
   });
 
   it('leaves the budgets untouched when only the allowlist or the checks are patched', async () => {
-    await patch({ payload: { runCapUsd: 5, monthlyBudgetUsd: 40 } });
+    await patch({ payload: { runCap: 5, monthlyBudget: 40 } });
 
     await patch({ payload: { allow: ['alice'] } });
     await patch({ payload: { checks: [UNIT_CHECK] } });
 
-    expect(await storedBudgets()).toEqual({ runCapUsd: 5, monthlyBudgetUsd: 40 });
+    expect(await storedBudgets()).toEqual({ runCap: 5, monthlyBudget: 40 });
   });
 
   it('applies budgets together with the allowlist and the checks from one request', async () => {
     const response = await patch({
-      payload: { allow: ['alice'], checks: [UNIT_CHECK], runCapUsd: 3, monthlyBudgetUsd: 30 },
+      payload: { allow: ['alice'], checks: [UNIT_CHECK], runCap: 3, monthlyBudget: 30 },
     });
 
     expect(response.json()).toEqual({
       repoId,
       allowedSenders: ['alice', OWNER],
       checks: [UNIT_CHECK],
-      runCapUsd: 3,
+      runCap: 3,
       runCapIsDefault: false,
-      monthlyBudgetUsd: 30,
+      monthlyBudget: 30,
       monthlyBudgetIsDefault: false,
+      currency: 'USD',
     });
   });
 
   it.each([
-    ['a run cap reset', { runCapUsd: null }],
-    ['a monthly budget reset', { monthlyBudgetUsd: null }],
+    ['a run cap reset', { runCap: null }],
+    ['a monthly budget reset', { monthlyBudget: null }],
   ])('accepts %s as the only change in the body', async (_name, payload) => {
     const response = await patch({ payload });
 

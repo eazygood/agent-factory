@@ -32,17 +32,17 @@ export const saveLiveUsage = async ({
 // close, so a failed open leaves nothing to clean up.
 export const openAccess = ({
   ctx,
-  allowanceUsd,
+  allowance,
   onUsage,
 }: {
   ctx: RunContext;
-  allowanceUsd: number;
+  allowance: number;
   onUsage: (usage: ModelUsage) => void;
 }): ModelAccess | null => {
   try {
     return ctx.ports.modelAccess.open({
       runId: ctx.claim.run.id,
-      allowanceUsd,
+      allowance,
       onUsage,
       onCall: ctx.trace.recordModelCall,
     });

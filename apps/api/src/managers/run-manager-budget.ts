@@ -1,3 +1,4 @@
+import type { Currency } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
 import type { SessionReservation } from '../entities/budget.ts';
@@ -13,9 +14,10 @@ export const snapshotRunCap = ({
   db,
   runId,
   workerId,
-  capUsd,
-}: Lease & { capUsd: number }): Promise<Run | null> =>
-  runBudgetRepository.snapshotRunCap({ db, runId, workerId, capUsd });
+  cap,
+  currency,
+}: Lease & { cap: number; currency: Currency }): Promise<Run | null> =>
+  runBudgetRepository.snapshotRunCap({ db, runId, workerId, cap, currency });
 
 export const recordReservation = ({
   db,
@@ -29,9 +31,9 @@ export const recordCharge = ({
   db,
   runId,
   workerId,
-  chargeUsd,
-}: Lease & { chargeUsd: number }): Promise<Run | null> =>
-  runBudgetRepository.recordCharge({ db, runId, workerId, chargeUsd });
+  charge,
+}: Lease & { charge: number }): Promise<Run | null> =>
+  runBudgetRepository.recordCharge({ db, runId, workerId, charge });
 
 // Not fenced: the lease sweep settles for a worker that is gone. Null when no reservation was open.
 export const chargeExpiredReservation = ({

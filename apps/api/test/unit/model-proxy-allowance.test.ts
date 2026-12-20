@@ -15,8 +15,8 @@ import { callOf, jsonBody } from './usage-meter-fixtures.ts';
 const HTTP_FORBIDDEN = 403;
 const HTTP_OK = 200;
 const MODEL = 'claude-sonnet-5-5';
-const SMALL_ALLOWANCE_USD = 0.05;
-const ROOMY_ALLOWANCE_USD = 1;
+const SMALL_ALLOWANCE = 0.05;
+const ROOMY_ALLOWANCE = 1;
 const COUNT_TOKENS_PATH = '/v1/messages/count_tokens';
 const UNPRICED_BODY = '{"model":"claude-unknown-9","max_tokens":64000,"messages":[]}';
 
@@ -51,27 +51,27 @@ describe('isAllowanceSpent', () => {
   const spentCall = callOf({ model: MODEL });
 
   it('is spent when the call could not be read, whatever the cost so far', () => {
-    expect(isAllowanceSpent({ usage: EMPTY_USAGE, call: null, allowanceUsd: 1 })).toBe(true);
+    expect(isAllowanceSpent({ usage: EMPTY_USAGE, call: null, allowance: 1 })).toBe(true);
   });
 
   it('is spent when the cost is unknown', () => {
-    const usage = { ...EMPTY_USAGE, costUsd: null };
+    const usage = { ...EMPTY_USAGE, cost: null };
 
-    expect(isAllowanceSpent({ usage, call: spentCall, allowanceUsd: 1 })).toBe(true);
+    expect(isAllowanceSpent({ usage, call: spentCall, allowance: 1 })).toBe(true);
   });
 
   it('is spent from the allowance up, and not below it', () => {
-    const at = { ...EMPTY_USAGE, costUsd: 0.5 };
+    const at = { ...EMPTY_USAGE, cost: 0.5 };
 
-    expect(isAllowanceSpent({ usage: at, call: spentCall, allowanceUsd: 0.5 })).toBe(true);
-    expect(isAllowanceSpent({ usage: at, call: spentCall, allowanceUsd: 0.500001 })).toBe(false);
+    expect(isAllowanceSpent({ usage: at, call: spentCall, allowance: 0.5 })).toBe(true);
+    expect(isAllowanceSpent({ usage: at, call: spentCall, allowance: 0.500001 })).toBe(false);
   });
 });
 
 describe('model proxy allowance', () => {
   it('refuses the next call once the allowance is spent', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: SMALL_ALLOWANCE_USD });
+    const session = open({ allowance: SMALL_ALLOWANCE });
 
     fake.respondWith(respondBytes({ body: COSTLY_REPLY }));
 
@@ -90,7 +90,7 @@ describe('model proxy allowance', () => {
 
   it('forwards calls while the cost stays under the allowance', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: ROOMY_ALLOWANCE_USD });
+    const session = open({ allowance: ROOMY_ALLOWANCE });
 
     fake.respondWith(respondBytes({ body: CHEAP_REPLY }));
 
@@ -103,7 +103,7 @@ describe('model proxy allowance', () => {
 
   it('an unreadable usage reply spends the allowance', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: ROOMY_ALLOWANCE_USD });
+    const session = open({ allowance: ROOMY_ALLOWANCE });
 
     fake.respondWith(respondBytes({ body: UNREADABLE_REPLY }));
 
@@ -121,7 +121,7 @@ describe('model proxy allowance', () => {
 
   it('a session never refused closes with refusal null, even when its last call crossed the line', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: SMALL_ALLOWANCE_USD });
+    const session = open({ allowance: SMALL_ALLOWANCE });
 
     fake.respondWith(respondBytes({ body: COSTLY_REPLY }));
     await send({ session });
@@ -129,12 +129,12 @@ describe('model proxy allowance', () => {
     const closed = await proxy.closeSession({ runId: session.runId });
 
     expect(closed.refusal).toBeNull();
-    expect(closed.usage.costUsd).toBeGreaterThan(SMALL_ALLOWANCE_USD);
+    expect(closed.usage.cost).toBeGreaterThan(SMALL_ALLOWANCE);
   });
 
   it('an allowance of nothing refuses the first call', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: 0 });
+    const session = open({ allowance: 0 });
     const reply = await send({ session });
 
     expect(reply.status).toBe(HTTP_FORBIDDEN);
@@ -159,7 +159,7 @@ describe('model proxy allowance', () => {
 
   it('keeps the first refusal when a later call is refused for another reason', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: SMALL_ALLOWANCE_USD });
+    const session = open({ allowance: SMALL_ALLOWANCE });
 
     fake.respondWith(respondBytes({ body: COSTLY_REPLY }));
     await send({ session });
@@ -175,7 +175,7 @@ describe('model proxy allowance', () => {
 
   it('count_tokens is not policed: it ignores the allowance and the body policy', async () => {
     const { fake, open, proxy } = await startHarness();
-    const session = open({ allowanceUsd: 0 });
+    const session = open({ allowance: 0 });
 
     fake.respondWith(respondBytes({ body: '{"input_tokens":12}' }));
 

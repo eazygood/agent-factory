@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { RepoBudgetSchema, RepoListSchema, RepoViewSchema } from '../src/index.ts';
 
-const BUDGET = { monthlyBudgetUsd: 25, spentUsd: 3.2, reservedUsd: 0.6667, usedUp: false };
+const BUDGET = {
+  monthlyBudget: 25,
+  spent: 3.2,
+  reserved: 0.6667,
+  currency: 'USD',
+  usedUp: false,
+};
 
 const REPO = {
   id: 1,
@@ -19,22 +25,26 @@ describe('RepoBudgetSchema', () => {
   });
 
   it('accepts a repository that has spent and reserved nothing, or has used its month up', () => {
-    const untouched = { ...BUDGET, spentUsd: 0, reservedUsd: 0 };
-    const usedUp = { ...BUDGET, spentUsd: 24.9, usedUp: true };
+    const untouched = { ...BUDGET, spent: 0, reserved: 0 };
+    const usedUp = { ...BUDGET, spent: 24.9, usedUp: true };
 
     expect(RepoBudgetSchema.parse(untouched)).toEqual(untouched);
     expect(RepoBudgetSchema.parse(usedUp)).toEqual(usedUp);
   });
 
-  it.each([0, -1, '25', null])('rejects a monthlyBudgetUsd of %s', (monthlyBudgetUsd) => {
-    expect(RepoBudgetSchema.safeParse({ ...BUDGET, monthlyBudgetUsd }).success).toBe(false);
+  it.each([0, -1, '25', null])('rejects a monthlyBudget of %s', (monthlyBudget) => {
+    expect(RepoBudgetSchema.safeParse({ ...BUDGET, monthlyBudget }).success).toBe(false);
   });
 
-  it.each(['spentUsd', 'reservedUsd'])('rejects a negative %s', (field) => {
+  it.each(['EUR', 'usd', null])('rejects a currency of %s', (currency) => {
+    expect(RepoBudgetSchema.safeParse({ ...BUDGET, currency }).success).toBe(false);
+  });
+
+  it.each(['spent', 'reserved'])('rejects a negative %s', (field) => {
     expect(RepoBudgetSchema.safeParse({ ...BUDGET, [field]: -0.01 }).success).toBe(false);
   });
 
-  it.each(['monthlyBudgetUsd', 'spentUsd', 'reservedUsd', 'usedUp'])(
+  it.each(['monthlyBudget', 'spent', 'reserved', 'currency', 'usedUp'])(
     'rejects a budget without %s',
     (field) => {
       const rest: Record<string, unknown> = { ...BUDGET };

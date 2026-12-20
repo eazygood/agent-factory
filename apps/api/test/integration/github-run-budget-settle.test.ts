@@ -20,13 +20,13 @@ import {
 } from '../support/session-loop-fixtures.ts';
 import {
   closedWith,
-  FIRST_SHARE_USD,
+  FIRST_SHARE,
   scriptedModelAccess,
 } from '../support/session-budget-fixtures.ts';
 
 const SHARE_PRECISION_DIGITS = 4;
-const FIRST_COST_USD = 0.3;
-const SECOND_COST_USD = 0.2;
+const FIRST_COST = 0.3;
+const SECOND_COST = 0.2;
 const TAKEN_OVER_WORKER = 'headless-taken-over';
 
 describe('the run pipeline settles every reservation exactly once', () => {
@@ -37,7 +37,7 @@ describe('the run pipeline settles every reservation exactly once', () => {
 
   it('two sessions are each charged what they cost, and nothing stays reserved', async () => {
     const modelAccess = scriptedModelAccess({
-      closes: [closedWith({ costUsd: FIRST_COST_USD }), closedWith({ costUsd: SECOND_COST_USD })],
+      closes: [closedWith({ cost: FIRST_COST }), closedWith({ cost: SECOND_COST })],
     });
     const { claim, run } = await runScenario({
       db,
@@ -46,10 +46,10 @@ describe('the run pipeline settles every reservation exactly once', () => {
     const { run: runBudget, repo } = await budgetOf({ claim });
 
     expect(run?.status).toBe('succeeded');
-    expect(runBudget.chargedUsd).toBeCloseTo(FIRST_COST_USD + SECOND_COST_USD);
+    expect(runBudget.charged).toBeCloseTo(FIRST_COST + SECOND_COST);
     expect(runBudget.reservation).toBeNull();
-    expect(repo.budgetSpentUsd).toBeCloseTo(FIRST_COST_USD + SECOND_COST_USD);
-    expect(repo.budgetReservedUsd).toBe(0);
+    expect(repo.budgetSpent).toBeCloseTo(FIRST_COST + SECOND_COST);
+    expect(repo.budgetReserved).toBe(0);
   });
 
   it('a session whose model access never opened is charged nothing', async () => {
@@ -60,8 +60,8 @@ describe('the run pipeline settles every reservation exactly once', () => {
 
     expect(briefs).toHaveLength(0);
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.gaveUp]);
-    expect(run).toMatchObject({ chargedUsd: 0, reservation: null });
-    expect(repo).toMatchObject({ budgetSpentUsd: 0, budgetReservedUsd: 0 });
+    expect(run).toMatchObject({ charged: 0, reservation: null });
+    expect(repo).toMatchObject({ budgetSpent: 0, budgetReserved: 0 });
   });
 
   it('a session whose close failed is charged its whole reservation', async () => {
@@ -70,10 +70,10 @@ describe('the run pipeline settles every reservation exactly once', () => {
     const { run: runBudget, repo } = await budgetOf({ claim });
 
     expect(run?.status).toBe('succeeded');
-    expect(runBudget.chargedUsd).toBeCloseTo(FIRST_SHARE_USD, SHARE_PRECISION_DIGITS);
+    expect(runBudget.charged).toBeCloseTo(FIRST_SHARE, SHARE_PRECISION_DIGITS);
     expect(runBudget.reservation).toBeNull();
-    expect(repo.budgetSpentUsd).toBe(runBudget.chargedUsd);
-    expect(repo.budgetReservedUsd).toBe(0);
+    expect(repo.budgetSpent).toBe(runBudget.charged);
+    expect(repo.budgetReserved).toBe(0);
   });
 
   it('an agent that throws is charged what its session cost', async () => {
@@ -88,14 +88,14 @@ describe('the run pipeline settles every reservation exactly once', () => {
       },
     });
     const modelAccess = scriptedModelAccess({
-      closes: [closedWith({ costUsd: FIRST_COST_USD }), closedWith({ costUsd: SECOND_COST_USD })],
+      closes: [closedWith({ cost: FIRST_COST }), closedWith({ cost: SECOND_COST })],
     });
     const { claim } = await runScenario({ db, agent, ports: { modelAccess } });
     const { run, repo } = await budgetOf({ claim });
 
-    expect(run.chargedUsd).toBeCloseTo(FIRST_COST_USD + SECOND_COST_USD);
+    expect(run.charged).toBeCloseTo(FIRST_COST + SECOND_COST);
     expect(run.reservation).toBeNull();
-    expect(repo.budgetReservedUsd).toBe(0);
+    expect(repo.budgetReserved).toBe(0);
   });
 
   it('a lease lost after the reserve leaves the reservation to the sweep, and the agent never runs', async () => {
@@ -122,9 +122,9 @@ describe('the run pipeline settles every reservation exactly once', () => {
 
     const { run, repo } = await budgetOf({ claim });
 
-    expect(run.chargedUsd).toBe(0);
+    expect(run.charged).toBe(0);
     expect(run.reservation).not.toBeNull();
-    expect(repo.budgetReservedUsd).toBe(run.reservation?.reservedUsd);
-    expect(repo.budgetSpentUsd).toBe(0);
+    expect(repo.budgetReserved).toBe(run.reservation?.reserved);
+    expect(repo.budgetSpent).toBe(0);
   });
 });

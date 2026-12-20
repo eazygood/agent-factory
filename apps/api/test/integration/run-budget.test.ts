@@ -1,3 +1,4 @@
+import type { Currency } from '@agent-factory/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { SessionReservation } from '../../src/entities/budget.ts';
@@ -10,14 +11,16 @@ import {
   startHeadlessRun,
 } from '../support/run-lease-fixtures.ts';
 
-const FIRST_CAP_USD = 2;
-const LATER_CAP_USD = 5;
-const RESERVED_USD = 0.5;
-const CHARGE_USD = 0.05;
+const FIRST_CAP = 2;
+const LATER_CAP = 5;
+const RESERVED = 0.5;
+const CHARGE = 0.05;
 const BUDGET_MONTH = '2026-12';
+const USD: Currency = 'USD';
+const OTHER_CURRENCY = 'EUR' as Currency;
 
 const RESERVATION: SessionReservation = {
-  reservedUsd: RESERVED_USD,
+  reserved: RESERVED,
   month: BUDGET_MONTH,
   limitedBy: 'run_cap',
 };
@@ -42,22 +45,42 @@ describe('run budget writes', () => {
   it('snapshot keeps the first cap', async () => {
     const lease = await owner();
 
-    const first = await runManager.snapshotRunCap({ ...lease, capUsd: FIRST_CAP_USD });
-    const second = await runManager.snapshotRunCap({ ...lease, capUsd: LATER_CAP_USD });
+    const first = await runManager.snapshotRunCap({ ...lease, cap: FIRST_CAP, currency: USD });
+    const second = await runManager.snapshotRunCap({ ...lease, cap: LATER_CAP, currency: USD });
 
-    expect(first?.budget.capUsd).toBe(FIRST_CAP_USD);
-    expect(second?.budget.capUsd).toBe(FIRST_CAP_USD);
-    expect((await runManager.findOne({ db, runId: lease.runId }))?.budget.capUsd).toBe(
-      FIRST_CAP_USD,
-    );
+    expect(first?.budget.cap).toBe(FIRST_CAP);
+    expect(second?.budget.cap).toBe(FIRST_CAP);
+    expect((await runManager.findOne({ db, runId: lease.runId }))?.budget.cap).toBe(FIRST_CAP);
+  });
+
+  // Only USD passes the check today, so a second stamp in another currency is never allowed to
+  // reach the column: were it written, the check would refuse it and fail this test.
+  it('keeps the currency stamped with the cap when a later snapshot names another', async () => {
+    const lease = await owner();
+
+    const first = await runManager.snapshotRunCap({
+      ...lease,
+      db,
+      cap: FIRST_CAP,
+      currency: USD,
+    });
+    const second = await runManager.snapshotRunCap({
+      ...lease,
+      db,
+      cap: LATER_CAP,
+      currency: OTHER_CURRENCY,
+    });
+
+    expect([first?.currency, second?.currency]).toEqual([USD, USD]);
+    expect(second?.budget.cap).toBe(FIRST_CAP);
   });
 
   it('a run starts with no cap, nothing charged and no reservation', async () => {
     const lease = await owner();
 
     expect((await runManager.findOne({ db, runId: lease.runId }))?.budget).toEqual({
-      capUsd: null,
-      chargedUsd: 0,
+      cap: null,
+      charged: 0,
       reservation: null,
     });
   });
@@ -68,11 +91,11 @@ describe('run budget writes', () => {
     const reserved = await runManager.recordReservation({ ...lease, reservation: RESERVATION });
 
     expect(reserved?.budget.reservation).toEqual(RESERVATION);
-    expect(reserved?.budget.chargedUsd).toBe(0);
+    expect(reserved?.budget.charged).toBe(0);
 
-    const charged = await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD });
+    const charged = await runManager.recordCharge({ ...lease, charge: CHARGE });
 
-    expect(charged?.budget.chargedUsd).toBe(CHARGE_USD);
+    expect(charged?.budget.charged).toBe(CHARGE);
     expect(charged?.budget.reservation).toBeNull();
     expect(await runManager.findOne({ db, runId: lease.runId })).toEqual(charged);
   });
@@ -81,18 +104,18 @@ describe('run budget writes', () => {
     const lease = await owner();
 
     await runManager.recordReservation({ ...lease, reservation: RESERVATION });
-    await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD });
+    await runManager.recordCharge({ ...lease, charge: CHARGE });
     await runManager.recordReservation({ ...lease, reservation: RESERVATION });
-    const charged = await runManager.recordCharge({ ...lease, chargeUsd: RESERVED_USD });
+    const charged = await runManager.recordCharge({ ...lease, charge: RESERVED });
 
-    expect(charged?.budget.chargedUsd).toBe(CHARGE_USD + RESERVED_USD);
+    expect(charged?.budget.charged).toBe(CHARGE + RESERVED);
   });
 
   it('a charge with no open reservation writes nothing', async () => {
     const lease = await owner();
     const before = await readRunRow({ db, runId: lease.runId });
 
-    expect(await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD })).toBeNull();
+    expect(await runManager.recordCharge({ ...lease, charge: CHARGE })).toBeNull();
     expect(await readRunRow({ db, runId: lease.runId })).toEqual(before);
   });
 
@@ -101,11 +124,13 @@ describe('run budget writes', () => {
     const before = await readRunRow({ db, runId: lease.runId });
     const stranger = { ...lease, workerId: OTHER_WORKER };
 
-    expect(await runManager.snapshotRunCap({ ...stranger, capUsd: FIRST_CAP_USD })).toBeNull();
+    expect(
+      await runManager.snapshotRunCap({ ...stranger, cap: FIRST_CAP, currency: USD }),
+    ).toBeNull();
     expect(
       await runManager.recordReservation({ ...stranger, reservation: RESERVATION }),
     ).toBeNull();
-    expect(await runManager.recordCharge({ ...stranger, chargeUsd: CHARGE_USD })).toBeNull();
+    expect(await runManager.recordCharge({ ...stranger, charge: CHARGE })).toBeNull();
     expect(await readRunRow({ db, runId: lease.runId })).toEqual(before);
   });
 
@@ -115,8 +140,8 @@ describe('run budget writes', () => {
     await runManager.updateOne({ db, runId: lease.runId, status: 'failed' });
     const before = await readRunRow({ db, runId: lease.runId });
 
-    expect(await runManager.snapshotRunCap({ ...lease, capUsd: FIRST_CAP_USD })).toBeNull();
-    expect(await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD })).toBeNull();
+    expect(await runManager.snapshotRunCap({ ...lease, cap: FIRST_CAP, currency: USD })).toBeNull();
+    expect(await runManager.recordCharge({ ...lease, charge: CHARGE })).toBeNull();
     expect(await readRunRow({ db, runId: lease.runId })).toEqual(before);
   });
 
@@ -126,23 +151,21 @@ describe('run budget writes', () => {
 
       const charged = await runManager.chargeExpiredReservation({ db, runId: lease.runId });
 
-      expect(charged?.budget.chargedUsd).toBe(RESERVED_USD);
+      expect(charged?.budget.charged).toBe(RESERVED);
       expect(charged?.budget.reservation).toBeNull();
       expect(await runManager.chargeExpiredReservation({ db, runId: lease.runId })).toBeNull();
-      expect((await runManager.findOne({ db, runId: lease.runId }))?.budget.chargedUsd).toBe(
-        RESERVED_USD,
-      );
+      expect((await runManager.findOne({ db, runId: lease.runId }))?.budget.charged).toBe(RESERVED);
     });
 
     it('adds to what the run was already charged', async () => {
       const lease = await reservedOwner();
 
-      await runManager.recordCharge({ ...lease, chargeUsd: CHARGE_USD });
+      await runManager.recordCharge({ ...lease, charge: CHARGE });
       await runManager.recordReservation({ ...lease, reservation: RESERVATION });
 
       const charged = await runManager.chargeExpiredReservation({ db, runId: lease.runId });
 
-      expect(charged?.budget.chargedUsd).toBe(CHARGE_USD + RESERVED_USD);
+      expect(charged?.budget.charged).toBe(CHARGE + RESERVED);
     });
 
     it('returns null for a run with no open reservation', async () => {

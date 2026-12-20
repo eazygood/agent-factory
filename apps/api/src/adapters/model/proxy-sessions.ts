@@ -15,7 +15,7 @@ import { meteredCall } from './proxy-metered-call.ts';
 
 type Session = {
   standIn: string;
-  allowanceUsd: number;
+  allowance: number;
   // Set once a call's cost reaches the allowance or could not be read, and never cleared.
   spent: boolean;
   // The first reason the proxy turned a call away; null while it has turned none.
@@ -34,12 +34,12 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
 
   const open = ({
     runId,
-    allowanceUsd,
+    allowance,
     onUsage,
     onCall,
   }: {
     runId: number;
-    allowanceUsd: number;
+    allowance: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }): string => {
@@ -51,8 +51,8 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
 
     sessions.set(runId, {
       standIn,
-      allowanceUsd,
-      spent: allowanceUsd <= 0,
+      allowance,
+      spent: allowance <= 0,
       refusal: null,
       onUsage,
       onCall,
@@ -132,7 +132,7 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     session.spent ||= isAllowanceSpent({
       usage: session.usage,
       call,
-      allowanceUsd: session.allowanceUsd,
+      allowance: session.allowance,
     });
 
     try {
@@ -160,12 +160,12 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
   };
 
   // Zero once spent, and for a session that is gone: a call it cannot meter is not sent.
-  const remainingUsdFor = ({ runId }: { runId: number }): number => {
+  const remainingFor = ({ runId }: { runId: number }): number => {
     const session = sessions.get(runId);
 
     return session === undefined || session.spent
       ? 0
-      : Math.max(session.allowanceUsd - (session.usage.costUsd ?? session.allowanceUsd), 0);
+      : Math.max(session.allowance - (session.usage.cost ?? session.allowance), 0);
   };
 
   const markRefused = ({ runId, refusal }: { runId: number; refusal: SessionRefusal }): void => {
@@ -196,5 +196,5 @@ export const createProxySessions = ({ logger }: { logger: Logger }) => {
     await Promise.all([...sessions.keys()].map((runId) => close({ runId })));
   };
 
-  return { open, authenticate, begin, end, record, remainingUsdFor, markRefused, close, closeAll };
+  return { open, authenticate, begin, end, record, remainingFor, markRefused, close, closeAll };
 };

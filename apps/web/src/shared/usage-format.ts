@@ -1,12 +1,13 @@
+import type { Currency } from '@agent-factory/contracts';
+
 const TOKENS_PER_THOUSAND = 1_000;
 const TOKENS_PER_MILLION = 1_000_000;
 const MILLION_DECIMALS = 1;
-const CENT_USD = 0.01;
+const CENT = 0.01;
 const CENT_DECIMALS = 2;
 const SUB_CENT_DECIMALS = 4;
-const SUB_CENT_STEP_USD = 10 ** -SUB_CENT_DECIMALS;
-const USD_LOCALE = 'en-US';
-const USD_CURRENCY = 'USD';
+const SUB_CENT_STEP = 10 ** -SUB_CENT_DECIMALS;
+const MONEY_LOCALE = 'en-US';
 
 export const formatTokens = ({ tokens }: { tokens: number }) => {
   if (tokens < TOKENS_PER_THOUSAND) {
@@ -24,26 +25,33 @@ export const formatTokens = ({ tokens }: { tokens: number }) => {
   return `${Number((tokens / TOKENS_PER_MILLION).toFixed(MILLION_DECIMALS))}M`;
 };
 
-const usdFormat = ({ decimals }: { decimals: number }) =>
-  new Intl.NumberFormat(USD_LOCALE, {
+type MoneyFormats = { cent: Intl.NumberFormat; subCent: Intl.NumberFormat };
+
+const moneyFormat = ({ currency, decimals }: { currency: Currency; decimals: number }) =>
+  new Intl.NumberFormat(MONEY_LOCALE, {
     style: 'currency',
-    currency: USD_CURRENCY,
+    currency,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
 
-const CENT_FORMAT = usdFormat({ decimals: CENT_DECIMALS });
-const SUB_CENT_FORMAT = usdFormat({ decimals: SUB_CENT_DECIMALS });
+const formatsOf = ({ currency }: { currency: Currency }): MoneyFormats => ({
+  cent: moneyFormat({ currency, decimals: CENT_DECIMALS }),
+  subCent: moneyFormat({ currency, decimals: SUB_CENT_DECIMALS }),
+});
 
-export const formatUsd = ({ usd }: { usd: number }) => {
-  if (usd === 0 || usd >= CENT_USD) {
-    return CENT_FORMAT.format(usd);
+// Keyed by the contract's currencies, so a new one is a type error here until it has formats.
+const MONEY_FORMATS: Record<Currency, MoneyFormats> = { USD: formatsOf({ currency: 'USD' }) };
+
+export const formatMoney = ({ amount, currency }: { amount: number; currency: Currency }) => {
+  const { cent, subCent } = MONEY_FORMATS[currency];
+
+  if (amount === 0 || amount >= CENT) {
+    return cent.format(amount);
   }
 
-  const formatted = SUB_CENT_FORMAT.format(usd);
+  const formatted = subCent.format(amount);
 
   // A real cost that rounds to nothing must not read as free.
-  return formatted === SUB_CENT_FORMAT.format(0)
-    ? `<${SUB_CENT_FORMAT.format(SUB_CENT_STEP_USD)}`
-    : formatted;
+  return formatted === subCent.format(0) ? `<${subCent.format(SUB_CENT_STEP)}` : formatted;
 };

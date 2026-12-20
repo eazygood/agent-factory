@@ -12,9 +12,9 @@ const MODEL = 'claude-sonnet-5-5';
 const OVER_LARGE_MAX_TOKENS = 64_000;
 const SMALL_MAX_TOKENS = 4_096;
 const OVER_LARGE_BUDGET_TOKENS = 40_000;
-const ROOMY_REMAINING_USD = 1_000;
-const FIVE_THOUSAND_TOKENS_USD = 0.05;
-const ONE_THOUSAND_TOKENS_USD = 0.01;
+const ROOMY_REMAINING = 1_000;
+const FIVE_THOUSAND_TOKENS_COST = 0.05;
+const ONE_THOUSAND_TOKENS_COST = 0.01;
 
 afterEach(stopHarnesses);
 
@@ -102,13 +102,8 @@ describe('model proxy body policy', () => {
 });
 
 describe('applyBodyPolicy', () => {
-  const decide = ({
-    body,
-    remainingUsd = ROOMY_REMAINING_USD,
-  }: {
-    body: string;
-    remainingUsd?: number;
-  }) => applyBodyPolicy({ body: Buffer.from(body), remainingUsd });
+  const decide = ({ body, remaining = ROOMY_REMAINING }: { body: string; remaining?: number }) =>
+    applyBodyPolicy({ body: Buffer.from(body), remaining });
   const forwardedJson = ({ policy }: { policy: ReturnType<typeof decide> }) =>
     policy.kind === 'forward'
       ? (JSON.parse(policy.body.toString()) as Record<string, unknown>)
@@ -147,13 +142,13 @@ describe('applyBodyPolicy', () => {
     const body = JSON.stringify({ model: MODEL, max_tokens: 16_000, messages: [] });
 
     expect(
-      forwardedJson({ policy: decide({ body, remainingUsd: FIVE_THOUSAND_TOKENS_USD }) }),
+      forwardedJson({ policy: decide({ body, remaining: FIVE_THOUSAND_TOKENS_COST }) }),
     ).toMatchObject({ max_tokens: 5_000 });
   });
 
   it('leaves a max_tokens the remaining allowance can pay for byte-identical', () => {
     const body = `{ "model": "${MODEL}", "max_tokens": 4000 ,"messages":[] }`;
-    const policy = decide({ body, remainingUsd: FIVE_THOUSAND_TOKENS_USD });
+    const policy = decide({ body, remaining: FIVE_THOUSAND_TOKENS_COST });
 
     expect(policy.kind === 'forward' && policy.body.toString()).toBe(body);
   });
@@ -164,7 +159,7 @@ describe('applyBodyPolicy', () => {
       max_tokens: 16_000,
       thinking: { type: 'enabled', budget_tokens: 12_000 },
     });
-    const policy = decide({ body, remainingUsd: FIVE_THOUSAND_TOKENS_USD });
+    const policy = decide({ body, remaining: FIVE_THOUSAND_TOKENS_COST });
 
     expect(forwardedJson({ policy })).toMatchObject({
       max_tokens: 5_000,
@@ -175,7 +170,7 @@ describe('applyBodyPolicy', () => {
   it('prices the output at the dearest rate the model can charge', () => {
     // Haiku 5.5 charges $0.50 per million output tokens, and $2.50 once the prompt is large.
     const body = JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 32_000 });
-    const policy = decide({ body, remainingUsd: FIVE_THOUSAND_TOKENS_USD });
+    const policy = decide({ body, remaining: FIVE_THOUSAND_TOKENS_COST });
 
     expect(forwardedJson({ policy })).toMatchObject({ max_tokens: 20_000 });
   });
@@ -183,7 +178,7 @@ describe('applyBodyPolicy', () => {
   it('refuses a call whose ask the remaining allowance cannot pay a useful reply for', () => {
     const body = JSON.stringify({ model: MODEL, max_tokens: 16_000 });
 
-    expect(decide({ body, remainingUsd: ONE_THOUSAND_TOKENS_USD })).toEqual({
+    expect(decide({ body, remaining: ONE_THOUSAND_TOKENS_COST })).toEqual({
       kind: 'refuse',
       reason: 'allowance_spent',
     });
@@ -192,7 +187,7 @@ describe('applyBodyPolicy', () => {
   it('lets a small ask through when it is all the remaining allowance has to pay', () => {
     const body = JSON.stringify({ model: MODEL, max_tokens: 500 });
 
-    expect(decide({ body, remainingUsd: ONE_THOUSAND_TOKENS_USD })).toMatchObject({
+    expect(decide({ body, remaining: ONE_THOUSAND_TOKENS_COST })).toMatchObject({
       kind: 'forward',
     });
   });

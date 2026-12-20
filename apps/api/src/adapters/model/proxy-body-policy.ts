@@ -1,4 +1,4 @@
-import { maxOutputUsdPerToken } from '../../entities/model-prices.ts';
+import { maxOutputPricePerToken } from '../../entities/model-prices.ts';
 import {
   MAX_OUTPUT_TOKENS_PER_CALL,
   MIN_AFFORDABLE_OUTPUT_TOKENS,
@@ -60,10 +60,10 @@ const fitThinkingBudget = ({
 // dearest rate, so a call cannot overshoot by its whole output; its prompt is not bounded here.
 export const applyBodyPolicy = ({
   body,
-  remainingUsd,
+  remaining,
 }: {
   body: Buffer;
-  remainingUsd: number;
+  remaining: number;
 }): BodyPolicy => {
   const request = parseObject({ body });
 
@@ -71,9 +71,9 @@ export const applyBodyPolicy = ({
     return { kind: 'refuse', reason: 'unreadable_request' };
   }
 
-  const outputUsdPerToken = maxOutputUsdPerToken({ model: request.model });
+  const outputPricePerToken = maxOutputPricePerToken({ model: request.model });
 
-  if (outputUsdPerToken === null) {
+  if (outputPricePerToken === null) {
     return { kind: 'refuse', reason: 'unpriced_model' };
   }
 
@@ -83,7 +83,7 @@ export const applyBodyPolicy = ({
     return { kind: 'refuse', reason: 'unreadable_request' };
   }
 
-  const affordableTokens = Math.floor(remainingUsd / outputUsdPerToken);
+  const affordableTokens = Math.floor(remaining / outputPricePerToken);
 
   if (affordableTokens < Math.min(askedTokens, MIN_AFFORDABLE_OUTPUT_TOKENS)) {
     return { kind: 'refuse', reason: 'allowance_spent' };

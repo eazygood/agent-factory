@@ -17,7 +17,7 @@ export type ModelProxy = {
   start: () => Promise<void>;
   openSession: (input: {
     runId: number;
-    allowanceUsd: number;
+    allowance: number;
     onUsage: (usage: ModelUsage) => void;
     onCall: (call: MeteredCall) => void;
   }) => ProxySession;
