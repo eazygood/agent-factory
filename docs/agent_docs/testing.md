@@ -1377,9 +1377,10 @@ dashboard's link as Langfuse's web page draws them.
 
 The budget tests stand in for Claude Code, Docker and the provider (see
 [Budget tests](#budget-tests)). This list is what they cannot prove, so run it with the owner against
-the private test repo before trusting the limits. **Result: run once on 2026-12-18, from a shell
-rather than at a browser; see [Result of the first run](#result-of-the-first-run).** The
-expectations below are what the code and its tests say should happen, and that section says where
+the private test repo before trusting the limits. **Result: run on 2026-12-18, from a shell
+rather than at a browser ([first run](#result-of-the-first-run)), and again on 2026-12-20 on the
+schema with currencies, with the board seen in a headless Chrome
+([second run](#result-of-the-second-run)).** The expectations below are what the code and its tests say should happen, and that section says where
 the real run differed.
 
 Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test repo
@@ -1499,10 +1500,58 @@ of $0.50 this run` meter and its fixed reason, and the "Try again" button. Not s
   "Try again" has run only through its API, never as a click.
 - **Not run:** the two cases in item 5 below.
 
+### Result of the second run
+
+Run on 2026-12-20 against the private test repo with `claude-sonnet-5-5` and the Anthropic key, on
+the schema as it is now: `currency` beside every amount, and the columns named `run_cap`,
+`budget_charged`, `budget_reserved`, `budget_reserved_month`, `budget_limited_by` and `cost`. The
+database was a fresh copy of the dev one, which had never run the budgets migration, so
+`pnpm db:migrate` applied both new ones. One worker (`headless-a`), webhooks through smee, the board
+in a headless Chrome (Playwright was not usable here). About $0.72 of real spend in all. The run
+cap was $0.25 for steps 3 to 5, the cap in step 6 was $0.50 to bound the spend, and the figures
+below are read from the rows.
+
+| Step | What was seen                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2    | `--run-cap 0.25` printed `Run cap: $0.25` and `Monthly budget: $25.00 (default)`. `0.20` was refused with `Too small: expected number to be >=0.25`, `101` with `Too big: expected number to be <=100`, and `abc` with `Expected an amount such as 2.50, or default`. All three exited 1 and the stored cap stayed $0.25.                                                                                                                       |
+| 3    | Issue #33 (one function) finished in one session: run 20018, $0.060342, pull request opened, three model calls, none unknown, and no refused call or 4xx in its log. Issue #35 finished under the cap too: run 20019, $0.137163. **Neither is the stop.** Issue #37 (six modules and exhaustive tests) was the one that hit it.                                                                                                                 |
+| 4    | Run 20020 (issue #37), cap $0.25. Timeline: `Agent session 1`, `Agent session 1 ended: The session reached its share of the run's spending limit`, then `Too little of the run's $0.25 spending limit is left for another session`. No session 2 event, no pull request, no agent text. Failed, and "Try again" appeared. While it ran: `run_cap` 0.25, `budget_reserved` 0.25, `budget_reserved_month` 2026-12, `budget_limited_by` `run_cap`. |
+| 5    | `budget_charged` equal to `cost`, $0.267760: **$0.0178 past the $0.25 allowance** (7.1 percent). Reservation columns null and the repo's reserved figure 0 after the settle. The repo's `budget_spent`, $0.718488, is exactly the four runs' charges added (0.060342 + 0.137163 + 0.267760 + 0.253223).                                                                                                                                         |
+| 6    | **Differed:** the cap was $0.50, not the default $2, and "Try again" was the dashboard's request sent with `curl` (`POST /api/tickets/:id/retry`, with the dashboard's `Origin` header), not a click. Run 20021 snapshotted $0.50 and its meter started at $0. It stopped at $0.253223, **$0.0032 past** its $0.25 allowance, with `Too little of the run's $0.50 spending limit is left for another session`.                                  |
+| 7    | `--monthly-budget 0.82` over a spend of $0.718488: the API showed the repo `usedUp` with `currency: USD`. Run 20022 was claimed and failed with `The repository's monthly budget is used up`, charged $0, and no `agent-factory-agent` container showed in any `docker ps` sample and no session start event was written.                                                                                                                       |
+| 8    | `--run-cap default --monthly-budget default` printed `$2.00 (default)` and `$25.00 (default)`, and both overrides are null again.                                                                                                                                                                                                                                                                                                               |
+
+What the run showed, and what is still open:
+
+- **The session count over-counted a refused session.** The cards of runs 20020 and 20021 read `2 of
+3 sessions` though session 2 never started, and the used-up run 20022 read `1 of 3` though no
+  agent ran. The slot is counted before the reserve, so a refused reserve left it counted.
+  **Fixed since:** a refused reserve gives the slot back with a fenced decrement
+  (`releaseSessionFenced`), so `sessions_started` is the number of sessions that ran. Two
+  integration tests pin it, and the fence and the floor at zero have their own.
+- **The overshoot is smaller after the clamp.** $0.0178 and $0.0032 against $0.0214 before it, on
+  the same $0.25 allowance. Two samples, not a bound: a call's input is still not bounded.
+- **The clamp and the unreadable-body rule did not break real traffic.** Run 20018 logged no 4xx
+  and no refused call, and its charge equals Claude Code's own `total_cost_usd` (about $0.0603419).
+  That is Claude Code's figure and not the provider's usage page, so the comparison with the bill
+  is still open.
+- **A run still ends with money left.** Run 20021 stopped with $0.25 of its $0.50 cap unspent,
+  but the message now says too little is left for another session, which is what happened.
+- **The board in a browser** was seen after the runs ended: the strip reading `$0.47 of $25.00`,
+  then `$0.72 of $0.82 · used up` with a red bar, the cards `$0.06 of $2.00 this run`, `$0.14 of
+$0.25` and `$0.27 of $0.25` (the last with a red bar), and the ticket page's Runs table with
+  `$0.25` and `$0.27` marked exact, the refused run reading "No usage yet", and a timeline of
+  fixed messages only. Not seen: the "near" colour, or a meter moving while a session runs.
+- **The repair loop still has not run for real.** Session 2 never started an agent in any run,
+  and "Try again" has still only run through its request, never as a click.
+- **Not run:** the two cases in item 5 below.
+- **The worker logged `trace export failed`.** The `LANGFUSE_*` variables were set and the tracing
+  profile was not running; it is not fatal and not about the budgets.
+
 ### What only the real thing can show
 
-None of these is covered by a test. The first run answered items 1 and 2 and part of item 4; items
-3 and 5 are still open (see its result above).
+None of these is covered by a test. The two runs answered items 1 and 2 and part of item 4; items 3 and 5
+are still open (see their results above).
 
 1. **Claude Code on a 403.** The proxy refuses a spent session's next call with a 403
    (`allowance_spent`, or `unpriced_model`), because Claude Code is expected not to retry one. If
