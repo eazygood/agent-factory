@@ -1,4 +1,5 @@
 import { EventTypeSchema } from '@agent-factory/contracts';
+import type { EventType } from '@agent-factory/contracts';
 
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
 import type { NewTicketEvent, TicketEvent } from '../entities/event.ts';
@@ -74,6 +75,44 @@ export const findLatestByTicketIds = async ({
     ]);
 
   return rows.map((row) => reverseTransform({ row }));
+};
+
+// clock_timestamp() is the clock that stamped created_at, so an event still inside the settle
+// window waits for a later read, which gives a slow transaction time to commit its older ids.
+const SETTLED_SQL =
+  "created_at <= clock_timestamp() - ?::double precision * interval '1 millisecond'";
+
+export const findManyAfterId = async ({
+  db,
+  afterId,
+  types,
+  settledMs,
+  limit,
+}: {
+  db: DbExecutor;
+  afterId: number;
+  types: EventType[];
+  settledMs: number;
+  limit: number;
+}): Promise<TicketEvent[]> => {
+  const rows = await db<EventRow>(DbTables.Events)
+    .where('id', '>', afterId)
+    .whereIn('type', types)
+    .whereRaw(SETTLED_SQL, [settledMs])
+    .orderBy('id')
+    .limit(limit);
+
+  return rows.map((row) => reverseTransform({ row }));
+};
+
+export const findLatestId = async ({ db }: { db: DbExecutor }): Promise<number | null> => {
+  // max() of an int8 reaches us as a string, and as null on an empty table.
+  const row = await db(DbTables.Events)
+    .max({ latestId: 'id' })
+    .first<{ latestId: number | string | null }>();
+  const latestId = row?.latestId ?? null;
+
+  return latestId === null ? null : Number(latestId);
 };
 
 export const findMany = async ({

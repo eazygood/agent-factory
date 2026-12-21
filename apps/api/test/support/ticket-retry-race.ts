@@ -45,7 +45,9 @@ export const retryTwiceAfterBothReadTheTicket = async ({
   try {
     await lock.raw('LOCK TABLE runs IN SHARE ROW EXCLUSIVE MODE');
     const retries = Promise.all(
-      Array.from({ length: CONCURRENT_RETRIES }, () => retryFailedTicket({ db, ticketId })),
+      Array.from({ length: CONCURRENT_RETRIES }, () =>
+        retryFailedTicket({ db, ticketId, source: 'dashboard' }),
+      ),
     );
 
     await waitUntilBothBlocked({ db });

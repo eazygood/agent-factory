@@ -4,4 +4,7 @@ export const DbTables = {
   Runs: 'runs',
   Events: 'events',
   Deliveries: 'deliveries',
+  TelegramUpdates: 'telegram_updates',
+  TelegramDrafts: 'telegram_drafts',
+  TelegramState: 'telegram_state',
 } as const;

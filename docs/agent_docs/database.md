@@ -1,6 +1,6 @@
 # Database
 
-Postgres, accessed through knex and `pg`. Five tables. No ORM.
+Postgres, accessed through knex and `pg`. Eight tables. No ORM.
 
 ## Schema
 
@@ -10,6 +10,8 @@ erDiagram
     tickets ||--o{ runs : has
     tickets ||--o{ events : has
     runs ||--o{ events : "may have"
+    repos ||--o{ telegram_drafts : has
+    repos |o--o| telegram_state : "selected repo"
 
     repos {
         serial id PK
@@ -89,9 +91,32 @@ erDiagram
         varchar action "nullable"
         timestamptz received_at
     }
+    telegram_updates {
+        bigint update_id PK "Telegram's update_id"
+        timestamptz received_at
+    }
+    telegram_drafts {
+        serial id PK
+        int repo_id FK
+        text title
+        text body
+        text status "pending | creating | created | cancelled"
+        int issue_number "nullable, set once the issue exists"
+        timestamptz build_started_at "nullable, set once Start build is pressed"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    telegram_state {
+        smallint id PK "always 1"
+        int selected_repo_id FK "nullable, the /repo choice"
+        bigint notified_event_id "nullable, no foreign key"
+        timestamptz updated_at
+    }
 ```
 
 `deliveries` has no foreign key: it records that a webhook delivery was received, not what became of it.
+`telegram_updates` has none either, for the same reason: it records that an update was handled. The
+three `telegram_*` tables are described in [Telegram tables](#telegram-tables).
 
 The new `repos` columns are the factory's own settings, never read from the target repo, so a PR
 cannot change them. `installation_id`, `status` and `allowed_senders` are written when an
@@ -113,7 +138,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Eight migrations build the schema:
+Nine migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -136,6 +161,9 @@ Eight migrations build the schema:
 - `apps/api/migrations/20261217000002_run_trace_id.ts` adds the nullable `runs.trace_id` and its
   format `CHECK` ([below](#trace-id-on-runs)). It adds no index, no event type and no table, and
   needs no backfill.
+- `apps/api/migrations/20261219000001_telegram.ts` creates `telegram_updates`, `telegram_drafts` and
+  `telegram_state` and seeds the one `telegram_state` row ([below](#telegram-tables)). It adds no
+  column to an existing table and no event type. Its `down` drops the three tables.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -146,7 +174,10 @@ check under its Postgres default name, `<table>_<column>_check`. The event types
 `pull_request_updated` and `pull_request_reopened`, the same way, and the merge conflicts
 migration adds `pull_request_conflicted` and `pull_request_conflicts_cleared`. The order of the
 values in
-`packages/contracts/src/workflow.ts` matches the checks as the latest migration leaves them.
+`packages/contracts/src/workflow.ts` matches the checks as the latest migration leaves them. The one
+exception is `telegram_drafts.status`: it is `text` with a `CHECK` that the migration declares with
+`checkIn`, and the bot's own zod schema (`entities/telegram-draft.ts`) is its list, since no web
+contract reads it.
 
 ## Why each constraint exists
 
@@ -165,6 +196,13 @@ values in
 | `runs.pushed_commits` append-only                                                 | The foreign-commit check treats a commit on the branch as the factory's only if some run of the ticket recorded it. See below.                                                                                        |
 | `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                                                      |
 | `runs_trace_id_format` `CHECK` on `trace_id`                                      | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).     |
+| `telegram_updates.update_id` primary key                                          | Telegram can deliver an update twice. The insert's `ON CONFLICT DO NOTHING` says whether this is the first time; no code reads first, so the bot handles an update at most once even if two reads race.               |
+| `telegram_drafts.status` `CHECK` in `pending`, `creating`, `created`, `cancelled` | The four states of one draft. Each move is a conditional `UPDATE ... WHERE status = <from>`, so of several presses racing for the same move one gets the row back. See [Telegram tables](#telegram-tables).           |
+| `telegram_drafts.build_started_at`                                                | Marks that Start build was pressed. One conditional update sets it, so a second press cannot add the label twice; a refused label clears it so the owner can press again.                                             |
+| `telegram_drafts.repo_id` `ON DELETE CASCADE`                                     | A draft belongs to one repo and is meaningless without it.                                                                                                                                                            |
+| `telegram_state_single_row` `CHECK (id = 1)`                                      | The bot has one set of settings and one notification cursor, so the table can hold only one row. The migration seeds it, and the repository writes it as an upsert.                                                   |
+| `telegram_state.selected_repo_id` `ON DELETE SET NULL`                            | Deleting the repo the owner chose leaves "no repo chosen", not a dangling id and not a deleted state row (and so not a lost cursor).                                                                                  |
+| `telegram_state.notified_event_id`, no foreign key                                | It is a position in the event log, not a reference to a row that must stay. Null means the bot never started, `0` means it started with no event yet. See [Telegram tables](#telegram-tables).                        |
 
 Every time column is `timestamptz`. `pg` parses it into a correct JS `Date`.
 
@@ -325,16 +363,87 @@ that sets `status = 'running'` and `worker_id`, so a traced claim never returns 
 The id never changes after the first traced claim, and no fenced write touches it: the claim is its
 only writer.
 
+## Telegram tables
+
+The [Telegram bot](architecture.md#telegram) keeps three small tables. None of them is read by the
+API or the dashboard; the bot process is their only user. Its token and the owner's Telegram id are
+configuration and are never stored.
+
+| Table              | What it holds                                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `telegram_updates` | The `update_id` of every update the bot accepted from the owner, and when. It is the dedupe.                                            |
+| `telegram_drafts`  | One row per issue the owner is writing: repo, title, body, status, the issue number once it exists and when Start build was pressed.    |
+| `telegram_state`   | One row. `selected_repo_id` is the repo `/repo` chose. `notified_event_id` is the id of the last event the bot has finished telling of. |
+
+**Updates.** Telegram's `update_id` is the identity, so it is the primary key, and
+`telegram-update-repository.createOne` is `INSERT ... ON CONFLICT DO NOTHING RETURNING`: a row back
+means this caller handled it first. The row is written before the update is handled, so a crash
+loses an update instead of handling it twice. Only updates from the owner's private chat reach the
+table; everything else is ignored without a write.
+
+**Drafts.** A draft is `pending` until the owner presses Create issue. Every move is one
+conditional statement, `updateOneStatus`:
+`UPDATE ... WHERE id = ? AND status = <from> RETURNING *`.
+
+| Move                     | When                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `pending` to `creating`  | Create issue was pressed: the claim. A second press gets no row and does nothing.  |
+| `creating` to `pending`  | GitHub refused the write (a 4xx): nothing was created, so the owner may try again. |
+| `creating` to `created`  | GitHub answered with the issue; `issue_number` is written in the same statement.   |
+| `pending` to `cancelled` | Cancel was pressed.                                                                |
+
+A write whose outcome is unknown (a timeout, a 5xx, a dropped connection) leaves the draft in
+`creating` on purpose. The issue may exist, and a second Create issue could open a duplicate, so
+the bot tells the owner to check GitHub and never retries by itself. `build_started_at` follows the
+same rule: `updateOneBuildStarted` sets it only on a `created` draft that has none and clears it
+only on one that has it, so one press adds the label; a refusal clears the mark and an unknown
+outcome keeps it.
+
+**State.** `telegram-state-repository.updateOne` is an upsert on `id = 1` that writes only the
+fields the patch carries, so choosing a repo never touches the cursor and moving the cursor never
+touches the choice. `findOne` reads a missing row as two nulls rather than failing, and the
+cursor's meaning depends on telling the nulls apart:
+
+- `notified_event_id` null: the bot has never started. The first start reads
+  `event-repository.findLatestId`, stores it (or `0` when no event exists) and notifies nothing, so
+  history is never replayed.
+- `notified_event_id = 0`: the bot started and found no event. Every later event is new.
+- Otherwise the id of the last event the bot attempted to tell of. It is written after each event's
+  send attempt, so a send that fails is not retried and a restart replays nothing: at most once. A 429
+  is the exception: the batch stops and the cursor stays, because Telegram refused that message.
+
+`notified_event_id` is `int8`, so it comes back as a string and the repository converts it with
+`Number()`, as it does `max(id)` in `findLatestId`.
+
+**Retention.** The bot deletes `telegram_updates` rows by `received_at` and `telegram_drafts` rows
+by `created_at` once they are seven days old, whatever the draft's status, and does so every hour
+(`deleteManyOlderThan`). `telegram_state` is never pruned. An update older than that is no longer
+redelivered by Telegram, so the dedupe row has done its work.
+
+**Reading the event log.** The notification loop reads the same `events` table the timeline writes,
+through two more repository functions: `findManyAfterId` (events with `id` above the cursor, of the
+notified types, in id order, at most 50, and only those older than ten seconds by
+`clock_timestamp()`) and `findLatestId`. The settle window exists because `events.id` is assigned
+at insert but a row becomes visible at commit, so a transaction that inserted id 5 and is still
+open can be overtaken by one that committed id 6; reading id 6 first and moving the cursor past 5
+would lose it. Waiting ten seconds before an event counts keeps the cursor behind any such
+transaction.
+
+The integration tests empty every table between tests, which removes the seeded `telegram_state`
+row. That is why `findOne` reads a missing row as two nulls and `updateOne` is an upsert: a missing
+row is "nothing stored", never a failure.
+
 ## Append-only events
 
-`event-repository.ts` exposes `createOne`, `findMany` and `findLatestByTicketIds`: no update, no
-delete. The timeline is the audit trail; correcting it means appending an event. Write events
+`event-repository.ts` exposes `createOne`, `findMany`, `findLatestByTicketIds`, `findManyAfterId`
+and `findLatestId`: no update, no delete. The timeline is the audit trail; correcting it means appending an event. Write events
 through `timeline-manager.recordEvent`, which also bumps the ticket.
 
 ## `int8` comes back as a string
 
-`pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`, and the five token
-columns on `runs`), `numeric` (`runs.cost_usd`), `count()` and `sum()` as strings. Convert with
+`pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`, the five token
+columns on `runs`, `telegram_updates.update_id` and `telegram_state.notified_event_id`), `numeric`
+(`runs.cost_usd`), `count()`, `sum()` and `max()` of a `bigint` as strings. Convert with
 `Number()` in the repository's `reverseTransform` and in test helpers; `run-row.ts` does it for the
 usage columns, and `sumUsageByTicketIds` does it for the sums.
 

@@ -1,3 +1,4 @@
+import type { EventType } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
 import type { NewTicketEvent, TicketEvent } from '../entities/event.ts';
@@ -28,3 +29,23 @@ export const findMany = ({
   db: Knex;
   ticketId: number;
 }): Promise<TicketEvent[]> => eventRepository.findMany({ db, ticketId });
+
+// Events with an id above `afterId`, oldest first, that are at least `settledMs` old.
+export const findManyAfterId = ({
+  db,
+  afterId,
+  types,
+  settledMs,
+  limit,
+}: {
+  db: Knex;
+  afterId: number;
+  types: EventType[];
+  settledMs: number;
+  limit: number;
+}): Promise<TicketEvent[]> =>
+  eventRepository.findManyAfterId({ db, afterId, types, settledMs, limit });
+
+// Null on an empty table. The newest event of any type, settled or not.
+export const findLatestId = ({ db }: { db: Knex }): Promise<number | null> =>
+  eventRepository.findLatestId({ db });

@@ -10,6 +10,7 @@ import {
   omitEmptyHeadlessVars,
 } from './headless.ts';
 import type { HeadlessConfig } from './headless.ts';
+import { GITHUB_APP_SLUG_ENV_SHAPE, appBotLoginOf, omitEmptyTelegramVars } from './telegram.ts';
 import {
   TRACING_ENV_SHAPE,
   addTracingIssues,
@@ -57,6 +58,7 @@ const EnvSchema = z
     SMEE_URL: z.url({ protocol: /^https$/ }).optional(),
     ...HEADLESS_ENV_SHAPE,
     ...TRACING_ENV_SHAPE,
+    ...GITHUB_APP_SLUG_ENV_SHAPE,
   })
   // A secret without an owner (or the reverse) would leave intake half configured.
   .superRefine((env, ctx) => {
@@ -96,7 +98,8 @@ export type AppConfig = {
   workerId: string | null;
   workerPollIntervalMs: number;
   simulatedStepDelayMs: number;
-  github: { webhookSecret: string; owner: string } | null;
+  // appBotLogin is the App's own sender login, which the trigger accepts; null without a slug.
+  github: { webhookSecret: string; owner: string; appBotLogin: string | null } | null;
   apiToken: string | null;
   smeeUrl: string | null;
   headless: HeadlessConfig | null;
@@ -115,11 +118,15 @@ const githubConfig = ({ parsed }: { parsed: z.infer<typeof EnvSchema> }): AppCon
     webhookSecret: parsed.GITHUB_WEBHOOK_SECRET,
     // GitHub logins are case-insensitive; compare them lowercased everywhere.
     owner: parsed.FACTORY_GITHUB_OWNER.toLowerCase(),
+    appBotLogin: parsed.GITHUB_APP_SLUG ? appBotLoginOf({ slug: parsed.GITHUB_APP_SLUG }) : null,
   };
 };
 
+const omitEmptyVars = ({ env }: { env: NodeJS.ProcessEnv }): NodeJS.ProcessEnv =>
+  omitEmptyTelegramVars({ env: omitEmptyHeadlessVars({ env: omitEmptyTracingVars({ env }) }) });
+
 export const loadConfig = ({ env }: { env: NodeJS.ProcessEnv }): AppConfig => {
-  const parsed = EnvSchema.parse(omitEmptyHeadlessVars({ env: omitEmptyTracingVars({ env }) }));
+  const parsed = EnvSchema.parse(omitEmptyVars({ env }));
 
   return {
     databaseUrl: parsed.DATABASE_URL,

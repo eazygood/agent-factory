@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 
 import type { Knex } from 'knex';
@@ -8,6 +7,7 @@ import { createRunContainer } from '../adapters/docker/docker-adapter.ts';
 import { createDockerJanitor } from '../adapters/docker/docker-janitor-adapter.ts';
 import { createGitAdapter } from '../adapters/git/git-adapter.ts';
 import { createGithubApp } from '../adapters/github/github-app-adapter.ts';
+import { readPrivateKey } from '../adapters/github/github-private-key.ts';
 import { createHeadlessAgent } from '../adapters/headless-agent-adapter.ts';
 import { createModelAccess } from '../adapters/model/model-access-adapter.ts';
 import { createModelProxy, type ModelProxy } from '../adapters/model/model-proxy.ts';
@@ -33,8 +33,6 @@ const INSTANCE_ID_LENGTH = 12;
 const DATABASE_URL_UNREADABLE = 'DATABASE_URL is not a URL with a database name';
 // The agent's model proxy runs on the worker's host; Linux needs this entry to resolve the name.
 const AGENT_ADD_HOSTS = ['host.docker.internal:host-gateway'];
-// Fixed on purpose: the OS error can quote the path, and the file holds a secret.
-const PRIVATE_KEY_UNREADABLE = 'Could not read the file named by GITHUB_APP_PRIVATE_KEY_PATH';
 // The API's host guard accepts loopback names only, whatever address the API binds.
 const RUN_LOG_LINK_HOST = 'localhost';
 
@@ -86,14 +84,6 @@ export const instanceIdOf = ({
     .update(`${databaseName}@${host}`)
     .digest('hex')
     .slice(0, INSTANCE_ID_LENGTH);
-};
-
-const readPrivateKey = ({ path }: { path: string }): string => {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    throw new Error(PRIVATE_KEY_UNREADABLE);
-  }
 };
 
 const tracingOf = ({ config }: { config: AppConfig }): RunTracingPort => {

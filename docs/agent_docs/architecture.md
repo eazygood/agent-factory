@@ -3,9 +3,9 @@
 ## Overview
 
 One pnpm monorepo, four runtime pieces: the Fastify API, one or more workers, the React
-dashboard, and Postgres. The API and the workers never talk to each other; Postgres is the queue.
-The one other thing they share is the workspaces directory, where a headless worker writes run
-logs and the API reads them.
+dashboard, and Postgres, plus an optional fifth, the Telegram bot. The API, the workers and the bot
+never talk to each other; Postgres is the queue. The one other thing the API and the workers share
+is the workspaces directory, where a headless worker writes run logs and the API reads them.
 
 ```mermaid
 flowchart TB
@@ -24,7 +24,12 @@ flowchart TB
         PROXY["Model proxy: holds the real key, meters usage"]
     end
 
+    subgraph bot["Telegram bot process, optional: pnpm telegram"]
+        TGLOOP["update loop, notification loop"]
+    end
+
     CLI["cli/: pnpm intake:sample"]
+    TGAPI["Telegram Bot API"]
     GH["GitHub, via smee.io: pnpm smee"]
     GHAPI["GitHub: API and git remote"]
     DOCKER["Docker: agent and check containers"]
@@ -42,6 +47,9 @@ flowchart TB
     SKILL -->|"curl: intake, claim, steps, finish"| R
     R --> MED --> MAN
     LOOP --> MAN
+    TGLOOP --> MAN
+    TGLOOP -->|"long poll and send, outbound only"| TGAPI
+    TGLOOP -->|"create issue, add label: Issues write"| GHAPI
     LOOP --> AGENT
     AGENT -->|"headless only: clone, push, open PR"| GHAPI
     AGENT -->|"headless only"| DOCKER
@@ -61,7 +69,9 @@ CLI reaches the API over HTTP, as GitHub's webhook does (through `pnpm smee`, se
 `AGENT=claude-headless` it also drives Docker and GitHub (see
 [The headless agent](#the-headless-agent)) and runs the model proxy that meters each run's token
 use (see [Usage monitoring](#usage-monitoring)). If Langfuse is configured it also exports one trace
-per run to it (see [Tracing](#tracing)); the API only builds the link to the trace.
+per run to it (see [Tracing](#tracing)); the API only builds the link to the trace. The Telegram bot
+is a process of its own, with its own pool, that reaches Telegram and GitHub but is never reached
+(see [Telegram](#telegram)).
 
 `packages/contracts` holds the zod schemas the API and the web exchange (`ids`, `workflow`,
 `repo`, `ticket`, `errors`).
@@ -76,27 +86,29 @@ Routes → Mediators → Managers → Repositories → Adapters
 
 Dependencies move **downward only**. Never skip a layer, never call upward.
 `eslint.boundaries.mjs` (spread into `eslint.config.mjs`) enforces this with
-`no-restricted-imports` for `cli/`, `worker/`, `routes/`, `plugins/`, `mediators/`, `managers/`
-and `repositories/`, so a shortcut fails `pnpm lint`.
+`no-restricted-imports` for `cli/`, `worker/`, `telegram-bot/`, `routes/`, `plugins/`,
+`mediators/`, `managers/` and `repositories/`, so a shortcut fails `pnpm lint`.
 
-| Layer            | May call                                | Must not                                                                  |
-| ---------------- | --------------------------------------- | ------------------------------------------------------------------------- |
-| **Routes**       | Mediators                               | touch managers, repositories or adapters                                  |
-| **CLI / worker** | Managers ¹                              | touch repositories, adapters, mediators or routes                         |
-| **Mediators**    | Managers                                | touch repositories or adapters; import a sibling mediator                 |
-| **Managers**     | their own entity's Repository, Managers | call upward; touch another entity's repository; touch adapters ²          |
-| **Repositories** | the database through a `DbExecutor`     | call upward; import another repository (spanning tables is a manager job) |
-| **Plugins**      | adapters                                | reach managers, repositories or routes                                    |
+| Layer                           | May call                                | Must not                                                                  |
+| ------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| **Routes**                      | Mediators                               | touch managers, repositories or adapters                                  |
+| **CLI / worker / Telegram bot** | Managers ¹                              | touch repositories, adapters, mediators or routes                         |
+| **Mediators**                   | Managers                                | touch repositories or adapters; import a sibling mediator                 |
+| **Managers**                    | their own entity's Repository, Managers | call upward; touch another entity's repository; touch adapters ²          |
+| **Repositories**                | the database through a `DbExecutor`     | call upward; import another repository (spanning tables is a manager job) |
+| **Plugins**                     | adapters                                | reach managers, repositories or routes                                    |
 
 ¹ `worker/worker-runtime.ts` is a composition root: it builds the pool, the agent and the
 adapters behind the headless agent's ports, so it is exempt, as `app.ts` is for the server.
+`telegram-bot/telegram-runtime.ts` is the same for the bot: its pool and its Telegram and GitHub
+adapters.
 ² The one exception is `withTransaction` from `postgres-adapter`: a manager owns the transaction
 boundary, opens it, and hands the executor down.
 
 ### Entity and orchestrating managers
 
-- **Entity managers** (`repo-`, `ticket-`, `run-`, `event-`, `delivery-manager`) own one table and
-  call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
+- **Entity managers** (`repo-`, `ticket-`, `run-`, `event-`, `delivery-`, `telegram-update-`,
+  `telegram-draft-` and `telegram-state-manager`) own one table and call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
   `run-manager-usage.ts` (`recordAgentStart`, `recordUsage`, `recordFinalUsage` and
   `sumUsageByTicketIds`, over `run-usage-repository.ts`) and `run-manager-commits.ts`
   (`appendPushedCommit` and `findPushedCommitsForTicket`, over `run-pushed-commits-repository.ts`),
@@ -107,9 +119,10 @@ boundary, opens it, and hands the executor down.
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `run-lease-manager` and the seven in `managers/github/`) own no table. They call entity managers,
-  and open the transaction where several writes must land together. `ticket-retry-manager` is the
-  dashboard's "Try again" (see [Retry](#retry-from-the-dashboard)). The GitHub ones live in
+  `run-lease-manager`, the seven in `managers/github/` and the six in `managers/telegram/`) own no
+  table. They call entity managers, and open the transaction where several writes must land
+  together. `ticket-retry-manager` is the dashboard's "Try again" and the bot's (see
+  [Retry](#retry-from-the-dashboard)). The GitHub ones live in
   `managers/github/`, so they carry no `github-` prefix: `webhook-manager` (the signed delivery and
   its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager`,
   `outcome-manager` and `merge-conflict-manager` (the badge, see
@@ -120,11 +133,16 @@ boundary, opens it, and hands the executor down.
   `agent-phase`, `agent-call`, `usage-saver` and `checks` (the sessions), `publish` and the
   `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
   `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
-  `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`.
+  `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`. The Telegram ones
+  live in `managers/telegram/` and carry no prefix either: `update-router-manager`,
+  `command-manager`, `issue-draft-manager`, `build-start-manager`, `ticket-retry-button-manager`
+  and `notification-manager` (see [Telegram](#telegram)), with small helpers beside them
+  (`draft-claim`, `issue-write`, `notification-text`, `repo-lookup`, `ticket-watch`).
   (`webhook-manager` is not `intake-manager`, which is the generic intake; `run-pipeline` is not
   `run-manager`, which owns the `runs` table.)
 - **One import point.** `managers/index.ts` re-exports every manager as a namespace, and
-  `managers/github/index.ts` the GitHub ones, so a mediator or the worker writes
+  `managers/github/index.ts` the GitHub ones (`managers/telegram/index.ts` only what the bot
+  process enters through, as `telegramManager`), so a mediator, the worker or the bot writes
   `import { githubManager } from '../managers/index.ts'` and calls
   `githubManager.webhookManager.receiveDelivery(…)`. The run-pipeline helpers stay internal. A
   manager never imports a barrel, because the barrel loads every manager and the import would
@@ -286,9 +304,11 @@ sequenceDiagram
 
 - **Config.** `GITHUB_WEBHOOK_SECRET` (at least 16 characters) and `FACTORY_GITHUB_OWNER` are set
   together or not at all; `loadConfig` fails if only one is. With both, `AppConfig.github` is
-  `{ webhookSecret, owner }`, the owner lowercased because GitHub logins are case-insensitive.
-  With neither it is `null`, and the route is not registered at all: there is nothing to verify a
-  delivery against. `SMEE_URL` (https) is the smee.io channel that `pnpm smee` forwards from.
+  `{ webhookSecret, owner, appBotLogin }`, the owner lowercased because GitHub logins are
+  case-insensitive. `appBotLogin` is `GITHUB_APP_SLUG` lowercased plus `[bot]`, the login GitHub
+  gives the App's own label, and `null` when no slug is set. With neither the secret nor the owner
+  it is `null`, and the route is not registered at all: there is nothing to verify a delivery
+  against. `SMEE_URL` (https) is the smee.io channel that `pnpm smee` forwards from.
 - **`.env`.** The API scripts (`dev`, `start`, `worker`, `intake:sample`, `repo:configure`,
   `smee`, `db:migrate`) load the repo-root `.env` with `--env-file-if-exists`; a variable already
   set in the shell wins. `.env.example` lists every GitHub intake variable, including the headless
@@ -335,7 +355,8 @@ sequenceDiagram
 
 - **The trigger.** `triggerFromLabel` compares the label (case-insensitively) with
   `FACTORY_LABEL`, then needs the repo to exist and be `connected`, the sender (lowercased) to be in
-  `repos.allowed_senders`, and fewer than `MAX_RUNS_PER_REPO_PER_DAY` (20) runs created for the
+  `repos.allowed_senders` or to be the App's own bot (see [The App-bot sender rule](#the-app-bot-sender-rule)),
+  and fewer than `MAX_RUNS_PER_REPO_PER_DAY` (20) runs created for the
   repo in the last 24 hours. Any other label is 200 `ignored` without a log line; each of the other
   refusals is 200 `ignored`, logs `{ deliveryId, event, action, repo, issue, sender, reason }`, and
   writes no ticket and no event, so a stranger cannot make cards appear. The cap is counted before the insert, so a race can exceed it. `queueTicket` in
@@ -373,7 +394,8 @@ sequenceDiagram
   `repo-config-mediator` and `repo-manager`) edits a repo's allowlist and its check commands. It is
   what `pnpm repo:configure` calls, after looking the repo id up in `GET /api/repos`. Logins are
   stored lowercased. The allowlist takes plain logins only: a bot sender (`app[bot]`) parses, but can
-  never be on the allowlist, so its labels are ignored.
+  never be on the allowlist. The one bot the trigger accepts is the factory's own App, by the rule
+  above, never through the allowlist; any other bot's label is ignored.
 - **Reserved agent name.** `HEADLESS_AGENT_NAME` (`claude-headless`, `entities/coding-agent.ts`)
   is reserved like `simulated`: `AgentNameSchema` refuses it on intake and on a `/factory` claim,
   so only a signed webhook can queue a run for it. The simulated worker's claim sees only
@@ -510,7 +532,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   session left applied, if it left one). It writes `agent_session_started`, "Agent session N"
   followed by the reason when it is not the first: "repair after a failed check", "retry after an
   agent failure" or "restart after the worker stopped" (a claim after the first). A session that
-  fails writes `agent_session_ended`, "Agent session N ended: " and one of the fixed failure
+  fails writes `agent_session_ended`, "Agent session N ended: " and one of the `RUN_FAILURES`
   texts, and the next one starts with a brief (`SessionBrief`, `entities/coding-agent.ts`):
   - **repair**, after a check that failed or timed out: the check's name and the last
     `CHECK_OUTPUT_TAIL_CHARACTERS` (10,000) of its output, redacted, inside `untrusted_check_output`
@@ -650,7 +672,8 @@ A passing check records `Check "<name>" passed`.
 A ticket that is `failed` and whose latest run was the headless agent's can be tried again from the
 board card or the ticket page. `isTicketRetryable` (`ticket-retry-manager`) is the one rule, and
 `board-manager` stamps it on each card and timeline as `retryable`, so the button shows only then.
-The relabel above does the same thing without the button.
+The relabel above does the same thing without the button, and so does the Telegram bot's
+"Try again" (see [Retry from Telegram](#retry-from-telegram)).
 
 `POST /api/tickets/:ticketId/retry` takes no body and answers 202 `{ runId }`.
 `ticket-retry-manager.retryFailedTicket` decides in one transaction, in this order, and the first
@@ -667,7 +690,9 @@ refusal wins:
 
 A retry queues a new run reserved for `claude-headless`, with its own session count, writes
 `run_queued` "Run queued again from the dashboard" (actor `dashboard`, not simulated) and puts the
-ticket back to `queued`. A second click that lands after the first commits finds the ticket
+ticket back to `queued`. `retryFailedTicket` takes the `source` of the request, `dashboard` (the
+route) or `telegram`, and the source picks the actor and the message ("Run queued again from
+Telegram", actor `telegram`); the rules and the refusals are the same for both. A second click that lands after the first commits finds the ticket
 `queued` and gets `not_failed`; one that races it is stopped by `runs_one_active_per_ticket`
 (`run_active`). The new run publishes onto the ticket's own branch and pull request
 (see "Publish and the branch" in [The headless agent](#the-headless-agent)): a merge commit on
@@ -1137,6 +1162,246 @@ null when it has no configuration or the run has no trace id. The contract only 
 `https` URL (a local Langfuse is plain `http`), which keeps a `javascript:` URL from becoming a link.
 The ticket page shows "Open trace" beside "View log" for a run that has one, in a new tab.
 
+## Telegram
+
+An optional entry point for one person: the bot drafts an issue from a message, creates it through
+the GitHub App, starts the build as a second step and tells the owner when a pull request is ready
+or a run failed. It is off unless `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_USER_ID` are set. The
+setup is in the [README](../../README.md#telegram-bot).
+
+```mermaid
+sequenceDiagram
+    participant O as Owner, in Telegram
+    participant B as Bot: pnpm telegram
+    participant DB as Postgres
+    participant G as GitHub
+    participant A as API, via smee.io
+
+    O->>B: message, read by long poll
+    B->>DB: INSERT telegram_updates ON CONFLICT DO NOTHING
+    B->>DB: INSERT telegram_drafts (pending)
+    B-->>O: preview with Create issue and Cancel
+    O->>B: Create issue
+    B->>DB: UPDATE draft pending to creating, RETURNING
+    B->>G: create the issue (App token, Issues write)
+    B->>DB: UPDATE draft creating to created
+    B-->>O: the issue link and Start build
+    O->>B: Start build
+    B->>DB: UPDATE build_started_at WHERE NULL
+    B->>G: add the factory label
+    G->>A: issues.labeled, sender is the App's bot
+    A->>DB: ticket, run, ticket_created
+    B->>DB: look for the ticket every 2 s, up to 60 s
+    B-->>O: Build queued, or the smee hint
+```
+
+### The process
+
+- **Why a process of its own.** Telegram lets a bot have one long-poll consumer at a time, so the
+  bot cannot be one of the workers, of which any number run. It is `pnpm telegram`
+  (`telegram-bot/run-telegram.ts`), run once. It is outbound only: it opens connections to
+  Telegram and GitHub and listens on no port, so it needs no tunnel and no Telegram secret to
+  verify.
+- **A third entry point.** `telegram-bot/` sits beside `routes/`, `cli/` and `worker/`: it calls
+  managers only, and `telegram-runtime.ts` is its composition root (the pool, the adapters and the
+  `TelegramContext` of ports, the owner's id, the dashboard address and the log). Its managers are
+  the three entity managers for its tables and six orchestrating ones in `managers/telegram/`:
+  `update-router-manager` (who may act, then which handler), `command-manager` (`/repo`, `/status`,
+  `/help`), `issue-draft-manager` (preview, Create issue, Cancel), `build-start-manager` (Start
+  build), `ticket-retry-button-manager` (Try again) and `notification-manager`.
+- **One bot at a time.** Before anything else `run-telegram.ts` takes a Postgres session advisory
+  lock (`pg_try_advisory_lock`, key `TELEGRAM_BOT_LOCK_KEY`) on a dedicated connection it keeps for
+  the life of the process; a second `pnpm telegram` on the same database logs that another bot is
+  running and exits 1. The lock fails closed: if that connection ends, Postgres has released the
+  lock, so the bot aborts its loops and exits 1 rather than run unguarded. It guards the database,
+  so two bots with one token on two databases are still on the owner.
+- **Three loops.** After checking that `GITHUB_APP_SLUG` names the App the bot acts as (`GET /app`:
+  a slug of another App stops the start, so the sender rule below cannot be fooled by a typo) and
+  starting the notification cursor, `run-telegram.ts` runs, side by side: the update loop
+  (`getUpdates`, 30 s long poll, `AbortSignal.timeout` of 40 s, a 5 s backoff after an error), the
+  notification task (every 5 s; the next run starts one interval after the last one ended, so two
+  never overlap) and the retention task (hourly). The first SIGINT or SIGTERM stops the loops
+  after the update in hand, and a second, past the debounce, exits 130, as the worker's does; the
+  pool is destroyed last.
+- **Config.** `loadTelegramConfig` (`pnpm telegram` only) holds every bot setting, so a mistake in
+  one never stops the API or a worker. `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_USER_ID` are set
+  together or not at all (neither means the bot is off, and `pnpm telegram` refuses to start). With
+  both, it also requires `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `GITHUB_APP_SLUG` and
+  the GitHub intake pair, and reports every missing name at once; none of its messages carries a
+  value. `loadConfig` keeps only `GITHUB_APP_SLUG`, which the API and the workers read too. `FACTORY_DASHBOARD_URL` (optional) adds a ticket link to notifications. Leave it unset
+  unless you read Telegram on the machine that runs the API: the API's Host check accepts
+  `localhost`, `127.0.0.1` and `[::1]` and nothing else, so the link loads only where the reader
+  opens it on that machine, and a phone that reaches the machine another way is still refused.
+  `TELEGRAM_DEFAULT_REPO` (optional, `owner/name`) is the repository used until `/repo` picks one.
+  `GITHUB_APP_SLUG` is read by the API as well, for the sender rule.
+
+### Adapters and ports
+
+- **`telegram-bot-adapter.ts`** is plain `fetch` over four methods: `getUpdates`, `sendMessage`,
+  `answerCallbackQuery` and `editMessageReplyMarkup`. Every reply is parsed with a zod schema
+  (`telegram-update-schema.ts`), one malformed update is dropped from a batch without failing it,
+  and `allowed_updates` asks for messages and button presses only. Messages go out as plain text,
+  never with `parse_mode`, so nothing in a message can be read as markup. The token is part of the
+  request URL, so a failure is thrown as `TelegramRequestError` carrying the method and the status
+  and never the URL, the body or the token.
+- **`github-issues-app.ts`** is the second GitHub adapter, beside the worker's `github-app.ts`. It
+  signs the App JWT, reads the App's slug and mints an installation token narrowed to one
+  repository and `issues: write`, then creates an issue or adds a label. A 4xx is `refused`; a
+  timeout, a 5xx or a thrown error is `unknown`, because the write may have happened. A create
+  whose 2xx body cannot be read is `unknown` too, since the issue's number is lost; a label write's
+  2xx is `done` whatever its body, since the status says it was written. The worker's token keeps
+  the permissions it had.
+- **Ports.** `TelegramPort` and `TelegramGithubPort` (`entities/telegram.ts`) are what managers
+  call, so the tests run the managers against `createFakeTelegramPort` and `createFakeGithubIssues`
+  and the adapters against a fake of Telegram's HTTP API.
+
+### Who may act
+
+`update-router-manager.handleUpdate` accepts an update only when its sender is
+`TELEGRAM_ALLOWED_USER_ID` and the chat is private, and it checks that on every update, a button
+press included, so a forwarded button or a group chat gets nothing. Anyone else gets no reply and
+no stored row; the log has the numeric ids and nothing they wrote. An accepted update is stored in
+`telegram_updates` first (`ON CONFLICT DO NOTHING`; no row back means it was handled) and routed
+second, so each update is handled at most once. A handler that throws is logged by class name and
+the owner gets "Something went wrong. Try again in a moment."; the next update goes on as usual. A
+crash between the store and the handler loses that one update's action and never repeats it.
+
+### Drafts
+
+A message that is not a command starts a draft: the first non-blank line is the issue title, the
+rest the body, each trimmed and otherwise as typed (line breaks become `\n`). A title over 256
+characters or a body over 60,000, counted after trimming, is refused before any row exists. The repository is the one `/repo` stored in `telegram_state`, else
+`TELEGRAM_DEFAULT_REPO` if it is connected; the choice is checked against the connected
+repositories again when it is used. The preview shows the repository, the title and the first 300
+characters of the body, with Create issue and Cancel. A button carries only an id (`create:<id>`,
+`cancel:<id>`, `build:<id>`, `retry:<id>`, `repo:<id>`, under Telegram's 64-byte limit), and
+everything else is read from the database when it is pressed.
+
+`/status` lists the selected repository's queued, in-progress and review tickets as `#<n> <stage>`
+and never a title: the first 30, then `and N more`, so the reply stays under Telegram's size limit.
+A repository the owner chose with `/repo` counts only while it is connected; once it is
+disconnected the bot falls back to `TELEGRAM_DEFAULT_REPO`, or asks for `/repo`.
+
+### Create issue and Start build
+
+Both are decided by a conditional `UPDATE`, never by a read first, so a double press or two presses
+at once act once. `draft-claim.ts` holds the draft's moves: `pending` to `creating` (the claim),
+`creating` to `created` (with the issue number), `creating` back to `pending` (the claim released)
+and `pending` to `cancelled`. Each is `UPDATE ... WHERE id = ? AND status = <from> RETURNING`, so of
+racing presses exactly one gets a row and reaches GitHub; the others answer from the draft's
+current state ("already created", with the link; "maybe created"; "busy"; "no longer available").
+
+- **Create issue.** The press that holds the claim mints a token and creates the issue. `refused`
+  releases the claim, so the same button can be pressed again, and answers with a fixed "GitHub
+  refused" reply. `unknown` leaves the draft `creating` and answers "Not sure the issue was
+  created. Check GitHub before sending again."; there is **no automatic retry**, because a second
+  create could open a duplicate and only the owner can look. `done` marks it `created`.
+  Creating an issue starts nothing: the next reply carries the Start build button.
+- **Start build.** `telegram_drafts.build_started_at` is set by one conditional update (`status =
+'created' AND build_started_at IS NULL`), and only the press that set it adds the `factory`
+  label. A refused label clears the mark and sends a fresh button; an unknown one keeps the mark
+  and says so. The label then travels GitHub, smee.io and the webhook, which is normal intake.
+- **The watch.** After a label that was added, the bot looks for the ticket (`ticketManager.findOneByIssue`)
+  every 2 s for up to 60 s, once more after the deadline, and answers "Build queued for #N." or
+  "Label added to #N, but no ticket yet. Is `pnpm smee` running?". The watch is not awaited by the
+  update loop, so the next update is not held up for a minute, and it is not tracked at shutdown:
+  a restart inside that minute loses the follow-up message, though never the label or the ticket.
+  It reports any ticket for that issue number, so an old Done or Failed one counts as queued.
+
+### The App-bot sender rule
+
+The label Start build adds is made by the App, so GitHub names its sender `<slug>[bot]`. A bot
+cannot be on a repository's allowlist, so `trigger-manager` accepts that one login, from
+`AppConfig.github.appBotLogin` (`GITHUB_APP_SLUG`, lowercased, plus `[bot]`). Everything else about
+the trigger is unchanged: the label, the connected repo and the daily cap still apply, and a ticket
+shows `labelled by factory-app[bot]` on its `ticket_created` event. The alternatives were adding the
+bot to each repository's allowlist by hand, which the allowlist's login pattern refuses, and
+labelling with a personal access token, which would put a broad personal credential on the machine.
+
+The residual trust: the rule accepts a label from whoever can make GitHub send it as the App, and
+that takes the App's key to mint a token with `issues: write`. The key is on the machine already,
+and the worker's own token asks for `issues: read`, so a worker cannot label. If the worker's
+token is ever widened to write issues, or the key reaches another process, recheck this rule.
+
+### Notifications
+
+`notification-manager` polls the `events` table rather than being called by the writers, so the
+worker and the webhook know nothing of Telegram. `telegram_state.notified_event_id` is the cursor.
+
+- **What it reads.** Events after the cursor, of the types `pull_request_opened`,
+  `pull_request_updated`, `pull_request_reopened`, `pull_request_merged`, `pull_request_closed`,
+  `pull_request_conflicted`, `pull_request_conflicts_cleared` and `run_finished`, in id order, 50 at
+  a time. A `run_finished` is told only when its run `failed`. A pull request opened, updated or
+  reopened reads "is ready for review".
+- **The settle window.** An event is read only once it is 10 s old: its `created_at` must be at
+  or before `clock_timestamp()` minus the window. Ids are handed out when a transaction inserts,
+  not when it commits, so a slow transaction can commit an older id after a newer one was read;
+  with the cursor already past it, that event would never be sent. The window gives it time to
+  commit.
+- **The cursor.** `startCursor` sets it to the newest event id on the first start only (`0` when
+  there is no event yet; `NULL` means never started, and nothing is sent while it is), so a first
+  start does not replay history and a restart replays nothing. It moves after each event's send
+  attempt. A failed send is logged and skipped, not repeated, because Telegram may have accepted a
+  message whose answer was lost: at most once, and a crash repeats at most the event in flight.
+  The one exception is a 429: Telegram then said it refused the message, so the batch stops with
+  the cursor where it was and the next run sends from the same event. An event whose message
+  cannot be built throws, and the cursor stays; after ten minutes (`NOTIFICATION_GIVE_UP_MS`) the
+  event is logged by class name and skipped, so one poison event cannot block the rest.
+- **Content.** A failure message names the repository, the issue and the stored failure text
+  (`RUN_FAILURES`), with links to the pull request (when the event's own run has one), the issue
+  and, when `FACTORY_DASHBOARD_URL` is set, `<url>/tickets/<id>`. The text is fixed except for one
+  case: a run that ends because a check could not run reads `Check "<name>" could not run`, with
+  the name the owner configured for that repo (`^[a-z0-9][a-z0-9-]{0,39}$`, set through the
+  repo's config, never by an agent, git, GitHub, Telegram or an issue) and nothing else that
+  varies. A check that fails or times out ends only the session, so its run reads
+  `Gave up after 3 agent sessions`. `SIMULATED: ` leads a message whose event was simulated.
+  Tickets of every origin and repository notify; the bot does not look at the repository's status.
+- **Try again.** A failure message carries the button only while `isTicketRetryable` holds for the
+  ticket as it is when the message is sent.
+
+### Retry from Telegram
+
+`ticket-retry-button-manager` calls `ticketRetryManager.retryFailedTicket({ source: 'telegram' })`,
+the same decision the dashboard's button makes, with the same refusals, each mapped to its own fixed
+reply (`RETRY_REFUSAL_REPLIES`). A success replies "Queued again" and removes the buttons, and the
+timeline shows `run_queued` "Run queued again from Telegram" with the actor `telegram`. The new run
+publishes onto the ticket's own branch and pull request, as any retry does. Only a failure message
+carries the button: the "closed without merging" message has none, though the dashboard can still
+retry that ticket.
+
+### What leaves the machine
+
+Telegram keeps a bot's chats on its servers and does not end-to-end encrypt them, so a message is
+built from fixed templates (`telegram-messages.ts`, `telegram-notification-messages.ts`) filled with
+repository names, issue and pull request numbers, stage names, the stored failure texts (fixed,
+apart from the owner-configured check name described under Notifications) and links. Never a
+ticket's title or body, agent output, a check's output, git or GitHub or Telegram
+error text. The one exception is the draft preview, which echoes the owner's own words back to them.
+Those words go to GitHub as the issue once Create issue is pressed.
+
+### Telegram retention
+
+`telegram_updates` rows older than 7 days (by `received_at`) and `telegram_drafts` rows older than 7
+days (by `created_at`, any status) are deleted hourly. Update ids exist only to drop a repeat that
+Telegram sends after a restart or a lost confirmation. A press on a draft that retention removed is
+answered "This button is no longer available."
+
+### Known limits
+
+- **A missed label is not caught up.** If `pnpm smee` is down, the webhook is lost and no ticket
+  appears; the watch's smee hint is the only sign. Adding the label again, by hand, queues it.
+- **The watch loses its message at a restart** (above).
+- **An unknown write is left to the owner.** Neither the create nor the label is repeated
+  automatically when GitHub's answer is unclear.
+- **No log redactor.** The bot has no run log and no list of secrets to hide: its log carries fixed
+  text, ids, task names and error class names, and the token lives only in the Telegram adapter,
+  whose errors never quote it.
+- **Explain is not here.** An investigating agent behind an Explain button on a failure message is a
+  follow-up (AF-16), and the failure message shows no such button.
+- **Until hardening, the agent's container can reach the machine's Postgres and API** (the
+  [product plan](../product-plan.md), step 7): an agent working on this repository itself could
+  reach the same database the bot writes.
+
 ## Trust boundaries
 
 Issue text is written by anyone the repo's allowlist admits and read by an agent that can run shell
@@ -1152,6 +1417,9 @@ commands, so the design assumes the agent's output is hostile.
 - **Nothing the agent wrote reaches a trace either.** A span carries ids, numbers, fixed labels and
   check names from the allowlist in [Tracing](#the-allowlist), and links to the run log for the rest.
   The Langfuse secret key stays in the worker, and the run log redacts it.
+- **Nothing the agent wrote reaches Telegram either.** The bot's messages are fixed templates
+  filled with stored facts, plain text, and it acts only for `TELEGRAM_ALLOWED_USER_ID` in a private
+  chat; see [What leaves the machine](#what-leaves-the-machine).
 - **Host check.** `hostGuardPlugin` (`plugins/host-guard.ts`) runs on every request, the webhook
   scope included, and answers 403 unless the `Host` header's hostname is `127.0.0.1`, `localhost`
   or `[::1]`. That closes DNS rebinding: a page on another origin that resolves its name to
@@ -1274,6 +1542,7 @@ Nothing simulated may read as real, and nothing real as simulated.
 | `run_claimed`                  | always `false` (the claim is real)                                               |
 | Agent steps and `run_finished` | `agent.simulated` (the worker); `false` for an external agent's own              |
 | Headless agent's events        | `false`; `payload.source` is `agent_observed` for its steps, `worker` for checks |
+| Telegram notification          | the stored `events.simulated` of the event it tells of: a `SIMULATED: ` prefix   |
 
 The badge is computed on the server (`board-mediator.ts`); the web renders it and never infers it.
 An external agent's run shows the chip, never SIMULATED, and its events show "reported by agent":

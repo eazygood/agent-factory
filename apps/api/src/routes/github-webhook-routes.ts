@@ -76,6 +76,7 @@ export const githubWebhookPlugin = (
         db: app.db,
         log: request.log,
         owner: github.owner,
+        appBotLogin: github.appBotLogin,
         delivery: { deliveryId, event, action },
         webhook,
       });

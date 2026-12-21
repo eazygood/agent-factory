@@ -11,7 +11,11 @@ export const retryTicket = async ({
   db: Knex;
   ticketId: number;
 }): Promise<RetryTicketResponse> => {
-  const result = await ticketRetryManager.retryFailedTicket({ db, ticketId });
+  const result = await ticketRetryManager.retryFailedTicket({
+    db,
+    ticketId,
+    source: 'dashboard',
+  });
 
   if (!result.queued) {
     throw new RetryRefusedError({ refusal: result.refusal });

@@ -109,6 +109,7 @@ describe('github installation', () => {
       db: db(),
       log,
       owner: TEST_OWNER,
+      appBotLogin: null,
       delivery,
       webhook,
     });
