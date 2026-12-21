@@ -1,7 +1,7 @@
 import { FACTORY_LABEL } from '../../entities/github-webhook.ts';
 import type { IssueWriteOutcome, TelegramContext } from '../../entities/telegram.ts';
 import type { TelegramDraft } from '../../entities/telegram-draft.ts';
-import { errorNameOf } from './error-name.ts';
+import { errorDetailsOf } from './error-name.ts';
 
 export type CreatedIssueOutcome = IssueWriteOutcome<{ number: number; url: string }>;
 
@@ -20,7 +20,7 @@ const mintIssuesTokenOrNull = ({
   installationId,
 }: IssuesTokenInput): Promise<string | null> =>
   ctx.github.mintIssuesToken({ installationId, repo }).catch((error: unknown) => {
-    ctx.log.warn({ draftId, errorName: errorNameOf({ error }) }, 'issues token not minted');
+    ctx.log.warn({ draftId, ...errorDetailsOf({ error }) }, 'issues token not minted');
 
     return null;
   });
@@ -41,7 +41,7 @@ export const writeIssue = async ({
   try {
     return await ctx.github.createIssue({ token, repo, title: draft.title, body: draft.body });
   } catch (error) {
-    ctx.log.warn({ draftId: draft.id, errorName: errorNameOf({ error }) }, 'issue create threw');
+    ctx.log.warn({ draftId: draft.id, ...errorDetailsOf({ error }) }, 'issue create threw');
 
     return { outcome: 'unknown' };
   }
@@ -63,7 +63,7 @@ export const writeFactoryLabel = async ({
   try {
     return await ctx.github.addLabel({ token, repo, number: issueNumber, label: FACTORY_LABEL });
   } catch (error) {
-    ctx.log.warn({ draftId, errorName: errorNameOf({ error }) }, 'label add threw');
+    ctx.log.warn({ draftId, ...errorDetailsOf({ error }) }, 'label add threw');
 
     return { outcome: 'unknown' };
   }

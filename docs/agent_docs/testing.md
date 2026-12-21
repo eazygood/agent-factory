@@ -843,6 +843,8 @@ Integration tests (Postgres):
   issue nor stop a cancel, and are logged by class name; a repeated Create offers Start build until
   the build has started; a repo that is not ready leaves the draft exactly as it was, because
   nothing claimed it.
+- `telegram-error-details.test.ts`: a refused GitHub request is logged with its class name, status
+  and path without the query; any other error is logged by class name alone.
 - `telegram-lock-lost-handler.test.ts`: a lost lock is logged, sets the exit code to 1 and aborts
   the bot's signal.
 - `telegram-single-owner-lock.test.ts`: a second bot is refused while the first holds the lock and
