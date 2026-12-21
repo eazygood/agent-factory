@@ -1,0 +1,19 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(4rem, 1fr) minmax(10rem, auto);
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 0.8rem;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spend {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}

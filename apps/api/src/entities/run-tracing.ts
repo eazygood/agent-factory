@@ -20,7 +20,7 @@ export type MeteredCall = {
   // Null when the usage could not be read.
   tokens: TracedTokens | null;
   // Null for unknown usage or an unpriced model; never 0 for either.
-  costUsd: number | null;
+  cost: number | null;
 };
 
 export type ClaimFacts = {

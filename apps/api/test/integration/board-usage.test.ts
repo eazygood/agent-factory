@@ -21,7 +21,7 @@ const AT_LEAST = usageOf({
   cacheReadTokens: 100,
   modelCalls: 2,
   unknownCalls: 1,
-  costUsd: 0.004,
+  cost: 0.004,
 });
 
 describe('usage on the board and the ticket timeline', () => {
@@ -42,7 +42,8 @@ describe('usage on the board and the ticket timeline', () => {
       outputTokens: 300,
       cacheWriteTokens: 90,
       cacheReadTokens: 500,
-      costUsd: 0.014,
+      cost: 0.014,
+      currency: 'USD',
       atLeast: true,
       live: false,
       costUnknown: false,
@@ -50,7 +51,7 @@ describe('usage on the board and the ticket timeline', () => {
     expect(card?.currentRun?.usage).toMatchObject({
       inputTokens: 500,
       unknownCalls: 1,
-      costUsd: 0.004,
+      cost: 0.004,
       billing: 'api_key',
       state: 'at_least',
     });
@@ -100,11 +101,11 @@ describe('usage on the board and the ticket timeline', () => {
     expect(card?.currentRun?.usage).toBeNull();
   });
 
-  it('one unknown-cost run makes costUsd null and costUnknown true', async () => {
-    const unpriced = usageOf({ models: ['claude-future-9'], costUsd: null });
+  it('one unknown-cost run makes cost null and costUnknown true', async () => {
+    const unpriced = usageOf({ models: ['claude-future-9'], cost: null });
     const { ticketId } = await seedTicket({
       db: db(),
-      runs: [{ usage: usageOf({ costUsd: 0.01 }) }, { usage: unpriced }],
+      runs: [{ usage: usageOf({ cost: 0.01 }) }, { usage: unpriced }],
     });
 
     const card = (await readBoard({ app: app() })).find((entry) => entry.id === ticketId);
@@ -112,11 +113,11 @@ describe('usage on the board and the ticket timeline', () => {
     expect(card?.usageTotal).toMatchObject({
       inputTokens: 2_000,
       totalTokens: 3_360,
-      costUsd: null,
+      cost: null,
       costUnknown: true,
       atLeast: false,
     });
-    expect(card?.currentRun?.usage).toMatchObject({ costUsd: null, state: 'exact' });
+    expect(card?.currentRun?.usage).toMatchObject({ cost: null, state: 'exact' });
   });
 
   it('the timeline lists every run newest first with its usage and state', async () => {
@@ -147,7 +148,7 @@ describe('usage on the board and the ticket timeline', () => {
     ]);
     expect(timeline.runs[1]?.usage).toMatchObject({
       unknownCalls: 1,
-      costUsd: 0.004,
+      cost: 0.004,
       models: ['claude-sonnet-5-5'],
     });
     expect(timeline.runs.map((run) => run.status)).toEqual([

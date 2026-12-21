@@ -23,6 +23,18 @@ export const startNextSession = async ({ ctx }: { ctx: RunContext }): Promise<nu
   return run?.sessionsStarted ?? null;
 };
 
+// The slot is counted before the reserve, so a session the budget refuses never ran and gives it
+// back. False when the lease is lost, so nothing more may be written.
+export const releaseUnstartedSession = async ({ ctx }: { ctx: RunContext }): Promise<boolean> => {
+  const run = await runManager.releaseSessionFenced({
+    db: ctx.db,
+    runId: ctx.claim.run.id,
+    workerId: ctx.workerId,
+  });
+
+  return run !== null;
+};
+
 // Null means the lease is lost and nothing was written, so the session must not go on.
 export const recordSessionStarted = ({
   ctx,

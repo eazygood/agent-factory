@@ -11,7 +11,10 @@ repo's checks there, pushes a branch and opens a pull request; closing the PR mo
 Done or Failed. A failed check or a failed agent session starts another agent session, up to 3 per
 run across claims. An issue keeps one branch and one pull request, and "Try again" on the dashboard
 queues a failed ticket onto them. A headless worker also checks the open pull request of each
-ticket in Review, and the dashboard badges one that conflicts with the default branch. The other real agent is a Claude Code session driven by the
+ticket in Review, and the dashboard badges one that conflicts with the default branch. Each agent
+session reserves its share of the run's cap (default $2) and the repo's monthly budget (default $25)
+before it starts, and the proxy refuses its calls once that allowance is spent; the dashboard shows
+both. The other real agent is a Claude Code session driven by the
 `/factory` skill in `skills/factory`. Everything the simulated agent does is labelled SIMULATED.
 With the opt-in `tracing` compose profile and the `LANGFUSE_*` variables, a headless worker exports one
 trace per run to a local Langfuse (ids, numbers and fixed labels only, never a prompt, a response or
@@ -37,7 +40,7 @@ pnpm tracing:down                      # stop it, keep its data; never `docker c
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
-pnpm repo:configure --repo owner/name  # a repo's allowed senders and checks (--allow, --checks-file)
+pnpm repo:configure --repo owner/name  # a repo's senders, checks and limits (--allow, --checks-file, --run-cap, --monthly-budget)
 pnpm smee                              # forward GitHub webhooks from SMEE_URL to the API
 pnpm lint                              # eslint, zero warnings tolerated
 pnpm format                            # prettier (format:check is read-only)
@@ -69,7 +72,7 @@ works through (`entities/run-ports.ts`). Either replaces the other without touch
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-`, `delivery-`, `telegram-update-`, `telegram-draft-` and `telegram-state-manager` each call only
-their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-` and
+their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-` and
 `run-lease-manager` compose them, and so do the seven in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-`,
 `merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the six in `managers/telegram/`
 (`telegramManager`). `timeline-manager` is the only way to write an event: it also bumps the ticket.
@@ -142,10 +145,10 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 
 ## Agent docs
 
-| Document                                             | Content                                                                                               |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, headless run and lease, agent seam, SIMULATED   |
-| [`database.md`](docs/agent_docs/database.md)         | Eight tables, constraints and why, append-only events, migrations                                     |
-| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, manual acceptance, the skill walkthrough |
+| Document                                             | Content                                                                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, headless run and lease, limits and budgets, agent seam, SIMULATED |
+| [`database.md`](docs/agent_docs/database.md)         | Eight tables, constraints and why, append-only events, migrations                                                       |
+| [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, manual acceptance, the skill walkthrough                   |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.

@@ -20,11 +20,22 @@ const SMALL_USAGE = { input_tokens: 5, output_tokens: 1 };
 
 afterEach(stopHarnesses);
 
+// A message request of exactly this many bytes, padded in a field the upstream would ignore.
+const bodyOfBytes = ({ bytes }: { bytes: number }): string => {
+  const unpadded = JSON.stringify({ model: OPUS_MODEL, max_tokens: 1_024, pad: '' });
+
+  return JSON.stringify({
+    model: OPUS_MODEL,
+    max_tokens: 1_024,
+    pad: 'x'.repeat(bytes - unpadded.length),
+  });
+};
+
 describe('model proxy limits and request shaping', () => {
   it('413 above MAX_REQUEST_BYTES; 504 when upstream exceeds the timeout', async () => {
     const sizes = await startHarness({ limits: { maxRequestBytes: MAX_BYTES } });
     const sized = sizes.open();
-    const fits = 'x'.repeat(MAX_BYTES);
+    const fits = bodyOfBytes({ bytes: MAX_BYTES });
     const call = (body: string | string[]) =>
       callProxy({ baseUrl: sized.baseUrl, headers: sized.authHeaders, body });
 
@@ -49,7 +60,7 @@ describe('model proxy limits and request shaping', () => {
       check: () => Promise.resolve(slow.fake.requests[0]?.closedEarly === true),
       ...WAIT,
     });
-    expect(await slow.proxy.closeSession({ runId: session.runId })).toEqual(EMPTY_USAGE);
+    expect((await slow.proxy.closeSession({ runId: session.runId })).usage).toEqual(EMPTY_USAGE);
     expect(session.onUsage).not.toHaveBeenCalled();
   });
 
@@ -64,7 +75,7 @@ describe('model proxy limits and request shaping', () => {
 
     expect(reply.body.toString()).toBe('{"input_tokens":42}');
     expect(fake.requests[0]?.url).toBe(path);
-    expect(await proxy.closeSession({ runId: session.runId })).toEqual(EMPTY_USAGE);
+    expect((await proxy.closeSession({ runId: session.runId })).usage).toEqual(EMPTY_USAGE);
     expect(session.onUsage).not.toHaveBeenCalled();
   });
 
@@ -109,6 +120,8 @@ describe('model proxy limits and request shaping', () => {
     const { fake, open } = await startHarness();
     const session = open();
     const sent = ['gzip, deflate, br, zstd', 'identity;q=0', undefined];
+
+    fake.respondWith(respondBytes({ body: jsonBody({ model: OPUS_MODEL, usage: SMALL_USAGE }) }));
 
     for (const value of sent) {
       const encoding: Record<string, string> =

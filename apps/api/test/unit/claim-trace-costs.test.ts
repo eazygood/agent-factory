@@ -16,7 +16,7 @@ import {
 const USAGE_DETAILS = 'langfuse.observation.usage_details';
 const COST_DETAILS = 'langfuse.observation.cost_details';
 const MODEL_NAME = 'langfuse.observation.model.name';
-const RUN_COST_USD = 0.07;
+const RUN_COST = 0.07;
 
 const startedClaim = (): ReturnType<typeof captureTraces> & { claim: ClaimTrace } => {
   const capture = captureTraces();
@@ -58,7 +58,7 @@ const claimEndedWith = ({
   claim.end({
     status,
     pullRequest: null,
-    usage: sessionUsage({ costUsd: RUN_COST_USD }),
+    usage: sessionUsage({ cost: RUN_COST }),
     usageState,
   });
 
@@ -84,7 +84,7 @@ describe('claim trace costs', () => {
   it('an unknown-price call carries no model name and no cost', () => {
     const call = callAfter({
       record: (claim) =>
-        claim.recordModelCall({ ...pricedCall(), model: 'some-model', costUsd: null }),
+        claim.recordModelCall({ ...pricedCall(), model: 'some-model', cost: null }),
     });
 
     expect(call.attributes[MODEL_NAME]).toBeUndefined();
@@ -97,7 +97,7 @@ describe('claim trace costs', () => {
   it('a call whose usage was not read carries neither usage nor cost', () => {
     const call = callAfter({
       record: (claim) =>
-        claim.recordModelCall({ ...pricedCall(), model: null, tokens: null, costUsd: null }),
+        claim.recordModelCall({ ...pricedCall(), model: null, tokens: null, cost: null }),
     });
 
     expect(call.attributes[USAGE_DETAILS]).toBeUndefined();
@@ -107,10 +107,10 @@ describe('claim trace costs', () => {
 
   it('session totals are metadata, never a cost field', () => {
     const session = sessionAfter({
-      record: (claim) => claim.recordSessionUsage({ usage: sessionUsage({ costUsd: 0.05 }) }),
+      record: (claim) => claim.recordSessionUsage({ usage: sessionUsage({ cost: 0.05 }) }),
     });
 
-    expect(metadataOf({ span: session, key: 'costUsd' })).toBe(0.05);
+    expect(metadataOf({ span: session, key: 'cost' })).toBe(0.05);
     expect(metadataOf({ span: session, key: 'modelCalls' })).toBe(2);
     expect(metadataOf({ span: session, key: 'costIncomplete' })).toBe(false);
     expect(session.attributes[COST_DETAILS]).toBeUndefined();
@@ -130,7 +130,7 @@ describe('claim trace costs', () => {
     });
 
     expect(metadataOf({ span: session, key: 'costIncomplete' })).toBe(true);
-    expect(metadataOf({ span: session, key: 'costUsd' })).toBeUndefined();
+    expect(metadataOf({ span: session, key: 'cost' })).toBeUndefined();
   });
 
   it('the trace is cost incomplete unless the run is exact', () => {
@@ -140,7 +140,7 @@ describe('claim trace costs', () => {
 
     expect(traceMetadataOf({ span: atLeast, key: 'costIncomplete' })).toBe(true);
     expect(traceMetadataOf({ span: exact, key: 'costIncomplete' })).toBe(false);
-    expect(traceMetadataOf({ span: exact, key: 'costUsd' })).toBe(RUN_COST_USD);
+    expect(traceMetadataOf({ span: exact, key: 'cost' })).toBe(RUN_COST);
     expect(exact.attributes[COST_DETAILS]).toBeUndefined();
     expect(traceMetadataOf({ span: leaseLost, key: 'costIncomplete' })).toBe(true);
   });

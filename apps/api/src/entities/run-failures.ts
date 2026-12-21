@@ -26,6 +26,18 @@ export const RUN_FAILURES = {
   issueClosed: 'The issue is closed on GitHub',
   workerStopped: WORKER_STOPPED_MESSAGE,
   stoppedByOperator: 'Stopped by the operator',
+  runCapReached: ({ cap }: { cap: number }): `The run reached its $${string} spending limit` =>
+    `The run reached its $${cap.toFixed(2)} spending limit`,
+  // A session needs a minimum, so a cap can refuse one while some of it is still unspent.
+  runCapNoRoom: ({
+    cap,
+  }: {
+    cap: number;
+  }): `Too little of the run's $${string} spending limit is left for another session` =>
+    `Too little of the run's $${cap.toFixed(2)} spending limit is left for another session`,
+  repoBudgetUsedUp: "The repository's monthly budget is used up",
+  unpricedModel: "The agent's model has no price, so its cost can't be counted",
+  sessionShareReached: "The session reached its share of the run's spending limit",
 } as const;
 
 type TextOf<Entry> = Entry extends (...args: never[]) => infer Text ? Text : Entry;

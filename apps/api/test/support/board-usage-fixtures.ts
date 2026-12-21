@@ -28,7 +28,7 @@ export const usageOf = (overrides: Partial<ModelUsage> = {}): ModelUsage => ({
   cacheReadTokens: 400,
   modelCalls: 3,
   models: ['claude-sonnet-5-5'],
-  costUsd: 0.01,
+  cost: 0.01,
   ...overrides,
 });
 

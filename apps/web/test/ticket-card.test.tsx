@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { TicketCard } from '../src/features/board/TicketCard.tsx';
 import { renderInRouter } from './render.tsx';
 import { PULL_REQUEST_URL, buildCard, buildRun } from './run-fixtures.ts';
-import { buildUsageTotal } from './usage-fixtures.ts';
+import { buildRunUsage, buildUsageTotal } from './usage-fixtures.ts';
 
 const NOW = Date.parse('2026-11-30T07:32:00.000Z');
 
@@ -136,5 +136,61 @@ describe('the sessions line on a ticket card', () => {
     renderCard(buildCard({ currentRun: null, stage: 'queued' }));
 
     expect(await cardLink()).not.toHaveTextContent('sessions');
+  });
+});
+
+const FAILURE_REASON = "The repository's monthly budget is used up";
+
+const eventSaying = (message: string) => ({
+  type: 'run_finished' as const,
+  message,
+  simulated: false,
+  createdAt: '2026-11-30T07:31:06.000Z',
+});
+
+describe('the reason a ticket stopped, on a ticket card', () => {
+  it('shows a failed card its reason in the failure style', async () => {
+    renderCard(failedRetryableCard({ latestEvent: eventSaying(FAILURE_REASON) }));
+
+    await cardLink();
+
+    expect(screen.getByText(FAILURE_REASON)).toHaveAttribute('data-stage', 'failed');
+  });
+
+  it.each(['queued', 'in_progress', 'review', 'done'] as const)(
+    'leaves the latest event of a %s card in the plain style',
+    async (stage) => {
+      renderCard(buildCard({ stage, latestEvent: eventSaying('Run queued') }));
+
+      await cardLink();
+
+      expect(screen.getByText('Run queued')).toHaveAttribute('data-stage', stage);
+      expect(screen.getByText('Run queued')).not.toHaveAttribute('data-stage', 'failed');
+    },
+  );
+});
+
+describe('the run cap meter on a ticket card', () => {
+  it("shows the current run's spend against its cap under the usage line", async () => {
+    renderCard(
+      buildCard({
+        usageTotal: buildUsageTotal({ cost: 5 }),
+        currentRun: buildRun({
+          runCap: 2,
+          usage: buildRunUsage({ cost: 0.43 }),
+        }),
+      }),
+    );
+
+    const link = await cardLink();
+
+    expect(link).toHaveTextContent('$5.00');
+    expect(link).toHaveTextContent('$0.43 of $2.00 this run');
+  });
+
+  it('shows no meter on a card whose run has no cap', async () => {
+    renderCard(buildCard({ currentRun: buildRun({ runCap: null }) }));
+
+    expect(await cardLink()).not.toHaveTextContent('this run');
   });
 });

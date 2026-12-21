@@ -1,10 +1,23 @@
+import type { Currency } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
+import { effectiveMonthlyBudget, effectiveRunCap } from '../entities/budget.ts';
 import type { RepoCheck, RepoConfigPatch } from '../entities/repo.ts';
 import { RepoNotFoundError } from '../errors/errors.ts';
 import { repoManager } from '../managers/index.ts';
 
-export type RepoConfigView = { repoId: number; allowedSenders: string[]; checks: RepoCheck[] };
+// The budgets are the effective values, so a repo on the default reads as the default's amount, in
+// the repo's currency.
+export type RepoConfigView = {
+  repoId: number;
+  allowedSenders: string[];
+  checks: RepoCheck[];
+  runCap: number;
+  runCapIsDefault: boolean;
+  monthlyBudget: number;
+  monthlyBudgetIsDefault: boolean;
+  currency: Currency;
+};
 
 export const updateRepoConfig = async ({
   db,
@@ -21,5 +34,14 @@ export const updateRepoConfig = async ({
     throw new RepoNotFoundError({ repoId });
   }
 
-  return { repoId: repo.id, allowedSenders: repo.allowedSenders, checks: repo.checks };
+  return {
+    repoId: repo.id,
+    allowedSenders: repo.allowedSenders,
+    checks: repo.checks,
+    runCap: effectiveRunCap({ runCap: repo.runCap }),
+    runCapIsDefault: repo.runCap === null,
+    monthlyBudget: effectiveMonthlyBudget({ monthlyBudget: repo.monthlyBudget }),
+    monthlyBudgetIsDefault: repo.monthlyBudget === null,
+    currency: repo.currency,
+  };
 };

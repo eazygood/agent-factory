@@ -15,6 +15,7 @@ import {
   OPENROUTER_CREDENTIAL,
   REAL_API_KEY,
   REAL_OPENROUTER_KEY,
+  bareSessionInput,
   callProxy,
   loggerCapture,
   startHarness,
@@ -41,7 +42,7 @@ describe('model proxy sessions', () => {
     expect(one.onUsage).toHaveBeenCalledTimes(1);
     expect(two.onUsage).toHaveBeenCalledTimes(2);
 
-    const closed = await proxy.closeSession({ runId: 1 });
+    const { usage: closed } = await proxy.closeSession({ runId: 1 });
     const refused = await callProxy({ baseUrl: one.baseUrl, headers: one.authHeaders });
     const stillOpen = await callProxy({ baseUrl: two.baseUrl, headers: two.authHeaders });
 
@@ -49,7 +50,7 @@ describe('model proxy sessions', () => {
     expect(refused.status).toBe(401);
     expect(stillOpen.status).toBe(200);
     expect(fake.requests).toHaveLength(4);
-    expect((await proxy.closeSession({ runId: 2 })).modelCalls).toBe(3);
+    expect((await proxy.closeSession({ runId: 2 })).usage.modelCalls).toBe(3);
     expect(one.onUsage).toHaveBeenCalledTimes(1);
   });
 
@@ -69,9 +70,7 @@ describe('model proxy sessions', () => {
       DISABLE_TELEMETRY: '1',
     });
     expect(JSON.stringify(one.env)).not.toContain(REAL_API_KEY);
-    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() })).toThrow(
-      /already open/i,
-    );
+    expect(() => proxy.openSession(bareSessionInput({ runId: 1 }))).toThrow(/already open/i);
     await expect(proxy.closeSession({ runId: ORPHAN_RUN })).rejects.toThrow(/no open session/i);
   });
 
@@ -115,9 +114,7 @@ describe('model proxy sessions', () => {
       logger: loggerCapture(),
     });
 
-    expect(() => proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() })).toThrow(
-      /not started/i,
-    );
+    expect(() => proxy.openSession(bareSessionInput({ runId: 1 }))).toThrow(/not started/i);
   });
 
   it('puts connectHost, bracketed when it is an IPv6 address, into ANTHROPIC_BASE_URL', async () => {
@@ -134,7 +131,7 @@ describe('model proxy sessions', () => {
 
       await proxy.start();
 
-      const { env } = proxy.openSession({ runId: 1, onUsage: vi.fn(), onCall: vi.fn() });
+      const { env } = proxy.openSession(bareSessionInput({ runId: 1 }));
 
       expect(env.ANTHROPIC_BASE_URL).toMatch(
         new RegExp(`^http://${expected.replace(/[[\]]/g, '\\$&')}:\\d+$`),
@@ -162,7 +159,7 @@ describe('model proxy sessions', () => {
     fake.respondWith(respondParts({ parts: [CALL_1_STREAM] }));
 
     const reply = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
 
     expect(reply.body.toString()).toBe(CALL_1_STREAM);
     expect(usage.modelCalls).toBe(1);

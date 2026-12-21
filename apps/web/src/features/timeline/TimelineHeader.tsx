@@ -3,6 +3,7 @@ import { Link, useCanGoBack, useRouter } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
 
 import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
+import { RunCapMeter } from '../../shared/RunCapMeter.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
 import { StagePill } from '../../shared/StagePill.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
@@ -44,6 +45,7 @@ export const TimelineHeader = ({ ticket }: { ticket: TicketTimeline['ticket'] })
           </span>
         )}
         {ticket.usageTotal && <UsageLine usage={ticket.usageTotal} />}
+        <RunCapMeter run={ticket.currentRun} />
         {ticket.currentRun && <SessionsLine run={ticket.currentRun} />}
       </p>
       {ticket.currentRun && <RunLinks run={ticket.currentRun} />}

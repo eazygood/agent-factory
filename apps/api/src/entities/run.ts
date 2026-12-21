@@ -1,6 +1,7 @@
 import { RunBillingSchema } from '@agent-factory/contracts';
-import type { RunBilling, RunStatus } from '@agent-factory/contracts';
+import type { Currency, RunBilling, RunStatus } from '@agent-factory/contracts';
 
+import type { SessionReservation } from './budget.ts';
 import type { ModelUsage } from './model-usage.ts';
 
 // The list lives in the contracts, so the API and the dashboard cannot disagree on it; the
@@ -14,6 +15,15 @@ export type RunUsageFacts = ModelUsage & {
   agentStartedAt: Date;
   usageUpdatedAt: Date | null;
   usageFinalAt: Date | null;
+};
+
+// The cap is enforced against charged, never the metered cost, which can be a lower bound or
+// unknown. cap is snapshotted at the first reservation (null before it); the reservation is
+// the session in flight, null when none is open.
+export type RunBudget = {
+  cap: number | null;
+  charged: number;
+  reservation: SessionReservation | null;
 };
 
 export type Run = {
@@ -43,6 +53,10 @@ export type Run = {
   usageIncomplete: boolean;
   // Null until the agent starts: a run that never reached it has no usage to show.
   usage: RunUsageFacts | null;
+  budget: RunBudget;
+  // Of the cap, the charges and the usage cost. Copied from the repo when the cap is stamped, so a
+  // change to the repo's currency never re-denominates a run.
+  currency: Currency;
   createdAt: Date;
 };
 
@@ -56,7 +70,9 @@ export type TicketUsageTotal = {
   outputTokens: number;
   cacheWriteTokens: number;
   cacheReadTokens: number;
-  costUsd: number | null;
+  cost: number | null;
+  // Of the cost; with runs in more than one currency, the cost is null and this is one of them.
+  currency: Currency;
   costUnknown: boolean;
   atLeast: boolean;
   live: boolean;

@@ -36,6 +36,8 @@ const SIMULATED_RUN: RunSummary = {
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
+  runCap: null,
+  currency: 'USD',
   usage: null,
 };
 
@@ -50,6 +52,8 @@ const HEADLESS_RUN: RunSummary = {
   hasLog: false,
   traceUrl: null,
   sessionsStarted: 0,
+  runCap: null,
+  currency: 'USD',
   usage: null,
 };
 

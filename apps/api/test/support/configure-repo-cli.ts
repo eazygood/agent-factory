@@ -11,10 +11,20 @@ import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { runConfigureRepo } from '../../src/cli/configure-repo.ts';
 import { useApiApp } from './api-app.ts';
 import { API_TOKEN_ENV, TEST_API_TOKEN } from './api-token.ts';
-import { CONFIG_REPO, readStoredConfig, seedConfigRepo } from './repo-config-fixtures.ts';
+import {
+  CONFIG_REPO,
+  readStoredBudgets,
+  readStoredConfig,
+  seedConfigRepo,
+} from './repo-config-fixtures.ts';
 
 export const FULL_NAME = `${CONFIG_REPO.owner}/${CONFIG_REPO.name}`;
 export const UNUSED_PORT = 1;
+// What the CLI prints for a repo that never set a cap or a budget.
+export const DEFAULT_BUDGET_LINES = [
+  'Run cap: $2.00 (default)',
+  'Monthly budget: $25.00 (default)',
+];
 
 const CLI_PATH = fileURLToPath(new URL('../../src/cli/configure-repo.ts', import.meta.url));
 const execProcess = promisify(execFile);
@@ -51,6 +61,7 @@ export const useConfigureRepoCli = () => {
   return {
     app,
     stored: () => readStoredConfig({ db: app().db, repoId }),
+    storedBudgets: () => readStoredBudgets({ db: app().db, repoId }),
     directory: () => directory,
     run: async ({
       argv,

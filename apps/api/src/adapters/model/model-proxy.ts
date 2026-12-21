@@ -1,13 +1,12 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer } from 'node:http';
 import { urlToHttpOptions } from 'node:url';
 
 import { hostForUrl, isWildcardHost, normalizeHost } from './proxy-bind.ts';
 import { MAX_REQUEST_BYTES, UPSTREAM_BY_KIND, UPSTREAM_TIMEOUT_MS } from './proxy-constants.ts';
-import { forwardUpstream } from './proxy-forward.ts';
-import { standInFrom, upstreamHeaders } from './proxy-headers.ts';
+import { sessionEnv } from './proxy-env.ts';
+import { createHandle } from './proxy-handle.ts';
 import { refuse } from './proxy-replies.ts';
-import { matchRoute, readBody, type MatchedRoute } from './proxy-request.ts';
-import { createProxySessions, sessionEnv } from './proxy-sessions.ts';
+import { createProxySessions } from './proxy-sessions.ts';
 import type { CreateModelProxyInput, ModelProxy } from './proxy-types.ts';
 
 export type { CreateModelProxyInput, ModelProxy, ProxyCredential } from './proxy-types.ts';
@@ -34,91 +33,13 @@ export const createModelProxy = ({
   const sessions = createProxySessions({ logger });
   let boundPort: number | undefined;
 
-  const forward = async ({
-    req,
-    res,
-    route,
-    runId,
-  }: {
-    req: IncomingMessage;
-    res: ServerResponse;
-    route: MatchedRoute;
-    runId: number;
-  }): Promise<void> => {
-    if (Number(req.headers['content-length']) > maxRequestBytes) {
-      refuse({ res, logger, reason: 'too_large' });
-
-      return;
-    }
-
-    const read = await readBody({ req, maxBytes: maxRequestBytes });
-
-    if (read.kind === 'aborted') {
-      return;
-    }
-
-    if (read.kind === 'too_large') {
-      refuse({ res, logger, reason: 'too_large' });
-
-      return;
-    }
-
-    const startedAt = new Date();
-
-    await forwardUpstream({
-      res,
-      options: {
-        ...upstreamOptions,
-        method: req.method,
-        path: `${upstreamBasePath}${route.path}${route.search}`,
-        headers: upstreamHeaders({
-          headers: req.headers,
-          credential,
-          bodyLength: read.body.length,
-        }),
-      },
-      body: read.body,
-      metered: route.metered,
-      timeoutMs: upstreamTimeoutMs,
-      logger,
-      onCall: (call) => sessions.record({ runId, call, startedAt }),
-    });
-  };
-
-  // The allowlist is checked before the credential, so what the proxy refuses never depends on
-  // whether the caller holds a valid stand-in.
-  const handle = async ({
-    req,
-    res,
-  }: {
-    req: IncomingMessage;
-    res: ServerResponse;
-  }): Promise<void> => {
-    const route = matchRoute({ method: req.method, url: req.url });
-
-    if (route === null) {
-      refuse({ res, logger, reason: 'not_allowed' });
-
-      return;
-    }
-
-    const presented = standInFrom({ headers: req.headers, kind: credential.kind });
-    const runId = presented === null ? null : sessions.authenticate({ presented });
-
-    if (runId === null) {
-      refuse({ res, logger, reason: 'unauthorized' });
-
-      return;
-    }
-
-    sessions.begin({ runId });
-
-    try {
-      await forward({ req, res, route, runId });
-    } finally {
-      sessions.end({ runId });
-    }
-  };
+  const handle = createHandle({
+    credential,
+    logger,
+    sessions,
+    upstream: { options: upstreamOptions, basePath: upstreamBasePath },
+    limits: { maxRequestBytes, upstreamTimeoutMs },
+  });
 
   const server = createServer((req, res) => {
     handle({ req, res }).catch(() => {
@@ -166,12 +87,12 @@ export const createModelProxy = ({
     boundPort = address.port;
   };
 
-  const openSession: ModelProxy['openSession'] = ({ runId, onUsage, onCall }) => {
+  const openSession: ModelProxy['openSession'] = ({ runId, allowance, onUsage, onCall }) => {
     if (boundPort === undefined) {
       throw new Error('The model proxy is not started');
     }
 
-    const standIn = sessions.open({ runId, onUsage, onCall });
+    const standIn = sessions.open({ runId, allowance, onUsage, onCall });
     const baseUrl = `http://${hostForUrl({ host: connectHost })}:${boundPort}`;
 
     return {

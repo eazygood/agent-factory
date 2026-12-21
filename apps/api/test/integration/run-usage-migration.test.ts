@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 
 const RUN_USAGE_MIGRATION = '20261214000001_run_usage.ts';
+// Renames the cost column, so it has to be undone before this one is.
+const BUDGETS_MIGRATION = '20261218000001_budgets.ts';
 const COST_PRECISION = 12;
 const COST_SCALE = 6;
 const BILLING_LENGTH = 16;
@@ -21,7 +23,7 @@ const USAGE_COLUMNS: Record<string, string> = {
   model_calls: INTEGER,
   unknown_calls: INTEGER,
   models: 'ARRAY',
-  cost_usd: 'numeric',
+  cost: 'numeric',
   billing: 'character varying',
   agent_started_at: TIMESTAMPTZ,
   usage_updated_at: TIMESTAMPTZ,
@@ -73,7 +75,7 @@ describe('run usage migration', () => {
     );
 
     expect(byName.get('input_tokens')?.numeric_precision).toBe(BIGINT_PRECISION);
-    expect(byName.get('cost_usd')).toMatchObject({
+    expect(byName.get('cost')).toMatchObject({
       numeric_precision: COST_PRECISION,
       numeric_scale: COST_SCALE,
     });
@@ -83,6 +85,7 @@ describe('run usage migration', () => {
 
   it('drops every column on the way down and brings them back on the way up', async () => {
     try {
+      await db.migrate.down({ name: BUDGETS_MIGRATION });
       await db.migrate.down({ name: RUN_USAGE_MIGRATION });
 
       expect(await readColumns()).toEqual([]);

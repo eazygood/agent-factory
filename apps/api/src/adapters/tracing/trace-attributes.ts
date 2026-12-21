@@ -83,8 +83,8 @@ export const claimEndAttributes = ({ outcome }: { outcome: ClaimOutcome }): Attr
     attributes[metadata('usageState')] = outcome.usageState;
   }
 
-  if (outcome.usage !== null && outcome.usage.costUsd !== null) {
-    attributes[traceMetadata('costUsd')] = outcome.usage.costUsd;
+  if (outcome.usage !== null && outcome.usage.cost !== null) {
+    attributes[traceMetadata('cost')] = outcome.usage.cost;
   }
 
   if (outcome.pullRequest !== null) {
@@ -117,11 +117,11 @@ export const sessionUsageAttributes = ({ usage }: { usage: ModelUsage | null }):
   const attributes: Attributes = {
     [metadata('modelCalls')]: usage.modelCalls,
     [metadata('unknownCalls')]: usage.unknownCalls,
-    [metadata('costIncomplete')]: usage.unknownCalls > 0 || usage.costUsd === null,
+    [metadata('costIncomplete')]: usage.unknownCalls > 0 || usage.cost === null,
   };
 
-  if (usage.costUsd !== null) {
-    attributes[metadata('costUsd')] = usage.costUsd;
+  if (usage.cost !== null) {
+    attributes[metadata('cost')] = usage.cost;
   }
 
   return attributes;
@@ -148,14 +148,14 @@ export const modelCallAttributes = ({ call }: { call: MeteredCall }): Attributes
     });
   }
 
-  if (call.costUsd === null || call.model === null) {
+  if (call.cost === null || call.model === null) {
     attributes[metadata('cost')] = UNKNOWN;
 
     return attributes;
   }
 
   attributes[MODEL_NAME_KEY] = call.model;
-  attributes[COST_DETAILS_KEY] = JSON.stringify({ total: call.costUsd });
+  attributes[COST_DETAILS_KEY] = JSON.stringify({ total: call.cost });
 
   return attributes;
 };

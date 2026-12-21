@@ -63,13 +63,13 @@ export const pricedCall = (): MeteredCall => ({
     cacheWrite1hTokens: 2,
     cacheReadTokens: 3,
   },
-  costUsd: 0.0123,
+  cost: 0.0123,
 });
 
 export const sessionUsage = ({
-  costUsd = 0.05,
+  cost = 0.05,
   unknownCalls = 0,
-}: { costUsd?: number | null; unknownCalls?: number } = {}): ModelUsage => ({
+}: { cost?: number | null; unknownCalls?: number } = {}): ModelUsage => ({
   inputTokens: 20,
   outputTokens: 10,
   cacheWrite5mTokens: 2,
@@ -78,7 +78,7 @@ export const sessionUsage = ({
   modelCalls: 2,
   unknownCalls,
   models: [PRICED_MODEL],
-  costUsd,
+  cost,
 });
 
 export const checkTimes = { startedAt: CALL_ENDED_AT, endedAt: new Date('2026-12-17T10:00:05Z') };

@@ -1,3 +1,5 @@
+import type { Currency } from '@agent-factory/contracts';
+
 import type { CallUsage } from './model-usage.ts';
 
 const TOKENS_PER_MTOK = 1_000_000;
@@ -6,7 +8,10 @@ const VENDOR_PREFIX = 'anthropic/';
 const CONTEXT_SUFFIX = /\[[^[\]]*\]$/;
 const DATE_SUFFIX = /-\d{8}$/;
 
-// Dollars per million tokens.
+// What every price below is written in. A run in another currency cannot be priced from it.
+export const PRICE_CURRENCY: Currency = 'USD';
+
+// Per million tokens, in PRICE_CURRENCY.
 export type ModelRates = {
   input: number;
   cacheWrite5m: number;
@@ -98,6 +103,20 @@ const findPrice = ({ model }: { model: string }): ModelPrice | null => {
   const id = normalizeModelId({ model });
 
   return lookupPrice({ id }) ?? lookupPrice({ id: id.replace(DATE_SUFFIX, '') });
+};
+
+export const hasPrice = ({ model }: { model: string }): boolean => findPrice({ model }) !== null;
+
+// The dearest rate the model can charge for an output token, in dollars. A call's prompt size
+// picks the tier and is not known before the call, so a bound on the output cost takes the top.
+export const maxOutputPricePerToken = ({ model }: { model: string }): number | null => {
+  const price = findPrice({ model });
+
+  if (price === null) {
+    return null;
+  }
+
+  return Math.max(price.base.output, price.tier?.rates.output ?? 0) / TOKENS_PER_MTOK;
 };
 
 const promptTokens = ({ call }: { call: CallUsage }): number =>

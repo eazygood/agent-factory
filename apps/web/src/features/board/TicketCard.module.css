@@ -52,6 +52,10 @@
   border-radius: 4px;
 }
 
+.action[data-stage='failed'] {
+  color: var(--color-danger);
+}
+
 .meta {
   display: flex;
   justify-content: space-between;

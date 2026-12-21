@@ -6,7 +6,7 @@ import { buildUsageTotal } from './usage-fixtures.ts';
 
 describe('UsageLine', () => {
   it('48_213 tokens and 1.3449 dollars read "48K tokens · $1.34"', () => {
-    render(<UsageLine usage={buildUsageTotal({ totalTokens: 48_213, costUsd: 1.3449 })} />);
+    render(<UsageLine usage={buildUsageTotal({ totalTokens: 48_213, cost: 1.3449 })} />);
 
     expect(screen.getByText('48K tokens · $1.34')).toBeVisible();
   });
@@ -35,7 +35,7 @@ describe('UsageLine', () => {
   });
 
   it('puts ≥ on a known cost of an at-least total, and only on the cost and the tokens', () => {
-    render(<UsageLine usage={buildUsageTotal({ atLeast: true, costUsd: 0.5 })} />);
+    render(<UsageLine usage={buildUsageTotal({ atLeast: true, cost: 0.5 })} />);
 
     const line = screen.getByText('≥ 48K tokens · ≥ $0.50');
 
@@ -43,8 +43,8 @@ describe('UsageLine', () => {
   });
 
   it.each([
-    { costUnknown: true, costUsd: 1.3449 },
-    { costUnknown: false, costUsd: null },
+    { costUnknown: true, cost: 1.3449 },
+    { costUnknown: false, cost: null },
   ])('puts no ≥ on an unknown cost of an at-least total (%o)', (cost) => {
     render(<UsageLine usage={buildUsageTotal({ atLeast: true, ...cost })} />);
 
@@ -52,13 +52,13 @@ describe('UsageLine', () => {
   });
 
   it('reads cost unknown when the cost is null even though costUnknown is false', () => {
-    render(<UsageLine usage={buildUsageTotal({ costUsd: null, costUnknown: false })} />);
+    render(<UsageLine usage={buildUsageTotal({ cost: null, costUnknown: false })} />);
 
     expect(screen.getByText('48K tokens · cost unknown')).toBeVisible();
   });
 
   it('lets the costUnknown flag win over a dollar figure that is present', () => {
-    render(<UsageLine usage={buildUsageTotal({ costUsd: 1.3449, costUnknown: true })} />);
+    render(<UsageLine usage={buildUsageTotal({ cost: 1.3449, costUnknown: true })} />);
 
     expect(screen.getByText('48K tokens · cost unknown')).toBeVisible();
   });

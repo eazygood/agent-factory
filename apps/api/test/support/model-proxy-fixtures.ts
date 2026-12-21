@@ -1,4 +1,3 @@
-import { request as httpRequest, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { inspect } from 'node:util';
 import { vi, type Mock } from 'vitest';
 
@@ -12,9 +11,20 @@ import type { MeteredCall } from '../../src/entities/run-tracing.ts';
 import type { Logger } from '../../src/types.ts';
 import { createFakeAnthropic, type FakeAnthropic } from './fake-anthropic.ts';
 
+// The call helpers live in their own file; tests keep importing them from here.
+export * from './proxy-call.ts';
+
 export const LOOPBACK = '127.0.0.1';
-export const MESSAGES_PATH = '/v1/messages?beta=true';
-export const REQUEST_BODY = '{"model":"claude-sonnet-5-5","messages":[]}';
+// Large enough that a test of something else never runs into the allowance.
+export const GENEROUS_ALLOWANCE = 1_000;
+
+// An openSession input for a test that wants nothing from the session but its existence.
+export const bareSessionInput = ({ runId }: { runId: number }) => ({
+  runId,
+  allowance: GENEROUS_ALLOWANCE,
+  onUsage: vi.fn(),
+  onCall: vi.fn(),
+});
 
 // Canaries: a leak of any of these into a log line is a failure.
 export const REAL_API_KEY = 'real-api-key-canary-0123456789abcdef';
@@ -76,7 +86,12 @@ export type ProxyHarness = {
   fake: FakeAnthropic;
   proxy: ModelProxy;
   logger: LoggerCapture;
-  open: (input?: { runId?: number; onUsage?: UsageSink; onCall?: CallSink }) => OpenedSession;
+  open: (input?: {
+    runId?: number;
+    allowance?: number;
+    onUsage?: UsageSink;
+    onCall?: CallSink;
+  }) => OpenedSession;
 };
 
 const running: { fake: FakeAnthropic; proxy: ModelProxy }[] = [];
@@ -116,8 +131,13 @@ export const startHarness = async ({
     fake,
     proxy,
     logger,
-    open: ({ runId = 1, onUsage = vi.fn(), onCall = vi.fn() } = {}) => {
-      const session = proxy.openSession({ runId, onUsage, onCall });
+    open: ({
+      runId = 1,
+      allowance = GENEROUS_ALLOWANCE,
+      onUsage = vi.fn(),
+      onCall = vi.fn(),
+    } = {}) => {
+      const session = proxy.openSession({ runId, allowance, onUsage, onCall });
 
       return {
         ...session,
@@ -130,69 +150,3 @@ export const startHarness = async ({
     },
   };
 };
-
-export type CallInput = {
-  baseUrl: string;
-  method?: string;
-  path?: string;
-  headers?: Record<string, string>;
-  // An array is sent as separate writes with no content-length (chunked).
-  body?: string | string[];
-};
-
-export type ProxyReply = {
-  status: number;
-  headers: IncomingHttpHeaders;
-  body: Buffer;
-  // The connection ended before the body did.
-  truncated: boolean;
-};
-
-export const startCall = ({
-  baseUrl,
-  method = 'POST',
-  path = MESSAGES_PATH,
-  headers = {},
-  body = REQUEST_BODY,
-}: CallInput) => {
-  const { hostname, port } = new URL(baseUrl);
-  const request = httpRequest({ hostname, port, method, path, headers, agent: false });
-  const response = new Promise<IncomingMessage>((resolve, reject) => {
-    request.once('response', resolve);
-    request.once('error', reject);
-  });
-
-  if (Array.isArray(body)) {
-    for (const chunk of body) {
-      request.write(chunk);
-    }
-
-    request.end();
-  } else {
-    request.end(body);
-  }
-
-  return { request, response };
-};
-
-export const readReply = ({ response }: { response: IncomingMessage }): Promise<ProxyReply> =>
-  new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-
-    response.on('data', (chunk: Buffer) => chunks.push(chunk));
-    response.on('error', () => undefined);
-    response.on('close', () => {
-      resolve({
-        status: response.statusCode ?? 0,
-        headers: response.headers,
-        body: Buffer.concat(chunks),
-        truncated: !response.complete,
-      });
-    });
-  });
-
-export const callProxy = async (input: CallInput): Promise<ProxyReply> =>
-  await readReply({ response: await startCall(input).response });
-
-export const replyJson = ({ reply }: { reply: ProxyReply }): unknown =>
-  JSON.parse(reply.body.toString());

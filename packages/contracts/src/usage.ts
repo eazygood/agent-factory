@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { CurrencySchema } from './money.ts';
+
 // The order matches the CHECK constraint on runs.billing. `subscription` stays in the list
 // although nothing writes it, so the mode can return without a migration.
 export const RunBillingSchema = z.enum(['api_key', 'subscription']);
@@ -23,8 +25,9 @@ export const RunUsageSchema = z.object({
   modelCalls: CountSchema,
   unknownCalls: CountSchema,
   models: z.array(z.string()),
-  // Null once any call had a model with no price: a sum with a hole in it is not a lower bound.
-  costUsd: z.number().nonnegative().nullable(),
+  // In the run's currency. Null once any call had a model with no price: a sum with a hole in it is
+  // not a lower bound.
+  cost: z.number().nonnegative().nullable(),
   billing: RunBillingSchema,
   state: UsageStateSchema,
 });
@@ -38,7 +41,8 @@ export const UsageTotalSchema = z.object({
   outputTokens: CountSchema,
   cacheWriteTokens: CountSchema,
   cacheReadTokens: CountSchema,
-  costUsd: z.number().nonnegative().nullable(),
+  cost: z.number().nonnegative().nullable(),
+  currency: CurrencySchema,
   atLeast: z.boolean(),
   live: z.boolean(),
   costUnknown: z.boolean(),

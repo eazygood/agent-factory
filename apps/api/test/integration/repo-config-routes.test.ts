@@ -6,6 +6,7 @@ import { useApiApp } from '../support/api-app.ts';
 import { patchRepoConfig } from '../support/repo-config-request.ts';
 import {
   CONFIG_REPO,
+  DEFAULT_BUDGET_VIEW,
   readStoredConfig,
   seedConfigRepo,
   storeConfig,
@@ -46,6 +47,7 @@ describe('PATCH /api/repos/:repoId/config', () => {
       repoId,
       allowedSenders: ['alice', 'bob', OWNER],
       checks: [],
+      ...DEFAULT_BUDGET_VIEW,
     });
     const row = await stored();
 
@@ -97,6 +99,7 @@ describe('PATCH /api/repos/:repoId/config', () => {
       repoId,
       allowedSenders: [OWNER],
       checks: [LINT_CHECK, UNIT_CHECK],
+      ...DEFAULT_BUDGET_VIEW,
     });
     expect((await stored()).checks).toEqual([LINT_CHECK, UNIT_CHECK]);
 

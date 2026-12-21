@@ -16,6 +16,8 @@ const RUN = {
   hasLog: true,
   traceUrl: `https://langfuse.example.com${TRACE_PATH}`,
   sessionsStarted: 2,
+  runCap: 2,
+  currency: 'USD',
   usage: null,
 };
 
@@ -46,16 +48,21 @@ describe('RunSummarySchema', () => {
     expect(RunSummarySchema.safeParse({ ...RUN, pullRequestUrl }).success).toBe(false);
   });
 
-  it.each(['pullRequestUrl', 'workspacePath', 'hasLog', 'traceUrl', 'sessionsStarted'])(
-    'rejects a run without %s',
-    (field) => {
-      const rest: Record<string, unknown> = { ...RUN };
+  it.each([
+    'pullRequestUrl',
+    'workspacePath',
+    'hasLog',
+    'traceUrl',
+    'sessionsStarted',
+    'runCap',
+    'currency',
+  ])('rejects a run without %s', (field) => {
+    const rest: Record<string, unknown> = { ...RUN };
 
-      delete rest[field];
+    delete rest[field];
 
-      expect(RunSummarySchema.safeParse(rest).success).toBe(false);
-    },
-  );
+    expect(RunSummarySchema.safeParse(rest).success).toBe(false);
+  });
 
   it('accepts a run that has not started a session', () => {
     expect(RunSummarySchema.parse({ ...RUN, sessionsStarted: 0 }).sessionsStarted).toBe(0);
@@ -63,6 +70,14 @@ describe('RunSummarySchema', () => {
 
   it.each([-1, 1.5, '2'])('rejects a sessionsStarted of %s', (sessionsStarted) => {
     expect(RunSummarySchema.safeParse({ ...RUN, sessionsStarted }).success).toBe(false);
+  });
+
+  it('accepts a run that never reserved a budget, so it has no cap', () => {
+    expect(RunSummarySchema.parse({ ...RUN, runCap: null }).runCap).toBeNull();
+  });
+
+  it.each([0, -2, '2'])('rejects a runCap of %s', (runCap) => {
+    expect(RunSummarySchema.safeParse({ ...RUN, runCap }).success).toBe(false);
   });
 
   it('rejects a hasLog that is not a boolean', () => {
