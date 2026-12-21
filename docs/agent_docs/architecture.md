@@ -1518,8 +1518,12 @@ worker and the webhook know nothing of Telegram. `telegram_state.notified_event_
   start does not replay history and a restart replays nothing. It moves after each event's send
   attempt. A failed send is logged and skipped, not repeated, because Telegram may have accepted a
   message whose answer was lost: at most once, and a crash repeats at most the event in flight.
-  The one exception is a 429: Telegram then said it refused the message, so the batch stops with
-  the cursor where it was and the next run sends from the same event. An event whose message
+  Two failures are the exception, and the batch stops with the cursor where it was so the next run
+  sends from the same event: a 429, where Telegram said it refused the message, and no answer at
+  all (`NO_RESPONSE_STATUS`, the network was down), which almost always leaves the message unsent.
+  The second is retried only for ten minutes (`NOTIFICATION_GIVE_UP_MS`), then skipped, so a fault
+  that never clears cannot block the rest; a connection that broke after Telegram took the message
+  can send it twice. An event whose message
   cannot be built throws, and the cursor stays; after ten minutes (`NOTIFICATION_GIVE_UP_MS`) the
   event is logged by class name and skipped, so one poison event cannot block the rest.
 - **Content.** A failure message names the repository, the issue and the stored failure text

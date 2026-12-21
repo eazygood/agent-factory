@@ -368,6 +368,6 @@ Notifications cover every ticket the factory has, however it was created, and a 
 - If `pnpm smee` is not running when you press Start build, the label is added but no ticket appears, and the bot says so after a minute. After starting smee, remove the label from the issue and add it again.
 - When GitHub's answer to a create or a label is unclear (a timeout, a server error), the bot says it is not sure and does nothing more; look at the issue on GitHub before pressing again.
 - Restarting the bot within the minute after Start build loses the "Build queued" message, not the label or the ticket.
-- A notification is sent at most once: if Telegram's answer is lost, that message is not repeated, so a message can be missing but never doubled. When Telegram rate limits the bot (429) the bot waits and sends it on the next pass instead.
+- A notification that Telegram answered with an error is not repeated, because Telegram may already have sent it: it can be missing but not doubled. Two cases are sent again on the next pass: Telegram rate limiting the bot (429), and no answer at all (the network was down). The second is tried for ten minutes, then skipped; in the rare case that the connection broke after Telegram took the message, it arrives twice.
 - Only a failure message has a Try again button. A message that a pull request was closed without merging has none, though the dashboard can still retry that ticket.
 - There is no Explain button yet. A later change (AF-16) adds one on a failure message.

@@ -8,6 +8,7 @@ import {
 import type { ProcessLock } from '../entities/telegram.ts';
 import { telegramDraftManager, telegramManager, telegramUpdateManager } from '../managers/index.ts';
 import { createSigintHandler } from '../worker/sigint.ts';
+import { createLockLostHandler } from './lock-lost-handler.ts';
 import { runEvery, runUpdateLoop } from './telegram-loops.ts';
 import { assertSlugMatchesGithubApp, createTelegramRuntime } from './telegram-runtime.ts';
 
@@ -78,13 +79,7 @@ const runBot = async (): Promise<void> => {
 let lock: ProcessLock | null = null;
 
 try {
-  lock = await acquireSingleOwnerLock({
-    onLost: () => {
-      logger.error({}, 'telegram bot lost its lock and is stopping');
-      process.exitCode = 1;
-      controller.abort();
-    },
-  });
+  lock = await acquireSingleOwnerLock({ onLost: createLockLostHandler({ controller, logger }) });
 
   if (lock) {
     await runBot();

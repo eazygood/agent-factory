@@ -1,12 +1,14 @@
 import { AppError } from './app-error.ts';
 
 const HTTP_BAD_GATEWAY = 502;
+// The status of a request that failed on the network before any answer came back.
+export const NO_RESPONSE_STATUS = 0;
 
 // The message is built from the status, the method and Telegram's numeric error code alone:
 // the URL carries the bot token, and Telegram's description and body can quote the owner's text.
 export class TelegramRequestError extends AppError {
   readonly method: string;
-  // 0 when no response came back at all.
+  // NO_RESPONSE_STATUS when no response came back at all.
   readonly status: number;
   readonly telegramErrorCode: number | undefined;
 

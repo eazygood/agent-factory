@@ -9,7 +9,7 @@ import {
 import type { TelegramContext } from '../../entities/telegram.ts';
 import { NOTIFIED_EVENT_TYPES } from '../../entities/telegram-notification-messages.ts';
 import type { TicketEvent } from '../../entities/event.ts';
-import { TelegramRequestError } from '../../errors/telegram-request-error.ts';
+import { NO_RESPONSE_STATUS, TelegramRequestError } from '../../errors/telegram-request-error.ts';
 import * as eventManager from '../event-manager.ts';
 import * as telegramStateManager from '../telegram-state-manager.ts';
 import { errorNameOf } from './error-name.ts';
@@ -31,17 +31,21 @@ export const startCursor = async ({ db }: { db: Knex }): Promise<void> => {
 
 type SendOutcome = 'sent' | 'skipped' | 'retry_later';
 
-// A failed send is logged and skipped: retrying it could repeat a message Telegram did accept.
-// The one exception is a 429, where Telegram said it refused the message, so it can safely go again.
+const isPastGiveUp = ({ event }: { event: TicketEvent }): boolean =>
+  Date.now() - event.createdAt.getTime() >= NOTIFICATION_GIVE_UP_MS;
+
+// A failed send is logged and skipped: retrying it could repeat a message Telegram did accept. A 429
+// (refused) and no answer at all (network down) go again, the second only while the event is young,
+// so a fault that never clears cannot hold back every notification behind it.
 const sendQuietly = async ({
   ctx,
   chatId,
-  eventId,
+  event,
   notification,
 }: {
   ctx: TelegramContext;
   chatId: number;
-  eventId: number;
+  event: TicketEvent;
   notification: { text: string; buttons?: { text: string; data: string }[][] };
 }): Promise<SendOutcome> => {
   try {
@@ -50,12 +54,25 @@ const sendQuietly = async ({
     return 'sent';
   } catch (error) {
     if (error instanceof TelegramRequestError && error.status === HTTP_TOO_MANY_REQUESTS) {
-      ctx.log.warn({ eventId }, 'telegram notification rate limited, will retry');
+      ctx.log.warn({ eventId: event.id }, 'telegram notification rate limited, will retry');
 
       return 'retry_later';
     }
 
-    ctx.log.error({ eventId, errorName: errorNameOf({ error }) }, 'telegram notification not sent');
+    if (
+      error instanceof TelegramRequestError &&
+      error.status === NO_RESPONSE_STATUS &&
+      !isPastGiveUp({ event })
+    ) {
+      ctx.log.warn({ eventId: event.id }, 'telegram not reachable, notification will retry');
+
+      return 'retry_later';
+    }
+
+    ctx.log.error(
+      { eventId: event.id, errorName: errorNameOf({ error }) },
+      'telegram notification not sent',
+    );
 
     return 'skipped';
   }
@@ -76,7 +93,7 @@ const buildOrGiveUp = async ({
   try {
     return await buildNotification({ db, ctx, event });
   } catch (error) {
-    if (Date.now() - event.createdAt.getTime() < NOTIFICATION_GIVE_UP_MS) {
+    if (!isPastGiveUp({ event })) {
       throw error;
     }
 
@@ -90,8 +107,8 @@ const buildOrGiveUp = async ({
 };
 
 // Returns how many messages were sent. The cursor moves to each event after its send attempt, so
-// a crash between two events repeats at most the one in flight, and a failed send is not repeated
-// unless Telegram rate limited it: that stops the batch and the next run starts at the same event.
+// a crash between two events repeats at most the one in flight. A send that is retried (see
+// sendQuietly) stops the batch, and the next run starts at the same event.
 export const notifyNewEvents = async ({
   db,
   ctx,
@@ -121,9 +138,7 @@ export const notifyNewEvents = async ({
   for (const event of events) {
     const notification = await buildOrGiveUp({ db, ctx, event });
     const outcome: SendOutcome =
-      notification === null
-        ? 'skipped'
-        : await sendQuietly({ ctx, chatId, eventId: event.id, notification });
+      notification === null ? 'skipped' : await sendQuietly({ ctx, chatId, event, notification });
 
     if (outcome === 'retry_later') {
       break;

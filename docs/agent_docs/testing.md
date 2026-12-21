@@ -843,6 +843,8 @@ Integration tests (Postgres):
   issue nor stop a cancel, and are logged by class name; a repeated Create offers Start build until
   the build has started; a repo that is not ready leaves the draft exactly as it was, because
   nothing claimed it.
+- `telegram-lock-lost-handler.test.ts`: a lost lock is logged, sets the exit code to 1 and aborts
+  the bot's signal.
 - `telegram-single-owner-lock.test.ts`: a second bot is refused while the first holds the lock and
   takes it after the release; releasing is not a loss; a terminated connection reports the loss
   and frees the key; an unreachable database throws without reporting a loss.
@@ -865,7 +867,8 @@ Integration tests (Postgres):
   window; a failed send still moves the cursor and the next event is still sent; a batch ends at
   the last event it read; events that send nothing still move the cursor past them.
 - `telegram-notification-failures.test.ts`: a 429 keeps the cursor and stops the batch, and the
-  next run sends both events; any other Telegram refusal is skipped and the cursor moves; an event
+  next run sends both events; so does a send that got no answer, until the event is ten minutes
+  old, when it is logged and skipped; any other Telegram refusal is skipped and the cursor moves; an event
   that cannot be built yet throws and keeps the cursor; one that could not be built for ten
   minutes is logged by class name, skipped, and the next event is sent.
 - `telegram-notification-content.test.ts`: without a dashboard address no message has a dashboard

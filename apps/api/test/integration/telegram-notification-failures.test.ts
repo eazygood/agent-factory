@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { HTTP_TOO_MANY_REQUESTS, NOTIFICATION_GIVE_UP_MS } from '../../src/entities/telegram.ts';
-import { TelegramRequestError } from '../../src/errors/telegram-request-error.ts';
+import {
+  NO_RESPONSE_STATUS,
+  TelegramRequestError,
+} from '../../src/errors/telegram-request-error.ts';
 import { telegramManager, telegramStateManager } from '../../src/managers/index.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
 import {
@@ -73,6 +76,41 @@ describe('telegram notification failures', () => {
     expect(await notifyOwner({ db, bot })).toBe(2);
     expect(await readCursor()).toBe(second);
     expect(bot.sent).toHaveLength(2);
+  });
+
+  it('a send that got no answer keeps the cursor and stops the batch, and the next run sends both', async () => {
+    const { bot, insertMerged, cursorAtStart } = await setup();
+    const first = await insertMerged();
+    const second = await insertMerged();
+
+    bot.failNextSend({
+      error: new TelegramRequestError({ method: 'sendMessage', status: NO_RESPONSE_STATUS }),
+    });
+
+    expect(await notifyOwner({ db, bot })).toBe(0);
+    expect(await readCursor()).toBe(cursorAtStart);
+    expect(bot.sent).toEqual([]);
+    expect(bot.logger.at('warn').map(({ details }) => details)).toEqual([{ eventId: first }]);
+    expect(bot.logger.at('error')).toEqual([]);
+
+    expect(await notifyOwner({ db, bot })).toBe(2);
+    expect(await readCursor()).toBe(second);
+  });
+
+  it('a send that got no answer for ten minutes is skipped, and the next event is sent', async () => {
+    const { bot, insertMerged } = await setup();
+    const stale = await insertMerged({ createdAt: new Date(Date.now() - PAST_GIVE_UP_MS) });
+    const later = await insertMerged();
+
+    bot.failNextSend({
+      error: new TelegramRequestError({ method: 'sendMessage', status: NO_RESPONSE_STATUS }),
+    });
+
+    expect(await notifyOwner({ db, bot })).toBe(1);
+    expect(await readCursor()).toBe(later);
+    expect(bot.logger.at('error').map(({ details }) => details)).toEqual([
+      { eventId: stale, errorName: 'TelegramRequestError' },
+    ]);
   });
 
   it('any other Telegram refusal is skipped, so a message Telegram may have taken is not repeated', async () => {

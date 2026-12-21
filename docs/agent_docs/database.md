@@ -502,7 +502,8 @@ cursor's meaning depends on telling the nulls apart:
 - `notified_event_id = 0`: the bot started and found no event. Every later event is new.
 - Otherwise the id of the last event the bot attempted to tell of. It is written after each event's
   send attempt, so a send that fails is not retried and a restart replays nothing: at most once. A 429
-  is the exception: the batch stops and the cursor stays, because Telegram refused that message.
+  and a send that got no answer are the exceptions: the batch stops and the cursor stays (the second
+  only until the event is ten minutes old), because the message was refused or never left.
 
 `notified_event_id` is `int8`, so it comes back as a string and the repository converts it with
 `Number()`, as it does `max(id)` in `findLatestId`.

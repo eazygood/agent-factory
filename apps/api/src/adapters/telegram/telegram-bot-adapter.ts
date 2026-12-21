@@ -5,12 +5,11 @@ import {
   TELEGRAM_REQUEST_TIMEOUT_MS,
 } from '../../entities/telegram.ts';
 import type { TelegramButton, TelegramPort } from '../../entities/telegram.ts';
-import { TelegramRequestError } from '../../errors/telegram-request-error.ts';
+import { NO_RESPONSE_STATUS, TelegramRequestError } from '../../errors/telegram-request-error.ts';
 import { GetUpdatesResultSchema } from './telegram-update-schema.ts';
 
 const TELEGRAM_API_BASE_URL = 'https://api.telegram.org';
 const UPDATE_TYPES_READ = ['message', 'callback_query'];
-const NO_RESPONSE_STATUS = 0;
 
 export type TelegramFetch = (url: string, init: RequestInit) => Promise<Response>;
 
