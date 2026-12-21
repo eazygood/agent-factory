@@ -67,7 +67,9 @@ describe('the run pipeline enforces a session budget', () => {
     expect(finishedMessages({ events })).toEqual([RUN_CAP_MESSAGE]);
     expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('failed');
     expect(fake.namesOf()).not.toContain('git.pushCommit');
-    expect(await retryFailedTicket({ db, ticketId: claim.ticket.id })).toMatchObject({
+    expect(
+      await retryFailedTicket({ db, ticketId: claim.ticket.id, source: 'dashboard' }),
+    ).toMatchObject({
       queued: true,
     });
   });
@@ -90,7 +92,9 @@ describe('the run pipeline enforces a session budget', () => {
     // A session that never reserved never started, so the timeline must not say it did.
     expect(messagesOf({ events, type: 'agent_session_started' })).toEqual([]);
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.repoBudgetUsedUp]);
-    expect(await retryFailedTicket({ db, ticketId: claim.ticket.id })).toMatchObject({
+    expect(
+      await retryFailedTicket({ db, ticketId: claim.ticket.id, source: 'dashboard' }),
+    ).toMatchObject({
       queued: true,
     });
   });
