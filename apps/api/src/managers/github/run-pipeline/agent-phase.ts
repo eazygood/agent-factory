@@ -13,7 +13,7 @@ import {
   settleForSession,
   type BudgetStop,
 } from './session-budget.ts';
-import { recordSessionStarted } from './session-records.ts';
+import { recordSessionStarted, releaseUnstartedSession } from './session-records.ts';
 import { createUsageSaver } from './usage-saver.ts';
 
 // Null means nothing more may be written: the lease was lost, or the session's settle failed and
@@ -140,6 +140,10 @@ export const runAgentPhase = async ({
   }
 
   if (reserved.kind !== 'reserved') {
+    if (!(await releaseUnstartedSession({ ctx }))) {
+      return null;
+    }
+
     return { kind: 'budget', ...reserveStopOf({ refused: reserved }) };
   }
 

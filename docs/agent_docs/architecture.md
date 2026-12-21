@@ -512,7 +512,9 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      If the claim dies after opening it, the run's next claim finds it open and records an update.
 - **The session loop.** A run has at most `MAX_AGENT_SESSIONS` (3) agent sessions, counted over
   all its claims in `runs.sessions_started`: the claim counts the first, and each later one is
-  counted by a fenced update that refuses past the cap. A session is one agent run in a fresh
+  counted by a fenced update that refuses past the cap. A session the budget refuses at its
+  reserve never ran, so the slot counted for it is given back by a fenced decrement and the count
+  stays the number of sessions that ran. A session is one agent run in a fresh
   `session/` checkout (a local clone of `base/` at the base commit, with the patch the previous
   session left applied, if it left one). It writes `agent_session_started`, "Agent session N"
   followed by the reason when it is not the first: "repair after a failed check", "retry after an

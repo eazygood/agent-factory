@@ -6,10 +6,11 @@ import type { ClaimNextQueuedInput } from '../repositories/run-claim-repository.
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
-// The usage, pushed-commit and budget reads and writes live in their own files to keep each one
-// short; they are re-exported here, so callers still reach every one as runManager.<name>.
+// The usage, pushed-commit, session-count and budget reads and writes live in their own files to
+// keep each one short; they are re-exported here, so callers still reach every one as runManager.<name>.
 export * from './run-manager-budget.ts';
 export * from './run-manager-commits.ts';
+export * from './run-manager-session-count.ts';
 export * from './run-manager-usage.ts';
 
 // The one way other managers reach runs, so the table has a single owner even
@@ -153,14 +154,6 @@ export const finishFenced = ({
   status,
 }: Lease & { status: 'succeeded' | 'failed' }): Promise<Run | null> =>
   runLeaseRepository.finishFenced({ db, runId, workerId, status });
-
-export const incrementSessionsFenced = ({
-  db,
-  runId,
-  workerId,
-  maxSessions,
-}: Lease & { maxSessions: number }): Promise<Run | null> =>
-  runLeaseRepository.incrementSessionsFenced({ db, runId, workerId, maxSessions });
 
 export const findManyExpired = ({
   db,

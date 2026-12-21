@@ -81,23 +81,6 @@ export const finishFenced = ({
     changes: { status, finished_at: db.raw('clock_timestamp()') },
   });
 
-// The cap is part of the fence, so two writers can never count a session past it. Null means
-// the lease is lost or the run has used every session.
-export const incrementSessionsFenced = async ({
-  db,
-  runId,
-  workerId,
-  maxSessions,
-}: Lease & { maxSessions: number }): Promise<Run | null> => {
-  const [row] = await db(DbTables.Runs)
-    .where({ id: runId, status: 'running', worker_id: workerId })
-    .andWhere('sessions_started', '<', maxSessions)
-    .update({ sessions_started: db.raw('sessions_started + 1') })
-    .returning<RunRow[]>('*');
-
-  return row ? reverseTransform({ row }) : null;
-};
-
 // NULL heartbeat_at never satisfies `<`, so a run with no heartbeat is not expired. The agent
 // filter keeps the sweep off other agents' runs, and the row locks only mean something inside
 // a transaction, hence the type: a concurrent sweep skips the runs this one holds.
