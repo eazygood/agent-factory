@@ -2,6 +2,7 @@ import type { RepoStatus } from '@agent-factory/contracts';
 import type { Knex } from 'knex';
 
 import type { NewRepo, Repo, RepoConfigPatch } from '../entities/repo.ts';
+import * as repoBudgetRepository from '../repositories/repo-budget-repository.ts';
 import * as repoRepository from '../repositories/repo-repository.ts';
 
 // The one way other managers reach repos, so the table has a single owner even
@@ -55,3 +56,30 @@ export const updateConfig = ({
   repoId: number;
   patch: RepoConfigPatch;
 }): Promise<Repo | null> => repoRepository.updateConfig({ db, repoId, patch });
+
+// Both run inside the caller's transaction, next to the write on the run row; the repo's counters
+// never move on their own.
+export const reserveBudget = ({
+  db,
+  repoId,
+  wanted,
+}: {
+  db: Knex;
+  repoId: number;
+  wanted: number;
+}): Promise<{ reserved: number; month: string } | null> =>
+  repoBudgetRepository.reserveBudget({ db, repoId, wanted });
+
+export const releaseBudget = ({
+  db,
+  repoId,
+  month,
+  reserved,
+  charge,
+}: {
+  db: Knex;
+  repoId: number;
+  month: string;
+  reserved: number;
+  charge: number;
+}): Promise<void> => repoBudgetRepository.releaseBudget({ db, repoId, month, reserved, charge });

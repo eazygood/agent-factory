@@ -27,7 +27,7 @@ export const LIVE_USAGE: ModelUsage = {
   outputTokens: 100,
   modelCalls: 1,
   models: ['claude-sonnet-5-5'],
-  costUsd: 0.0027,
+  cost: 0.0027,
 };
 
 export const FINAL_USAGE: ModelUsage = {
@@ -35,7 +35,7 @@ export const FINAL_USAGE: ModelUsage = {
   inputTokens: 1_200,
   outputTokens: 300,
   modelCalls: 2,
-  costUsd: 0.0081,
+  cost: 0.0081,
 };
 
 export type FakeModelAccess = {
@@ -69,7 +69,7 @@ export const fakeModelAccess = ({
           onUsage(lateUsage);
         }
 
-        return Promise.resolve(final);
+        return Promise.resolve({ usage: final, refusal: null });
       },
     },
   };
@@ -121,7 +121,13 @@ export const phaseInput = async ({
   claim: ClaimedRun;
   fake: FakeRunPorts;
   agent: CodingAgent;
-}): Promise<{ ctx: RunContext; agent: CodingAgent; prepared: Prepared; brief: SessionBrief }> => {
+}): Promise<{
+  ctx: RunContext;
+  agent: CodingAgent;
+  prepared: Prepared;
+  brief: SessionBrief;
+  sessionNumber: number;
+}> => {
   const repo = await repoManager.findOne({ db, repoId: claim.ticket.repoId });
   const signal = new AbortController().signal;
 
@@ -143,5 +149,6 @@ export const phaseInput = async ({
     agent,
     prepared: prepared({ runId: claim.run.id }),
     brief: FIRST_SESSION_BRIEF,
+    sessionNumber: claim.run.sessionsStarted,
   };
 };

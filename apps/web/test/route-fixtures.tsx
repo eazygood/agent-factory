@@ -3,12 +3,10 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 
 import { createAppRouter } from '../src/router.tsx';
 import { renderWithQuery } from './render.tsx';
+import { buildRepoView } from './repo-fixtures.ts';
 
 export const REPOS: RepoList = {
-  repos: [
-    { id: 1, githubId: 101, owner: 'demo', name: 'async-utils', status: 'connected' },
-    { id: 2, githubId: 102, owner: 'demo', name: 'billing-api', status: 'connected' },
-  ],
+  repos: [buildRepoView(), buildRepoView({ id: 2, githubId: 102, name: 'billing-api' })],
 };
 
 export const EMPTY_BOARD = { tickets: [] };

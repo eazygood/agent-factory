@@ -5,6 +5,7 @@ import type { Run } from '../entities/run.ts';
 import { MAX_AGENT_SESSIONS, RUN_REQUEUED_MESSAGE } from '../entities/run-constants.ts';
 import { RUN_FAILURES } from '../entities/run-failures.ts';
 import { sessionEndedMessage } from '../entities/session-policy.ts';
+import * as budgetManager from './budget-manager.ts';
 import * as runManager from './run-manager.ts';
 import * as timelineManager from './timeline-manager.ts';
 
@@ -120,6 +121,9 @@ export const endExpiredRun = async ({
   run: Run;
   actor: string;
 }): Promise<boolean> => {
+  // Before the status changes: the charge only matches a running run.
+  await budgetManager.settleExpiredSession({ db, run });
+
   if (run.sessionsStarted < MAX_AGENT_SESSIONS) {
     return requeueRun({ db, run, actor });
   }

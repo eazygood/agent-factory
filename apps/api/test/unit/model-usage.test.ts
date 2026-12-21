@@ -47,7 +47,7 @@ describe('addCall', () => {
       modelCalls: 2,
       unknownCalls: 0,
       models: ['claude-sonnet-5-5'],
-      costUsd: expect.closeTo(2 * (2 + 10 + 2.5 + 4 + 0.1)) as number,
+      cost: expect.closeTo(2 * (2 + 10 + 2.5 + 4 + 0.1)) as number,
     });
   });
 
@@ -61,7 +61,7 @@ describe('addCall', () => {
       modelCalls: 0,
       unknownCalls: 0,
       models: [],
-      costUsd: 0,
+      cost: 0,
     });
   });
 
@@ -81,7 +81,7 @@ describe('addCall', () => {
     expect(addCall({ usage: after, call: null }).unknownCalls).toBe(2);
   });
 
-  it('keeps costUsd null once one call had an unknown model, but still adds tokens', () => {
+  it('keeps cost null once one call had an unknown model, but still adds tokens', () => {
     const known = addCall({ usage: EMPTY_USAGE, call: callOf() });
     const unknown = addCall({
       usage: known,
@@ -89,8 +89,8 @@ describe('addCall', () => {
     });
     const later = addCall({ usage: unknown, call: callOf({ inputTokens: 3 }) });
 
-    expect(unknown.costUsd).toBeNull();
-    expect(later.costUsd).toBeNull();
+    expect(unknown.cost).toBeNull();
+    expect(later.cost).toBeNull();
     expect(later.inputTokens).toBe(ONE_MILLION + 5 + 3);
     expect(later.outputTokens).toBe(7);
     expect(later.modelCalls).toBe(3);
@@ -100,7 +100,7 @@ describe('addCall', () => {
   it('nulls the cost for a call with no model, and adds its tokens', () => {
     const usage = addCall({ usage: EMPTY_USAGE, call: callOf({ model: null }) });
 
-    expect(usage.costUsd).toBeNull();
+    expect(usage.cost).toBeNull();
     expect(usage.models).toEqual([]);
     expect(usage.inputTokens).toBe(ONE_MILLION);
     expect(usage.modelCalls).toBe(1);
@@ -121,7 +121,7 @@ describe('addCall', () => {
 
     expect(MODEL_ID.test(model)).toBe(false);
     expect(usage.models).toEqual([]);
-    expect(usage.costUsd).toBeNull();
+    expect(usage.cost).toBeNull();
     expect(usage.inputTokens).toBe(ONE_MILLION);
     expect(usage.modelCalls).toBe(1);
   });
@@ -132,7 +132,7 @@ describe('addCall', () => {
     const usage = addCall({ usage: EMPTY_USAGE, call: callOf({ model }) });
 
     expect(usage.models).toEqual([model]);
-    expect(usage.costUsd).toBeNull();
+    expect(usage.cost).toBeNull();
   });
 
   it('lists each model once, in the order first seen', () => {
@@ -156,7 +156,7 @@ describe('addCall', () => {
     });
 
     expect(usage.models).toEqual(['claude-sonnet-5-5-20261101']);
-    expect(usage.costUsd).toBeCloseTo(2);
+    expect(usage.cost).toBeCloseTo(2);
   });
 });
 
@@ -168,10 +168,10 @@ describe('pricedCall', () => {
 
     expect(pricedCall({ call })).toEqual({
       model: 'claude-sonnet-5-5',
-      costUsd: addCall({ usage: EMPTY_USAGE, call }).costUsd,
+      cost: addCall({ usage: EMPTY_USAGE, call }).cost,
     });
-    expect(pricedCall({ call: unpriced })).toEqual({ model: 'gpt-6-luna', costUsd: null });
-    expect(pricedCall({ call: invalid })).toEqual({ model: null, costUsd: null });
+    expect(pricedCall({ call: unpriced })).toEqual({ model: 'gpt-6-luna', cost: null });
+    expect(pricedCall({ call: invalid })).toEqual({ model: null, cost: null });
   });
 });
 

@@ -5,6 +5,7 @@ import { formatRelativeTime } from '../../shared/format.ts';
 import { useNow } from '../../shared/use-now.ts';
 import { BoardColumn } from './BoardColumn.tsx';
 import styles from './BoardScreen.module.css';
+import { BudgetStrip } from './BudgetStrip.tsx';
 import { RepoFilter } from './RepoFilter.tsx';
 import { TicketTable } from './TicketTable.tsx';
 import { ViewSwitch } from './ViewSwitch.tsx';
@@ -69,6 +70,7 @@ export const BoardScreen = ({ repoId, onSelectRepo, view }: BoardScreenProps) =>
           </span>
         )}
       </header>
+      <BudgetStrip />
       {renderBody()}
     </div>
   );

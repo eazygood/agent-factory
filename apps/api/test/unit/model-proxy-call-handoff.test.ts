@@ -31,12 +31,12 @@ describe('model proxy call handoff', () => {
       endedAt: expect.any(Date) as Date,
       model,
       tokens,
-      costUsd: pricedCall({ call: CALL_1_USAGE }).costUsd,
+      cost: pricedCall({ call: CALL_1_USAGE }).cost,
     });
 
     const [call] = session.onCall.mock.calls[0] as [MeteredCall];
 
-    expect(call.costUsd).toBeGreaterThan(0);
+    expect(call.cost).toBeGreaterThan(0);
     expect(call.startedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
     expect(call.endedAt.getTime()).toBeGreaterThanOrEqual(call.startedAt.getTime());
     expect(call.endedAt.getTime()).toBeLessThanOrEqual(after.getTime());
@@ -81,7 +81,7 @@ describe('model proxy call handoff', () => {
       endedAt: expect.any(Date) as Date,
       model: null,
       tokens: null,
-      costUsd: null,
+      cost: null,
     });
   });
 
@@ -123,7 +123,7 @@ describe('model proxy call handoff', () => {
     fake.respondWith(respondParts({ parts: [CALL_1_STREAM] }));
 
     const reply = await callProxy({ baseUrl: session.baseUrl, headers: session.authHeaders });
-    const usage = await proxy.closeSession({ runId: session.runId });
+    const { usage } = await proxy.closeSession({ runId: session.runId });
 
     expect(onCall).toHaveBeenCalledTimes(1);
     expect(reply.status).toBe(expected.status);

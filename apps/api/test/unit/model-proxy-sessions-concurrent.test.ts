@@ -18,6 +18,7 @@ const WAIT = { timeoutMs: 2_000, intervalMs: 10 };
 const SPLIT_AT = 60;
 const RUN_ONE = 1;
 const RUN_TWO = 2;
+const MAX_TOKENS = 1_024;
 
 const RUN_TWO_STREAM = stream({
   events: [
@@ -29,6 +30,9 @@ const RUN_TWO_USAGE = callOf({ model: OPUS_MODEL, inputTokens: 7, outputTokens: 
 
 afterEach(stopHarnesses);
 
+const bodyFrom = ({ run }: { run: 'one' | 'two' }): string =>
+  JSON.stringify({ model: OPUS_MODEL, max_tokens: MAX_TOKENS, run });
+
 describe('model proxy sessions in flight together', () => {
   it('counts two gated streams each to its own run, and refuses a stand-in whose run is closing', async () => {
     const { fake, open, proxy } = await startHarness();
@@ -38,7 +42,7 @@ describe('model proxy sessions in flight together', () => {
     const streams = { one: CALL_1_STREAM, two: RUN_TWO_STREAM };
     // The request body says which run sent it: upstream sees only the real key.
     const gated: UpstreamResponder = ({ request, res }) => {
-      const run = request.body.toString() as 'one' | 'two';
+      const { run } = JSON.parse(request.body.toString()) as { run: 'one' | 'two' };
 
       return respondParts({
         parts: [streams[run].slice(0, SPLIT_AT), gates[run].promise, streams[run].slice(SPLIT_AT)],
@@ -47,13 +51,21 @@ describe('model proxy sessions in flight together', () => {
 
     fake.respondWith(gated);
 
-    const pendingOne = callProxy({ baseUrl: one.baseUrl, headers: one.authHeaders, body: 'one' });
-    const pendingTwo = callProxy({ baseUrl: two.baseUrl, headers: two.authHeaders, body: 'two' });
+    const pendingOne = callProxy({
+      baseUrl: one.baseUrl,
+      headers: one.authHeaders,
+      body: bodyFrom({ run: 'one' }),
+    });
+    const pendingTwo = callProxy({
+      baseUrl: two.baseUrl,
+      headers: two.authHeaders,
+      body: bodyFrom({ run: 'two' }),
+    });
 
     await waitFor({ check: () => Promise.resolve(fake.requests.length === 2), ...WAIT });
 
     let closed = false;
-    const closing = proxy.closeSession({ runId: RUN_ONE }).then((usage) => {
+    const closing = proxy.closeSession({ runId: RUN_ONE }).then(({ usage }) => {
       closed = true;
 
       return usage;
@@ -75,7 +87,7 @@ describe('model proxy sessions in flight together', () => {
 
     expect((await pendingOne).body.toString()).toBe(CALL_1_STREAM);
     expect(await closing).toEqual(addCall({ usage: EMPTY_USAGE, call: CALL_1_USAGE }));
-    expect(await proxy.closeSession({ runId: RUN_TWO })).toEqual(
+    expect((await proxy.closeSession({ runId: RUN_TWO })).usage).toEqual(
       addCall({ usage: EMPTY_USAGE, call: RUN_TWO_USAGE }),
     );
     expect(one.onUsage).toHaveBeenCalledTimes(1);

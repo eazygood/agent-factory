@@ -1,7 +1,7 @@
-import type { RunSummary, RunUsage } from '@agent-factory/contracts';
+import type { Currency, RunSummary, RunUsage } from '@agent-factory/contracts';
 
 import { usageCopy } from '../../shared/usage-copy.ts';
-import { formatTokens, formatUsd } from '../../shared/usage-format.ts';
+import { formatTokens, formatMoney } from '../../shared/usage-format.ts';
 import styles from './RunList.module.css';
 
 const { runs: copy } = usageCopy;
@@ -16,7 +16,7 @@ const callsText = ({ usage }: { usage: RunUsage }) =>
       })
     : String(usage.modelCalls);
 
-const UsageCells = ({ usage }: { usage: RunUsage }) => (
+const UsageCells = ({ usage, currency }: { usage: RunUsage; currency: Currency }) => (
   <>
     <td>{formatTokens({ tokens: usage.inputTokens })}</td>
     <td>{formatTokens({ tokens: usage.outputTokens })}</td>
@@ -26,7 +26,9 @@ const UsageCells = ({ usage }: { usage: RunUsage }) => (
     <td className={styles.models}>
       {usage.models.length > 0 ? usage.models.join(usageCopy.modelSeparator) : usageCopy.none}
     </td>
-    <td>{usage.costUsd === null ? usageCopy.costUnknown : formatUsd({ usd: usage.costUsd })}</td>
+    <td>
+      {usage.cost === null ? usageCopy.costUnknown : formatMoney({ amount: usage.cost, currency })}
+    </td>
     <td>{usageCopy.billing[usage.billing]}</td>
     <td>{usageCopy.state[usage.state]}</td>
   </>
@@ -40,7 +42,7 @@ export const RunRow = ({ run }: { run: RunSummary }) => (
         {usageCopy.noUsage}
       </td>
     ) : (
-      <UsageCells usage={run.usage} />
+      <UsageCells usage={run.usage} currency={run.currency} />
     )}
   </tr>
 );

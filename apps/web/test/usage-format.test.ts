@@ -1,6 +1,7 @@
+import { CurrencySchema } from '@agent-factory/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { formatTokens, formatUsd } from '../src/shared/usage-format.ts';
+import { formatTokens, formatMoney } from '../src/shared/usage-format.ts';
 
 describe('formatTokens', () => {
   it.each([
@@ -29,26 +30,34 @@ describe('formatTokens', () => {
   });
 });
 
-describe('formatUsd', () => {
+describe('formatMoney', () => {
+  const dollars = (amount: number) => formatMoney({ amount, currency: 'USD' });
+
   it.each([
     [1.3449, '$1.34'],
     [12, '$12.00'],
     [0.01, '$0.01'],
     [1234.5, '$1,234.50'],
     [0, '$0.00'],
-  ])('%d dollars read %s', (usd, text) => {
-    expect(formatUsd({ usd })).toBe(text);
+  ])('%d dollars read %s', (amount, text) => {
+    expect(dollars(amount)).toBe(text);
   });
 
   it.each([
     [0.0042, '$0.0042'],
     [0.009, '$0.0090'],
     [0.0001, '$0.0001'],
-  ])('%d dollars, below one cent, read %s with four decimals', (usd, text) => {
-    expect(formatUsd({ usd })).toBe(text);
+  ])('%d dollars, below one cent, read %s with four decimals', (amount, text) => {
+    expect(dollars(amount)).toBe(text);
   });
 
   it('reads a cost that rounds to nothing as below $0.0001, never as $0.0000', () => {
-    expect(formatUsd({ usd: 0.00004 })).toBe('<$0.0001');
+    expect(dollars(0.00004)).toBe('<$0.0001');
+  });
+
+  it('formats every supported currency', () => {
+    for (const currency of CurrencySchema.options) {
+      expect(formatMoney({ amount: 1.5, currency })).toMatch(/1\.50/);
+    }
   });
 });

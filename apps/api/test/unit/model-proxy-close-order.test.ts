@@ -58,7 +58,7 @@ describe('model proxy: onUsage and closeSession', () => {
 
     await waitFor({ check: () => Promise.resolve(fake.requests.length === 1), ...WAIT });
 
-    const closing = proxy.closeSession({ runId: RUN_ID }).then((usage) => {
+    const closing = proxy.closeSession({ runId: RUN_ID }).then(({ usage }) => {
       order.push('closed');
 
       return usage;
@@ -101,7 +101,7 @@ describe('model proxy: onUsage and closeSession', () => {
 
     await waitFor({ check: () => Promise.resolve(fake.requests.length === 1), ...WAIT });
 
-    const closing = proxy.closeSession({ runId: RUN_ID }).then((usage) => {
+    const closing = proxy.closeSession({ runId: RUN_ID }).then(({ usage }) => {
       order.push('closed');
 
       return usage;

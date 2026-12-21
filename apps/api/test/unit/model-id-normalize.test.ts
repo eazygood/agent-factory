@@ -69,7 +69,7 @@ describe('addCall with a model slug', () => {
 
     expect(usage.models).toEqual(['claude-opus-5-5']);
     expect(usage.modelCalls).toBe(2);
-    expect(usage.costUsd).toBeCloseTo(2 * 4, PRICE_PRECISION);
+    expect(usage.cost).toBeCloseTo(2 * 4, PRICE_PRECISION);
   });
 
   it('lists claude-opus-5.5 and claude-opus-5-5 as one model', () => {
@@ -79,7 +79,7 @@ describe('addCall with a model slug', () => {
 
     expect(dotted.models).toEqual(['claude-opus-5-5']);
     expect(usage.models).toEqual(['claude-opus-5-5']);
-    expect(usage.costUsd).toBeCloseTo(2 * 4, PRICE_PRECISION);
+    expect(usage.cost).toBeCloseTo(2 * 4, PRICE_PRECISION);
   });
 
   it.each(['claude-opus-5-5[1m]', 'anthropic/claude-opus-5.5[1m]'])(
@@ -88,7 +88,7 @@ describe('addCall with a model slug', () => {
       const usage = addCall({ usage: EMPTY_USAGE, call: callOf({ model }) });
 
       expect(usage.models).toEqual(['claude-opus-5-5']);
-      expect(usage.costUsd).toBeCloseTo(4, PRICE_PRECISION);
+      expect(usage.cost).toBeCloseTo(4, PRICE_PRECISION);
     },
   );
 
@@ -98,7 +98,7 @@ describe('addCall with a model slug', () => {
     const usage = addCall({ usage: EMPTY_USAGE, call });
 
     expect(usage.models).toEqual(['claude-sonnet-5-5-20261101']);
-    expect(usage.costUsd).toBeCloseTo(2, PRICE_PRECISION);
+    expect(usage.cost).toBeCloseTo(2, PRICE_PRECISION);
   });
 
   it('lists a normalized Anthropic id the table does not price, and nulls the cost', () => {
@@ -108,7 +108,7 @@ describe('addCall with a model slug', () => {
     });
 
     expect(usage.models).toEqual(['claude-opus-5-9']);
-    expect(usage.costUsd).toBeNull();
+    expect(usage.cost).toBeNull();
   });
 
   it.each([
@@ -125,8 +125,8 @@ describe('addCall with a model slug', () => {
     const later = addCall({ usage: unknown, call: callOf() });
 
     expect(unknown.models).toEqual(['claude-opus-5-5']);
-    expect(unknown.costUsd).toBeNull();
-    expect(later.costUsd).toBeNull();
+    expect(unknown.cost).toBeNull();
+    expect(later.cost).toBeNull();
     expect(later.inputTokens).toBe(2 * ONE_MILLION + 5);
     expect(later.modelCalls).toBe(3);
   });

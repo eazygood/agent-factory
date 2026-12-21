@@ -1,0 +1,21 @@
+.track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  background: var(--color-border);
+  border-radius: 2px;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+
+.track[data-level='near'] .fill {
+  background: var(--color-warning);
+}
+
+.track[data-level='used'] .fill {
+  background: var(--color-danger);
+}

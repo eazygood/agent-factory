@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { RepoIdSchema, TicketIdSchema } from './ids.ts';
+import { CurrencySchema } from './money.ts';
 import { RunUsageSchema, UsageTotalSchema } from './usage.ts';
 import { EventTypeSchema, RunStatusSchema, TicketStageSchema } from './workflow.ts';
 
@@ -26,6 +27,11 @@ export const RunSummarySchema = z.object({
   traceUrl: TraceUrlSchema.nullable(),
   // Out of MAX_AGENT_SESSIONS: the repair loop's budget, which a retry starts over.
   sessionsStarted: z.number().int().nonnegative(),
+  // The run's spending cap, fixed when its first session reserved. Null for a run that never
+  // reserved one: a queued run, or a simulated one.
+  runCap: z.number().positive().nullable(),
+  // The currency of the cap and of the run's usage cost.
+  currency: CurrencySchema,
   // Null for a run whose agent never started: it has no usage to show.
   usage: RunUsageSchema.nullable(),
 });

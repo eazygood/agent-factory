@@ -26,7 +26,7 @@ describe('RunList', () => {
         cacheReadTokens: 0,
         modelCalls: 2,
         models: ['claude-sonnet-5-5', 'claude-haiku-4-5'],
-        costUsd: 0.0042,
+        cost: 0.0042,
         billing: 'subscription',
         state: 'at_least',
       }),
@@ -117,7 +117,7 @@ describe('RunList', () => {
   });
 
   it('reads a null cost as cost unknown', () => {
-    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ costUsd: null }) })]} />);
+    render(<RunList runs={[buildRun({ id: 5, usage: buildRunUsage({ cost: null }) })]} />);
 
     const cells = cellTexts({ row: rowOf({ run: 5 }) });
 

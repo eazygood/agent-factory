@@ -1,0 +1,8 @@
+.meter {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 8rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}

@@ -22,6 +22,12 @@ erDiagram
         text_array allowed_senders "default empty"
         jsonb checks "default empty array"
         jsonb mcp_servers "default empty array"
+        decimal run_cap "nullable, null means the default (see Budgets)"
+        decimal monthly_budget "nullable, null means the default"
+        char7 budget_month "nullable, UTC YYYY-MM the two counters belong to"
+        decimal budget_spent "default 0, settled charges this month"
+        decimal budget_reserved "default 0, open reservations this month"
+        char3 currency "default USD, the currency of every amount on the row"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -60,7 +66,7 @@ erDiagram
         int model_calls "nullable"
         int unknown_calls "nullable, calls whose usage could not be read"
         text_array models "nullable"
-        decimal cost_usd "nullable, null once a model has no price"
+        decimal cost "nullable, null once a model has no price"
         varchar billing "nullable, api_key | subscription"
         timestamptz agent_started_at "nullable"
         timestamptz usage_updated_at "nullable"
@@ -70,6 +76,12 @@ erDiagram
         text_array pushed_commits "default empty, append-only"
         boolean usage_incomplete "default false"
         text trace_id "nullable, 32 hex digits, the first traced claim sets it"
+        decimal run_cap "nullable, the cap snapshotted at the first reservation"
+        decimal budget_charged "default 0, the sum of settled charges"
+        decimal budget_reserved "nullable, the open reservation, null means none"
+        char7 budget_reserved_month "nullable, the month the reservation came from"
+        text budget_limited_by "nullable, run_cap | repo_budget"
+        char3 currency "default USD, copied from the repo with the cap"
     }
     events {
         bigserial id PK
@@ -97,14 +109,16 @@ The new `repos` columns are the factory's own settings, never read from the targ
 cannot change them. `installation_id`, `status` and `allowed_senders` are written when an
 installation event connects or disconnects a repo (the owner's login is added to the allowlist
 once, and anything already allowed stays). `allowed_senders` and `checks` are edited by
-`PATCH /api/repos/:repoId/config`, which `pnpm repo:configure` calls; logins are stored lowercased
-and `checks` is replaced whole. `default_branch` and `mcp_servers` have no writer yet; the
+`PATCH /api/repos/:repoId/config`, which `pnpm repo:configure` calls, as are `run_cap` and
+`monthly_budget` (null puts a repo back on the default); logins are stored lowercased and
+`checks` is replaced whole. `default_branch` and `mcp_servers` have no writer yet; the
 headless run reads `default_branch` when it is set and asks GitHub when it is not. The `runs`
 columns `branch`, `pull_request_*`, `workspace_path` and `log_path` are written by the headless
 worker, each as a [fenced write](#fenced-writes-and-the-lease). The four session columns
 (`sessions_started`, `claim_count`, `pushed_commits`, `usage_incomplete`) are in
 [Sessions on runs](#sessions-on-runs), the usage columns in [their own section](#usage-on-runs) and
-`trace_id` in [Trace id on runs](#trace-id-on-runs).
+`trace_id` in [Trace id on runs](#trace-id-on-runs). The ten budget columns, five on each table, are
+in [Budgets on repos and runs](#budgets-on-repos-and-runs).
 
 `tickets.has_merge_conflicts` is a fact about the pull request the ticket is in review with, so
 only a ticket in `review` can have it. The worker sets and clears it with one conditional `UPDATE`
@@ -113,7 +127,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Eight migrations build the schema:
+Nine migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -136,6 +150,11 @@ Eight migrations build the schema:
 - `apps/api/migrations/20261217000002_run_trace_id.ts` adds the nullable `runs.trace_id` and its
   format `CHECK` ([below](#trace-id-on-runs)). It adds no index, no event type and no table, and
   needs no backfill.
+- `apps/api/migrations/20261218000001_budgets.ts` adds five budget columns to `repos` and five to
+  `runs`, with nine `CHECK`s ([below](#budgets-on-repos-and-runs)). The counters are `NOT NULL` with
+  defaults and the caps and the reservation are nullable, so no backfill is needed: every repo starts
+  with nothing spent and every run with nothing charged and no open reservation. It adds no index,
+  no event type and no table. Its `down` drops the columns, and the checks with them.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -150,21 +169,26 @@ values in
 
 ## Why each constraint exists
 
-| Constraint                                                                        | Why                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repos.github_id` unique                                                          | GitHub renames repos but never reuses the id; the upsert keeps `owner` and `name` current.                                                                                                                            |
-| `tickets (repo_id, issue_number)` unique                                          | The dedupe. The insert uses `ON CONFLICT DO NOTHING`; no code reads first, so concurrent intake is safe.                                                                                                              |
-| `runs_queued_index` partial on `status = 'queued'`                                | The worker claims the oldest queued run in `(created_at, id)` order; the index holds only those rows.                                                                                                                 |
-| `FOR UPDATE SKIP LOCKED` in the claim                                             | Concurrent workers each take a different queued run; none blocks, none double-claims. The same subquery skips runs of a repo that is not `connected` and runs that used all their sessions (`sessions_started` at 3). |
-| `runs_running_heartbeat` partial on `status = 'running'`, `(agent, heartbeat_at)` | The lease sweep reads only running runs, by agent and by how stale the heartbeat is.                                                                                                                                  |
-| `runs_one_active_per_ticket` unique partial                                       | A ticket has at most one `queued` or `running` run, so a redelivered webhook or a racing worker cannot queue a second. Finished runs do not count, so a ticket can run again. See below.                              |
-| `deliveries.delivery_id` unique                                                   | GitHub redelivers with the same id; the insert's unique violation, not a read, tells a duplicate from a new delivery.                                                                                                 |
-| `events.created_at` default `clock_timestamp()`                                   | `now()` is fixed for a whole transaction and would tie every event in it, leaving order to `id` alone.                                                                                                                |
-| `events (ticket_id, created_at, id)` index                                        | Timeline order is `created_at, id`; the index serves it.                                                                                                                                                              |
-| `ON DELETE CASCADE` on every foreign key                                          | A ticket's runs and events go with it.                                                                                                                                                                                |
-| `runs.pushed_commits` append-only                                                 | The foreign-commit check treats a commit on the branch as the factory's only if some run of the ticket recorded it. See below.                                                                                        |
-| `runs.billing` `CHECK` in `api_key`, `subscription`                               | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                                                      |
-| `runs_trace_id_format` `CHECK` on `trace_id`                                      | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).     |
+| Constraint                                                                                                                                       | Why                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repos.github_id` unique                                                                                                                         | GitHub renames repos but never reuses the id; the upsert keeps `owner` and `name` current.                                                                                                                                                                                 |
+| `tickets (repo_id, issue_number)` unique                                                                                                         | The dedupe. The insert uses `ON CONFLICT DO NOTHING`; no code reads first, so concurrent intake is safe.                                                                                                                                                                   |
+| `runs_queued_index` partial on `status = 'queued'`                                                                                               | The worker claims the oldest queued run in `(created_at, id)` order; the index holds only those rows.                                                                                                                                                                      |
+| `FOR UPDATE SKIP LOCKED` in the claim                                                                                                            | Concurrent workers each take a different queued run; none blocks, none double-claims. The same subquery skips runs of a repo that is not `connected` and runs that used all their sessions (`sessions_started` at 3).                                                      |
+| `runs_running_heartbeat` partial on `status = 'running'`, `(agent, heartbeat_at)`                                                                | The lease sweep reads only running runs, by agent and by how stale the heartbeat is.                                                                                                                                                                                       |
+| `runs_one_active_per_ticket` unique partial                                                                                                      | A ticket has at most one `queued` or `running` run, so a redelivered webhook or a racing worker cannot queue a second. Finished runs do not count, so a ticket can run again. See below.                                                                                   |
+| `deliveries.delivery_id` unique                                                                                                                  | GitHub redelivers with the same id; the insert's unique violation, not a read, tells a duplicate from a new delivery.                                                                                                                                                      |
+| `events.created_at` default `clock_timestamp()`                                                                                                  | `now()` is fixed for a whole transaction and would tie every event in it, leaving order to `id` alone.                                                                                                                                                                     |
+| `events (ticket_id, created_at, id)` index                                                                                                       | Timeline order is `created_at, id`; the index serves it.                                                                                                                                                                                                                   |
+| `ON DELETE CASCADE` on every foreign key                                                                                                         | A ticket's runs and events go with it.                                                                                                                                                                                                                                     |
+| `runs.pushed_commits` append-only                                                                                                                | The foreign-commit check treats a commit on the branch as the factory's only if some run of the ticket recorded it. See below.                                                                                                                                             |
+| `runs.billing` `CHECK` in `api_key`, `subscription`                                                                                              | The two ways a run can be paid for. `subscription` is allowed so the mode can return without a migration; nothing writes it yet.                                                                                                                                           |
+| `repos_run_cap_positive`, `repos_monthly_budget_positive`, `runs_run_cap_positive`                                                               | A cap or budget of 0 or less would refuse every session or read as "no limit" by accident. Null passes: it means the default.                                                                                                                                              |
+| `repos_budget_spent_not_negative`, `repos_budget_reserved_not_negative`, `runs_budget_charged_not_negative`, `runs_budget_reserved_not_negative` | A counter below zero would grant budget nobody had. The release clamps the repo's reserved figure at 0 with `GREATEST`, as a backstop against drift; a repeated settle is stopped earlier, because the run's own write matches only while its reservation is open.         |
+| `runs_budget_limited_by_check` `CHECK` in `run_cap`, `repo_budget`                                                                               | The two limits a budget stop names. Null passes: no reservation is open.                                                                                                                                                                                                   |
+| `repos_currency_supported`, `runs_currency_supported` `CHECK` in `USD`                                                                           | A currency the price table and the formatters do not know would be summed and shown as dollars. Supporting another is a migration that widens these checks, an entry in `PRICE_CURRENCY`'s table and one in the web's `MONEY_FORMATS`; until then the database refuses it. |
+| `runs_budget_reservation_complete` `CHECK`                                                                                                       | The reservation's amount, month and limit are all null or all set, so a half-open reservation, which a settle could not release against the right month, cannot be stored.                                                                                                 |
+| `runs_trace_id_format` `CHECK` on `trace_id`                                                                                                     | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).                                                          |
 
 Every time column is `timestamptz`. `pg` parses it into a correct JS `Date`.
 
@@ -205,8 +229,10 @@ known limit, harmless while a repo has few runs.
 The session writes are fenced the same way: `incrementSessionsFenced`, `appendPushedCommit` and
 `confirmLease` (a heartbeat without the timeout, which a session event is written behind, so a run
 the sweep has taken records none). So are the usage writes: `recordAgentStart`, `recordUsage` and
-`recordFinalUsage` (see [Usage on runs](#usage-on-runs)). A worker whose lease was lost gets null
-back and stops saving; the totals already written stay, and the run shows them as `at_least`.
+`recordFinalUsage` (see [Usage on runs](#usage-on-runs)), and the budget writes: `snapshotRunCap`,
+`recordReservation` and `recordCharge` (see [Budgets on repos and runs](#budgets-on-repos-and-runs)).
+A worker whose lease was lost gets null back and stops saving; the totals already written stay, and
+the run shows them as `at_least`.
 
 ## Sessions on runs
 
@@ -214,12 +240,12 @@ A run is one or more agent sessions (the repair loop, at most `MAX_AGENT_SESSION
 `packages/contracts/src/workflow.ts`), spread over one or more claims. Four columns keep what must
 outlive a worker. All are `NOT NULL` with defaults.
 
-| Column             | Why it exists                                                                                                                                                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sessions_started` | Sessions begun over every claim of the run. A claim counts the first session it starts; `incrementSessionsFenced` counts each later one and refuses at 3 in the same statement. It is a column, not worker memory, so a worker that dies does not hand the run a fresh budget. |
-| `claim_count`      | How many times a worker claimed the run. The claim adds one, and the number names the claim's directory under the run's workspace (`claim-<n>`).                                                                                                                               |
-| `pushed_commits`   | Every commit sha this run pushed to the branch, as a Postgres `text[]`. See below.                                                                                                                                                                                             |
-| `usage_incomplete` | Set by the sweep when it requeues a run whose session started and never wrote its final usage, so that session's spend is partly lost. It never clears. The usage state reads it first, as `at_least`.                                                                         |
+| Column             | Why it exists                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_started` | Sessions begun over every claim of the run. A claim counts the first session it starts; `incrementSessionsFenced` counts each later one and refuses at 3 in the same statement; `releaseSessionFenced` gives a slot back when the budget refuses that session's reserve, so it never ran. It is a column, not worker memory, so a worker that dies does not hand the run a fresh budget. |
+| `claim_count`      | How many times a worker claimed the run. The claim adds one, and the number names the claim's directory under the run's workspace (`claim-<n>`).                                                                                                                                                                                                                                         |
+| `pushed_commits`   | Every commit sha this run pushed to the branch, as a Postgres `text[]`. See below.                                                                                                                                                                                                                                                                                                       |
+| `usage_incomplete` | Set by the sweep when it requeues a run whose session started and never wrote its final usage, so that session's spend is partly lost. It never clears. The usage state reads it first, as `at_least`.                                                                                                                                                                                   |
 
 ### Why `pushed_commits` is append-only
 
@@ -248,7 +274,7 @@ The columns hold the run's totals over all its sessions, not the last session's.
 | `model_calls`                                    | Calls whose usage the meter read.                                                                                                                       |
 | `unknown_calls`                                  | Calls that went upstream and answered 2xx, but whose usage could not be read. They add no tokens.                                                       |
 | `models`                                         | The distinct model ids seen, normalized (for example `claude-sonnet-5-5`). It shows whether the run stayed on the pinned model.                         |
-| `cost_usd`                                       | Dollars, from the price table in `entities/model-prices.ts`. `decimal(12,6)`. Null means a call used a model with no price.                             |
+| `cost`                                           | In the run's `currency`, from the price table in `entities/model-prices.ts`. `decimal(12,6)`. Null means a call used a model with no price.             |
 | `usage_updated_at`                               | The last usage write, live or final. Null until the first one.                                                                                          |
 | `usage_final_at`                                 | Set by the final write only; each new session clears it. Null means the totals may still change, or the run ended without a final write.                |
 
@@ -264,8 +290,8 @@ Three statements write usage, all through `updateOwned` in
 back means the lease is lost. The times come from `clock_timestamp()`, the same clock the lease uses.
 
 - `recordAgentStart` runs at the start of every session. In the first one (`agent_started_at` still
-  null) it writes zero counters, an empty `models` and `cost_usd = 0`; writing the zeros with the
-  start means a null `cost_usd` can only mean a model with no price. In a later session it keeps
+  null) it writes zero counters, an empty `models` and `cost = 0`; writing the zeros with the
+  start means a null `cost` can only mean a model with no price. In a later session it keeps
   the totals the earlier ones wrote. Every time it writes `billing`, keeps the first
   `agent_started_at` and clears `usage_final_at`, so a session that dies before its final write
   leaves the run not final. `usage_updated_at` is left as it is: this session has saved nothing yet.
@@ -299,6 +325,72 @@ tickets). It counts only runs whose `agent_started_at` and `billing` are set. Th
 `atLeast` when any run is, `live` when any run is, and its cost is null when any run's
 cost is null, because a sum with a hole in it is not a lower bound. The SQL repeats `usageStateOf`
 (`AT_LEAST_SQL`, `LIVE_SQL`); a test holds the two together.
+
+## Budgets on repos and runs
+
+A repo has a monthly budget and a run a spending cap, and each agent session reserves part of both
+before it starts ([Limits and budgets](architecture.md#limits-and-budgets)). The money is
+`decimal(12,6)`, the precision of `runs.cost`. Every amount is a bare number, so each row also
+holds the `currency` it is in; the money columns carry no unit in their names.
+
+**The repo's counters are the enforced figure, not a sum over `runs`.** `budget_spent` and
+`budget_reserved` change in the same statement that decides a reservation: one `UPDATE` that
+holds the repo row's lock, so two workers cannot both see $1 left and both take it. A budget is
+never checked against `runs.cost`, which can be a lower bound or null, and a run's cap is
+checked against `runs.budget_charged`. Summing `budget_charged` over a repo's runs does not
+have to match the counters, by design: the counters hold the current month only and reset at the
+first reserve of the next; and a settle that finds the month changed charges the run and not the
+repo. Do not repair one from the other.
+
+| Column                  | Table   | Why it exists                                                                                                                                                                                                                       |
+| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run_cap`               | `repos` | The cap each of the repo's runs is held to. Null means `DEFAULT_RUN_CAP` ($2), so a default that changes reaches every repo that never set one. The API takes $0.25 to $100, in whole cents.                                        |
+| `monthly_budget`        | `repos` | The month's budget. Null means `DEFAULT_MONTHLY_BUDGET` ($25). The API takes $0.01 to $1000, in whole cents. No repo is unlimited.                                                                                                  |
+| `budget_month`          | `repos` | The UTC month, `YYYY-MM`, that the two counters below belong to. Null until the first reservation.                                                                                                                                  |
+| `budget_spent`          | `repos` | `NOT NULL`, default 0. The charges settled this month.                                                                                                                                                                              |
+| `budget_reserved`       | `repos` | `NOT NULL`, default 0. The reservations open this month. A reserve may take only what the budget has left after spent and reserved.                                                                                                 |
+| `run_cap`               | `runs`  | The cap the run is held to, written once at its first reservation (`COALESCE(run_cap, ?)`), so changing the repo's cap mid-run cannot make the allowance, the stop message and the card disagree. Null until it reserves.           |
+| `currency`              | `repos` | `char(3) NOT NULL`, default `USD`. The currency of the cap, the budget and both counters. A new run copies it when its cap is stamped.                                                                                              |
+| `currency`              | `runs`  | `char(3) NOT NULL`, default `USD`. The currency of the cap, the charges and `cost`, written with the cap and, like it, only once (`CASE WHEN run_cap IS NULL …`), so a repo changing currency mid-run cannot re-denominate the run. |
+| `budget_charged`        | `runs`  | `NOT NULL`, default 0. The sum of the run's settled charges; the run cap is enforced against it.                                                                                                                                    |
+| `budget_reserved`       | `runs`  | The session's open reservation. Null means none is open.                                                                                                                                                                            |
+| `budget_reserved_month` | `runs`  | The month that reservation came out of, so its settle goes back to the same month's counters, and to nothing if the month has rolled over.                                                                                          |
+| `budget_limited_by`     | `runs`  | `run_cap` or `repo_budget`: which limit sized the open reservation, so a stop names the right one.                                                                                                                                  |
+
+**Currency is stored once per row, not per column.** One `currency` covers every amount on its
+row, so a row cannot hold a cap in one currency and a charge in another. `reserveSession` asserts
+that the run, its repo and the price table agree (`assertSameCurrency`) and throws if not: that is
+a broken invariant, not a budget stop. A ticket whose runs disagree has no summed cost
+(`cost` null, `costUnknown`), since adding amounts of different currencies gives no figure worth
+showing. The budgets migration also renames `runs.cost_usd`, added by the run-usage migration, to
+`cost`, so rolling back the usage migration alone while budgets is applied fails; undo
+budgets first.
+
+The month is `char(7)`, not a `date`: `pg` turns a date into a JS `Date` in local time, and the
+month is only ever compared. The reserve statement takes it from the database's clock
+(`to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM')`). A counter whose `budget_month` is not
+the current month reads as 0 (`repoBudgetView`, for the board); nothing writes it until the next
+reserve of that repo, which resets both counters in the same statement.
+
+The writes:
+
+- `reserveBudget` (`repo-budget-repository.ts`) is one statement: lock the repo row, size the
+  reservation (the share, cut to the month's remainder, truncated to 6 decimals), refuse it under
+  $0.25, and set the counters, resetting them first when the month changed. No row back means the
+  repo has no room.
+- `snapshotRunCap` and `recordReservation` are fenced like every run write, through `updateOwned`.
+  `recordCharge` is fenced the same way and also requires an open reservation
+  (`budget_reserved IS NOT NULL`), so a second settle of one reservation matches nothing. It
+  adds to `budget_charged` in SQL and clears the three reservation columns together.
+- `releaseBudget` adds the charge to `budget_spent` and takes the reservation off
+  `budget_reserved` (never below 0), `WHERE id = ? AND budget_month = ?`.
+- `chargeExpiredReservation` is the one budget write that is not fenced on the worker. The lease
+  sweep calls it for a run whose worker is gone, matching `status = 'running'` and an open
+  reservation (`budget_reserved IS NOT NULL`). Matching only while a reservation is open keeps a
+  settle that raced it from being charged twice.
+
+A reserve and a settle each run in one transaction that locks the run row, then the repo row. The
+transaction is what keeps a run's open reservation and its repo's `budget_reserved` in step.
 
 ## Trace id on runs
 
@@ -334,9 +426,12 @@ through `timeline-manager.recordEvent`, which also bumps the ticket.
 ## `int8` comes back as a string
 
 `pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`, and the five token
-columns on `runs`), `numeric` (`runs.cost_usd`), `count()` and `sum()` as strings. Convert with
-`Number()` in the repository's `reverseTransform` and in test helpers; `run-row.ts` does it for the
-usage columns, and `sumUsageByTicketIds` does it for the sums.
+columns on `runs`), `numeric` (`runs.cost`, and the budget columns: `run_cap`,
+`monthly_budget`, `budget_spent` and `budget_reserved` on `repos`, `run_cap`,
+`budget_charged` and `budget_reserved` on `runs`), `count()` and `sum()` as strings. Convert
+with `Number()` in the repository's `reverseTransform` and in test helpers; `run-row.ts` does it for
+the usage and budget columns of a run, `repo-row.ts` for a repo's, and `sumUsageByTicketIds` does it
+for the sums. The `char(7)` months are plain strings and need no conversion.
 
 ## Transactions
 

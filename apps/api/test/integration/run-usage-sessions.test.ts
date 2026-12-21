@@ -17,7 +17,7 @@ const FIRST_SESSION: ModelUsage = {
   inputTokens: 100,
   modelCalls: 1,
   models: ['claude-sonnet-5-5'],
-  costUsd: 0.01,
+  cost: 0.01,
 };
 
 const SECOND_SESSION: ModelUsage = {
@@ -25,7 +25,7 @@ const SECOND_SESSION: ModelUsage = {
   inputTokens: 50,
   modelCalls: 1,
   models: ['claude-haiku-5-5'],
-  costUsd: 0.005,
+  cost: 0.005,
 };
 
 describe('usage across the agent sessions of one run', () => {
@@ -65,21 +65,21 @@ describe('usage across the agent sessions of one run', () => {
 
     await runAgentPhase(await phaseInput({ db, claim, fake, agent }));
 
-    expect(seen[0]).toMatchObject({ inputTokens: 100, costUsd: 0.01, usageFinalAt: null });
+    expect(seen[0]).toMatchObject({ inputTokens: 100, cost: 0.01, usageFinalAt: null });
     expect(seen[1]).toMatchObject({ inputTokens: 150, usageFinalAt: null });
-    expect(seen[1]?.costUsd).toBeCloseTo(0.015);
+    expect(seen[1]?.cost).toBeCloseTo(0.015);
 
     const final = await readUsage({ db, runId });
 
     expect(final).toMatchObject({ inputTokens: 150, modelCalls: 2 });
-    expect(final?.costUsd).toBeCloseTo(0.015);
+    expect(final?.cost).toBeCloseTo(0.015);
     expect(final?.models).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5']);
     expect(final?.usageFinalAt).toBeInstanceOf(Date);
   });
 
   it('a second start keeps a cost that is unknown instead of zeroing it', async () => {
     const claim = await claimWithFirstSession({
-      firstSession: { ...FIRST_SESSION, costUsd: null },
+      firstSession: { ...FIRST_SESSION, cost: null },
     });
 
     const restarted = await runManager.recordAgentStart({
@@ -89,7 +89,7 @@ describe('usage across the agent sessions of one run', () => {
       billing: 'api_key',
     });
 
-    expect(restarted?.usage).toMatchObject({ inputTokens: 100, costUsd: null, usageFinalAt: null });
+    expect(restarted?.usage).toMatchObject({ inputTokens: 100, cost: null, usageFinalAt: null });
   });
 
   it('keeps the time the first session started', async () => {
