@@ -35,6 +35,7 @@ describe('github factory label trigger logging', () => {
       db: app().db,
       log,
       owner: TEST_OWNER,
+      appBotLogin: null,
       delivery: DELIVERY,
       webhook,
     });

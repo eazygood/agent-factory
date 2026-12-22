@@ -1,6 +1,5 @@
+import { GITHUB_URL } from '../../../entities/github-url.ts';
 import type { RunContext } from './context.ts';
-
-const GITHUB_URL = 'https://github.com';
 
 export const repoSlug = ({ ctx }: { ctx: RunContext }): string =>
   `${ctx.repo.owner}/${ctx.repo.name}`;

@@ -17,6 +17,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "worker": "pnpm --filter @agent-factory/api worker",
+    "telegram": "pnpm --filter @agent-factory/api telegram",
     "intake:sample": "pnpm --filter @agent-factory/api intake:sample",
     "repo:configure": "pnpm --filter @agent-factory/api repo:configure",
     "smee": "pnpm --filter @agent-factory/api smee",

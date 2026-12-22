@@ -3,8 +3,8 @@ import type { Knex } from 'knex';
 
 import { withTransaction } from '../adapters/postgres-adapter.ts';
 import { HEADLESS_AGENT_NAME } from '../entities/coding-agent.ts';
-import { DASHBOARD_ACTOR, DASHBOARD_RETRY_MESSAGE } from '../entities/ticket-retry.ts';
-import type { RetryRefusal, RetryResult } from '../entities/ticket-retry.ts';
+import { RETRY_EVENT_BY_SOURCE } from '../entities/ticket-retry.ts';
+import type { RetryRefusal, RetryResult, RetrySource } from '../entities/ticket-retry.ts';
 import { TicketNotFoundError } from '../errors/errors.ts';
 import { MAX_RUNS_PER_REPO_PER_DAY } from './github/trigger-manager.ts';
 import * as repoManager from './repo-manager.ts';
@@ -12,7 +12,7 @@ import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 import * as timelineManager from './timeline-manager.ts';
 
-export type { RetryRefusal, RetryResult };
+export type { RetryRefusal, RetryResult, RetrySource };
 
 // The one place the rule lives: only the headless agent's failures can be retried, because only
 // its run reuses the ticket's branch and pull request.
@@ -32,9 +32,11 @@ const refuse = ({ refusal }: { refusal: RetryRefusal }): RetryResult => ({
 const retryInTransaction = async ({
   db,
   ticketId,
+  source,
 }: {
   db: Knex;
   ticketId: number;
+  source: RetrySource;
 }): Promise<RetryResult> => {
   const ticket = await ticketManager.findOne({ db, ticketId });
 
@@ -88,8 +90,7 @@ const retryInTransaction = async ({
       ticketId,
       runId: run.id,
       type: 'run_queued',
-      actor: DASHBOARD_ACTOR,
-      message: DASHBOARD_RETRY_MESSAGE,
+      ...RETRY_EVENT_BY_SOURCE[source],
       simulated: false,
       payload: null,
     },
@@ -104,11 +105,13 @@ const retryInTransaction = async ({
 export const retryFailedTicket = ({
   db,
   ticketId,
+  source,
 }: {
   db: Knex;
   ticketId: number;
+  source: RetrySource;
 }): Promise<RetryResult> =>
   withTransaction({
     db,
-    callback: (trx) => retryInTransaction({ db: trx, ticketId }),
+    callback: (trx) => retryInTransaction({ db: trx, ticketId, source }),
   });

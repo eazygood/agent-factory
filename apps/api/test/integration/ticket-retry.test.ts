@@ -22,7 +22,7 @@ describe('retryFailedTicket', () => {
   it('queues a headless run with a fresh session budget for a failed ticket', async () => {
     const { ticketId } = await seedRetryableTicket({ db });
 
-    const result = await retryFailedTicket({ db, ticketId });
+    const result = await retryFailedTicket({ db, ticketId, source: 'dashboard' });
     const runs = await readRunRows({ db });
 
     expect(result).toEqual({ queued: true, runId: runs[1]?.id });
@@ -40,7 +40,7 @@ describe('retryFailedTicket', () => {
   it('moves the ticket to queued and records who queued the run', async () => {
     const { ticketId } = await seedRetryableTicket({ db });
 
-    const result = await retryFailedTicket({ db, ticketId });
+    const result = await retryFailedTicket({ db, ticketId, source: 'dashboard' });
 
     expect(await readTicketStage({ db, ticketId })).toBe('queued');
     expect(await readLastEvent({ db })).toMatchObject({
@@ -55,9 +55,9 @@ describe('retryFailedTicket', () => {
   });
 
   it('rejects an unknown ticket with the not-found error and writes nothing', async () => {
-    await expect(retryFailedTicket({ db, ticketId: UNKNOWN_TICKET_ID })).rejects.toThrow(
-      TicketNotFoundError,
-    );
+    await expect(
+      retryFailedTicket({ db, ticketId: UNKNOWN_TICKET_ID, source: 'dashboard' }),
+    ).rejects.toThrow(TicketNotFoundError);
     expect(await countRows({ db, table: DbTables.Runs })).toBe(0);
   });
 
@@ -76,8 +76,8 @@ describe('retryFailedTicket', () => {
     const { ticketId } = await seedRetryableTicket({ db });
 
     const results = await Promise.all([
-      retryFailedTicket({ db, ticketId }),
-      retryFailedTicket({ db, ticketId }),
+      retryFailedTicket({ db, ticketId, source: 'dashboard' }),
+      retryFailedTicket({ db, ticketId, source: 'dashboard' }),
     ]);
     const refusals = results.flatMap((result) => (result.queued ? [] : [result.refusal]));
 

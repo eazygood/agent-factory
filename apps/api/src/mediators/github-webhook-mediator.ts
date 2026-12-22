@@ -8,13 +8,22 @@ export const receiveDelivery = ({
   db,
   log,
   owner,
+  appBotLogin,
   delivery,
   webhook,
 }: {
   db: Knex;
   log: Logger;
   owner: string;
+  appBotLogin: string | null;
   delivery: GithubDelivery;
   webhook: GithubWebhook;
 }): Promise<WebhookOutcome> =>
-  githubManager.webhookManager.receiveDelivery({ db, log, owner, delivery, webhook });
+  githubManager.webhookManager.receiveDelivery({
+    db,
+    log,
+    owner,
+    appBotLogin,
+    delivery,
+    webhook,
+  });

@@ -81,6 +81,8 @@ describe('workClaimedHeadlessRun: a pull request merged or closed while a retry 
       'pull_request_reopened',
     ]);
     expect(await readStage({ db, ticketId })).toBe('failed');
-    expect(await retryFailedTicket({ db, ticketId })).toMatchObject({ queued: true });
+    expect(await retryFailedTicket({ db, ticketId, source: 'dashboard' })).toMatchObject({
+      queued: true,
+    });
   });
 });

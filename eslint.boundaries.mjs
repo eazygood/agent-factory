@@ -11,6 +11,9 @@ const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/run-manager-session-count.ts': 'run-session-count-repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
   'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
+  'apps/api/src/managers/telegram-update-manager.ts': 'telegram-update-repository\\.ts$',
+  'apps/api/src/managers/telegram-draft-manager.ts': 'telegram-draft-repository\\.ts$',
+  'apps/api/src/managers/telegram-state-manager.ts': 'telegram-state-repository\\.ts$',
 };
 
 const managerRules = ({ ownRepository }) => ({
@@ -24,7 +27,13 @@ const managerRules = ({ ownRepository }) => ({
           message: 'Managers call repositories; only withTransaction comes from an adapter.',
         },
         {
-          group: ['**/mediators/**', '**/routes/**', '**/cli/**', '**/worker/**'],
+          group: [
+            '**/mediators/**',
+            '**/routes/**',
+            '**/cli/**',
+            '**/worker/**',
+            '**/telegram-bot/**',
+          ],
           message: 'Managers never call upward.',
         },
         {
@@ -49,7 +58,7 @@ const entryPointRules = {
       patterns: [
         {
           group: ['**/repositories/**', '**/adapters/**', '**/mediators/**', '**/routes/**'],
-          message: 'The CLIs and the worker call managers only.',
+          message: 'The CLIs, the worker and the Telegram bot call managers only.',
         },
       ],
     },
@@ -69,6 +78,12 @@ export const layerBoundaries = [
     rules: entryPointRules,
   },
   {
+    files: ['apps/api/src/telegram-bot/**/*.ts'],
+    // The composition root wires the database and the adapters, as worker-runtime.ts does.
+    ignores: ['apps/api/src/telegram-bot/telegram-runtime.ts'],
+    rules: entryPointRules,
+  },
+  {
     files: ['apps/api/src/routes/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -82,6 +97,7 @@ export const layerBoundaries = [
                 '**/adapters/**',
                 '**/cli/**',
                 '**/worker/**',
+                '**/telegram-bot/**',
               ],
               message: 'Routes call mediators only.',
             },
@@ -103,6 +119,7 @@ export const layerBoundaries = [
                 '**/repositories/**',
                 '**/cli/**',
                 '**/worker/**',
+                '**/telegram-bot/**',
                 '**/routes/**',
               ],
               message:
@@ -126,6 +143,7 @@ export const layerBoundaries = [
                 '**/adapters/**',
                 '**/cli/**',
                 '**/worker/**',
+                '**/telegram-bot/**',
                 '**/routes/**',
               ],
               message: 'Mediators compose managers; they never reach lower or call upward.',
@@ -159,6 +177,7 @@ export const layerBoundaries = [
                 '**/routes/**',
                 '**/cli/**',
                 '**/worker/**',
+                '**/telegram-bot/**',
               ],
               message: 'Repositories never call upward.',
             },

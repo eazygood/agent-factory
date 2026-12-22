@@ -61,7 +61,11 @@ describe('loadConfig', () => {
     it('takes the secret and lowercases the owner', () => {
       const config = loadConfig({ env: GITHUB_ENV });
 
-      expect(config.github).toEqual({ webhookSecret: SECRET, owner: 'factory-owner' });
+      expect(config.github).toEqual({
+        webhookSecret: SECRET,
+        owner: 'factory-owner',
+        appBotLogin: null,
+      });
     });
 
     it('rejects a secret without an owner and names the missing variable', () => {

@@ -28,11 +28,13 @@ export const triggerFromLabel = async ({
   log,
   delivery,
   webhook,
+  appBotLogin,
 }: {
   db: Knex;
   log: Logger;
   delivery: GithubDelivery;
   webhook: GithubWebhookOf<'issue_labeled'>;
+  appBotLogin: string | null;
 }): Promise<WebhookOutcome> => {
   if (webhook.label.toLowerCase() !== FACTORY_LABEL) {
     return 'ignored';
@@ -52,7 +54,10 @@ export const triggerFromLabel = async ({
     return ignore({ reason: IGNORED_REASONS.repoNotConnected });
   }
 
-  if (!repo.allowedSenders.includes(sender)) {
+  // Only a holder of the App key can act as its bot, so its own label needs no allowlist entry.
+  const isAppBot = appBotLogin !== null && sender === appBotLogin;
+
+  if (!isAppBot && !repo.allowedSenders.includes(sender)) {
     return ignore({ reason: IGNORED_REASONS.senderNotAllowed });
   }
 

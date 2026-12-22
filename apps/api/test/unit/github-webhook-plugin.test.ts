@@ -33,7 +33,7 @@ const buildBareApp = async ({
     });
   }
   await app.register(githubWebhookPlugin, {
-    github: { webhookSecret: TEST_WEBHOOK_SECRET, owner: TEST_OWNER },
+    github: { webhookSecret: TEST_WEBHOOK_SECRET, owner: TEST_OWNER, appBotLogin: null },
     prefix: API_PREFIX,
   });
 

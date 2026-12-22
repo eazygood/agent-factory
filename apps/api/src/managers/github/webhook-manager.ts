@@ -30,12 +30,14 @@ const dispatch = async ({
   db,
   log,
   owner,
+  appBotLogin,
   delivery,
   webhook,
 }: {
   db: Knex;
   log: Logger;
   owner: string;
+  appBotLogin: string | null;
   delivery: GithubDelivery;
   webhook: GithubWebhook;
 }): Promise<WebhookOutcome> => {
@@ -47,7 +49,13 @@ const dispatch = async ({
     case 'installation_removed':
       return installationManager.disconnectRepos({ db, webhook });
     case 'issue_labeled':
-      return triggerManager.triggerFromLabel({ db, log: deliveryLog, delivery, webhook });
+      return triggerManager.triggerFromLabel({
+        db,
+        log: deliveryLog,
+        delivery,
+        webhook,
+        appBotLogin,
+      });
     case 'pull_request_closed':
       return outcomeManager.recordPullRequestClosed({ db, delivery, webhook });
     case 'ping':
@@ -62,12 +70,14 @@ export const receiveDelivery = ({
   db,
   log,
   owner,
+  appBotLogin,
   delivery,
   webhook,
 }: {
   db: Knex;
   log: Logger;
   owner: string;
+  appBotLogin: string | null;
   delivery: GithubDelivery;
   webhook: GithubWebhook;
 }): Promise<WebhookOutcome> =>
@@ -80,6 +90,6 @@ export const receiveDelivery = ({
         return 'duplicate';
       }
 
-      return dispatch({ db: trx, log, owner, delivery, webhook });
+      return dispatch({ db: trx, log, owner, appBotLogin, delivery, webhook });
     },
   });

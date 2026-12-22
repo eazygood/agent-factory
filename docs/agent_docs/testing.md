@@ -2,12 +2,12 @@
 
 ## Levels
 
-| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------- | --------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` and `hasMergeConflicts` flags, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor), and tracing (the span tree, its costs and guard, the Langfuse exporter, the tracing config) |
-| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers, the Try again button and the merge conflicts badge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Level       | Tool                        | Where                        | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | --------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts   | Vitest                      | `packages/contracts/test/`   | The shared zod schemas (error envelope, ids, the run summary's pull request, workspace path and log flag, the usage of a run and of a ticket, the sessions a run has started, a card's `retryable` and `hasMergeConflicts` flags, the event types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Unit        | Vitest                      | `apps/api/test/unit/`        | Config, the app and its error envelope, the simulated agent, the worker loop, sample issue, agent-name and external-run schemas, the GitHub signature check, the webhook plugin and payload schemas (`pull_request.closed` too), the `pnpm smee` forwarder's missing-channel exit, the session policy and the publish retry policy, the retry route's origin-or-token guard and its refusal error, and the headless adapters: agent prompt (first session and session brief) and stream parser, Docker, git (checkouts, patch, branch fetch, merge commit), GitHub App, sandbox, workspace (claims), run log and its reader, path guard, redaction, heartbeat, SIGINT debounce, host guard, API token, worker runtime, and the usage monitoring (the model proxy, the usage meter and price table, the usage saver, the watchdog and alive counter, container labels and the janitor), and tracing (the span tree, its costs and guard, the Langfuse exporter, the tracing config), and the Telegram bot (its Bot API and GitHub issues adapters, the button codec, the issue text split, the two loops, the runtime's startup checks and the Telegram config) |
+| Integration | Vitest + a running Postgres | `apps/api/test/integration/` | Listed under the table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Web         | Vitest + Testing Library    | `apps/web/test/`             | Board and timeline screens and routes, polling, column grouping (five stages, Review included), formatting, the agent chip and the reported-by label, the card's pull request link, a failed run's "View log" link and workspace path, the usage line, the runs list on the timeline, the sessions line, the session dividers, the Try again button and the merge conflicts badge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Integration covers:
 
@@ -35,6 +35,13 @@ Integration covers:
   sweep's charge for a dead worker (`run-lease-budget`), the pipeline's stops and settles
   (`github-run-budget*`), the configuration route (`repo-config-budget-*`) and the board's output
   (`board-budget`). See [Budget tests](#budget-tests).
+- the Telegram bot: its three tables (`telegram-tables*`), the update router and commands
+  (`telegram-router`, `telegram-commands`), Create issue and Start build
+  (`telegram-create-issue`, `telegram-start-build`, `telegram-build-watch`), the notification loop,
+  its cursor and what it may say (`telegram-notifications`, `telegram-notification-cursor`,
+  `telegram-notification-content`), Try again from Telegram (`telegram-retry`,
+  `ticket-retry-source`), the App-bot sender rule (`github-trigger-app-bot`) and the event reads
+  behind the cursor (`event-reads-after-id`).
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
@@ -187,6 +194,38 @@ outside the process.
 
 The unit tests that run real git have no timeout of their own, so Vitest's default 5 s applies. On a
 loaded machine one can exceed it: rerun the file alone before reading it as a failure.
+
+### Telegram helpers
+
+No test reaches Telegram or GitHub's issues API. The adapter tests replace `fetch`; the manager
+tests replace the two ports (`entities/telegram.ts`).
+
+- `fake-telegram.ts`: `createFakeTelegram` is a `fetch` that answers the Bot API from a scripted
+  reply and records every call; `setupTelegramBot` builds the real adapter over it; `failureOf`
+  returns what an attempt rejected with. `BOT_TOKEN` and `BODY_SECRET` are canaries: a test asserts
+  neither reaches an error, a log line or a message.
+- `fake-telegram-port.ts`: `createFakeTelegramPort` is the bot's Telegram port without a network. It
+  records what the bot said, in order, with the buttons; a failure it is told to throw is consumed
+  by the next `answerButton` only, so one update can break and the next be seen handled.
+- `fake-github-issues.ts` and `github-issues-setup.ts`: `createFakeGithubIssues` is the GitHub issues
+  port. `createIssue` and `addLabel` answer from a script, one entry per call (`done`, `refused`,
+  `unknown`, or `'throw'` for a rejection); past its end every call succeeds, and every call is
+  recorded, so a test can assert GitHub was never reached. `setupGithubIssuesApp` builds the real
+  adapter over a fake `fetch`.
+- `telegram-bot-harness.ts`: `createBotHarness` is one bot over both fakes. Each update sent gets the
+  next `update_id` unless the test names one (that is how a redelivery is made). `OWNER`,
+  `OWNER_USER_ID`, `STRANGER_USER_ID` and `GROUP_CHAT_ID` name the senders. The Start build watch
+  runs with `WATCH_TIMEOUT_MS` of 3 s and `WATCH_INTERVAL_MS` of 5 ms, so no test waits out a real
+  minute.
+- `start-build-fixtures.ts`: `createStartBuildScenario` is a connected repo with one draft already
+  turned into issue 42, as Create issue leaves it, and its Start build button.
+- `notification-fixtures.ts`: `seedNotifiable` leaves a failed ticket (issue 12 of
+  `factory-owner/gamma`), `insertNotifiableEvent` adds an event that is already past the settle
+  window (pass `new Date()` for one inside it), `startNotifiedBot` returns a bot whose cursor sits at
+  the newest event, as after a first start, and `notifyOwner` runs one notification pass.
+- `telegram-table-fixtures.ts`: `daysAgo`, `insertRepoId`, `insertTicketId`, `insertDraftRow` and
+  `insertEventRow` write rows with explicit times, so a test places a row inside or outside the
+  retention window or the settle window without sleeping.
 
 ## GitHub intake tests
 
@@ -721,6 +760,141 @@ repo whatever the filter says, "used up" below $0.25 left, its own loading, empt
 a changed spend after one poll), and `run-cap-meter.test.tsx` ("$0.43 of $2.00 this run", "≥" for a
 lower bound, "cost unknown" with no bar, a retry starting the bar over).
 
+## Telegram tests
+
+Nothing here needs a Telegram bot, a GitHub App or a model key. The unit tests stand in for the two
+HTTP APIs with a fake `fetch` (see [Telegram helpers](#telegram-helpers)); the integration tests
+run the real managers and Postgres against the two fake ports. The fakes show what the bot sends
+and asks for, not what Telegram or GitHub does with it (see
+[Telegram (manual acceptance)](#telegram-manual-acceptance)).
+
+Unit tests, no database:
+
+- `config-telegram.test.ts`: `loadTelegramConfig` returns null when neither variable is set; a
+  token without a user id, or the reverse, is refused; the bot needs the App id, the key path, the
+  slug and the GitHub intake pair, each missing one its own issue and all reported at once; a
+  malformed app id, user id or token is refused without echoing it; `appBotLogin` is the lowercased
+  slug plus `[bot]`; the dashboard address loses a trailing slash; the default repo splits into
+  owner and name; a blank line counts as unset.
+- `config-telegram-scope.test.ts`: `loadConfig` has no bot settings, and a half-set or malformed
+  bot configuration does not stop it; `github.appBotLogin` is the lowercased slug plus `[bot]`, and
+  null when the slug is unset or blank; a malformed slug is still refused.
+- `telegram-messages.test.ts`: a long preview body is cut by code point, so an emoji is never split;
+  `/status` shows 30 tickets and then `and N more`.
+- `github-issues-app.test.ts` and `github-issues-app-label.test.ts`: the App JWT mints a token for
+  one repo with `issues: write` and nothing else; `/app` is read with the JWT; the issue is posted
+  with the installation token and its number and URL come back; a 403, 404 or 422 is `refused`,
+  and a 503, a timeout or a network error is `unknown`; a label write is `done` on a 200 even when
+  its body cannot be read; a repo that is not `owner/name` throws before any request.
+- `telegram-actions.test.ts`: each button action survives the round trip through its callback data
+  and stays within Telegram's 64 bytes; unknown or malformed data decodes to null.
+- `telegram-bot-adapter.test.ts`: `getUpdates` long-polls with the offset and only the two update
+  types the bot reads, and sends no offset when it has none; every call is capped by the request
+  timeout and stopped by the caller's signal, and a stopped signal makes no request; messages go
+  as plain text, with an inline keyboard when given and never a `parse_mode`; a button press is
+  answered, with text only when there is some; buttons are removed by editing in an empty
+  keyboard.
+- `telegram-bot-failures.test.ts`: a failed call throws `TelegramRequestError` carrying a code and
+  never the URL, the token or what Telegram said; a `fetch` that rejects with the URL in its
+  message loses it; a call stopped by its signal rejects with the abort itself.
+- `telegram-bot-updates.test.ts`: a private text message becomes a `text` update and a callback
+  query a `button` update with its data and message id; a malformed update is dropped without
+  failing the batch; the batch keeps its order.
+- `telegram-issue-text.test.ts`: the first non-blank line is the title and the rest, trimmed, the
+  body; a single line has an empty body; whitespace only is empty; a title over 256 characters and a
+  body over the limit are refused.
+- `telegram-loops.test.ts`: the update loop moves its offset past the highest update, backs off
+  after a failed `getUpdates` and goes on, does not confirm an update it could not store (so
+  Telegram sends it again) and stops when its signal aborts; `runEvery` runs its task each
+  interval, survives a task that throws, never starts a run while the last is going and wakes at
+  once when aborted.
+- `telegram-runtime.test.ts`: the runtime refuses to start without the Telegram configuration or
+  without `GITHUB_APP_SLUG` (the bot's own loader reports it), builds its context without any request, answers an unreadable key
+  path with the worker's fixed message, and accepts the slug GitHub reports in any case but
+  refuses another app's, or a failed lookup, with a fixed message that carries nothing GitHub said.
+
+Integration tests (Postgres):
+
+- `telegram-tables-schema.test.ts`: a draft status nobody declared, a draft for a missing repo and
+  a second state row are refused; deleting a repo deletes its drafts and clears it as the selected
+  repo; the migration's `down` drops the three tables and `up` seeds the state row again.
+- `telegram-tables.test.ts`: a repeated `update_id` is not accepted twice; a draft is stored
+  `pending` with no issue and no build; of two concurrent claims to `creating` exactly one wins; a
+  cancelled draft cannot move to `creating`; the issue number is kept; the build mark is set once
+  and can be cleared; retention removes only rows older than 7 days; the state is one row and keeps
+  the fields a patch leaves out.
+- `telegram-router.test.ts`: a stranger gets no reply and nothing is stored, and neither does a
+  group message from the owner; an update redelivered is handled once; a message from the owner
+  gets a preview with Create issue and Cancel; with no repo chosen it asks for `/repo` and stores no
+  draft; text that cannot be an issue is refused without a draft; other commands and updates get
+  the help text; an unknown button, or one for a draft that is gone, says it is no longer
+  available; a handler that throws is answered with "Something went wrong" and the next update is
+  still handled.
+- `telegram-commands.test.ts`: `/repo` stores a connected repo and refuses a disconnected one, and
+  says so when none is connected; `/status` lists issue numbers and stages and nothing else, and
+  asks for `/repo` when none is chosen; a chosen repo that has since been disconnected falls back
+  to the default repo, then to `/repo`.
+- `telegram-create-issue.test.ts`: Create issue pressed twice, and twice at once, opens one issue; a
+  refused create, or a token that cannot be minted, returns the draft to `pending` and a later
+  press can create it; a cancelled draft says it is no longer available and calls GitHub not at
+  all; a disconnected repo refuses without minting a token. An unknown outcome leaves the draft in
+  `creating` and tells the owner to check GitHub.
+- `telegram-create-issue-recovery.test.ts`: buttons that cannot be removed neither undo a created
+  issue nor stop a cancel, and are logged by class name; a repeated Create offers Start build until
+  the build has started; a repo that is not ready leaves the draft exactly as it was, because
+  nothing claimed it.
+- `telegram-error-details.test.ts`: a refused GitHub request is logged with its class name, status
+  and path without the query; any other error is logged by class name alone.
+- `telegram-lock-lost-handler.test.ts`: a lost lock is logged, sets the exit code to 1 and aborts
+  the bot's signal.
+- `telegram-single-owner-lock.test.ts`: a second bot is refused while the first holds the lock and
+  takes it after the release; releasing is not a loss; a terminated connection reports the loss
+  and frees the key; an unreachable database throws without reporting a loss.
+- `telegram-start-build.test.ts`: Start build pressed twice, and twice at once, adds the label once;
+  a refused label, or a token that cannot be minted, clears the mark so the button can be pressed
+  again; a disconnected repo refuses without minting; an unknown outcome keeps the mark.
+- `telegram-build-watch.test.ts`: a ticket that appears is reported as queued; none within the
+  watch suggests `pnpm smee`; a watch that throws is logged by its class name and never reaches the
+  update loop; buttons that cannot be removed do not stop the build.
+- `telegram-notifications.test.ts`: a failed run sends its stored reason with Try again; with a
+  pull request it links it, and a ticket that is no longer failed gets no button; a failed
+  simulated run says `SIMULATED:` and has no button; a successful `run_finished` sends nothing;
+  opened, updated and reopened pull requests are all "ready for review", and merged, closed
+  without merging and the two conflict events have their own sentences; a run with no pull request
+  number still gets a message; SIMULATED follows the event while Try again follows the ticket and
+  its latest run.
+- `telegram-notification-cursor.test.ts`: the first start skips history; a start on an empty event
+  table stores 0, not null; a restart replays nothing; nothing is sent before the cursor is
+  started; an event inside the settle window waits for the next pass, and `settleMs` replaces the
+  window; a failed send still moves the cursor and the next event is still sent; a batch ends at
+  the last event it read; events that send nothing still move the cursor past them.
+- `telegram-notification-failures.test.ts`: a 429 keeps the cursor and stops the batch, and the
+  next run sends both events; so does a send that got no answer, until the event is ten minutes
+  old, when it is logged and skipped; any other Telegram refusal is skipped and the cursor moves; an event
+  that cannot be built yet throws and keeps the cursor; one that could not be built for ten
+  minutes is logged by class name, skipped, and the next event is sent.
+- `telegram-notification-content.test.ts`: without a dashboard address no message has a dashboard
+  link; no message contains a ticket's title or body.
+- `telegram-retry.test.ts`: Try again queues a run whose actor is `telegram`; two presses at once
+  queue one; a ticket no longer failed, and one that does not exist, each get their reply; every
+  retry refusal has its own reply and none is the generic one; buttons that cannot be removed are
+  logged and the run is still queued.
+- `ticket-retry-source.test.ts`: a Telegram retry records actor `telegram` and "Run queued again
+  from Telegram"; a dashboard retry is unchanged.
+- `github-trigger-app-bot.test.ts`: a label from the App's own bot queues a ticket, whatever the
+  case of its login; another bot, the slug without `[bot]`, any other label, the daily cap and a
+  disconnected repo are each still refused; with no slug set the bot is ignored and an allowlisted
+  sender is still accepted.
+- `event-reads-after-id.test.ts`: events after an id come back in id order and only of the asked
+  types; one newer than the settle window is left for the next read; `findLatestId` is null on an
+  empty table.
+
+Existing tests changed with the feature: `config.test.ts`, `github-webhook-plugin.test.ts`,
+`github-installation.test.ts`, `github-trigger-log.test.ts`, `run-summary-fields.test.ts`, the
+`ticket-retry*` files and `github-run-outcome-during-retry.test.ts`, with their fixtures
+(`outcome-during-retry-fixtures.ts`, `ticket-retry-race.ts`). The change is the new input only:
+`appBotLogin` in the config shapes they build or compare, and the retry's `source`.
+
 ## Concurrency tests
 
 Dedupe and claiming are tested against real Postgres, because a mock cannot prove a constraint
@@ -756,7 +930,14 @@ or `SKIP LOCKED`:
   one run, and the second gets a refusal (`ticket-retry.test.ts`);
 - a renewal on a run row someone else has locked rejects within about a second and cancels its
   query instead of hanging (`run-renew-timeout.test.ts`);
-- a merged pull request delivered twice records one outcome event (`github-outcome.test.ts`).
+- a merged pull request delivered twice records one outcome event (`github-outcome.test.ts`);
+- the Telegram bot's doubles, each decided by a constraint or a conditional `UPDATE`, never by a
+  read: one `update_id` redelivered is handled once (`telegram-router.test.ts`,
+  `telegram-tables.test.ts`); two concurrent claims of a draft's `creating` move let exactly one
+  win (`telegram-tables.test.ts`); Create issue pressed twice, and twice at once, opens one issue
+  (`telegram-create-issue.test.ts`); Start build pressed twice, and twice at once, adds the label
+  once (`telegram-start-build.test.ts`); Try again pressed twice at once queues one run
+  (`telegram-retry.test.ts`).
 
 ## The two-process worker test
 
@@ -1574,6 +1755,93 @@ are still open (see their results above).
    needs `--monthly-budget` set between $0.25 and the session's share ($0.67 for a $2 run cap)
    above the month's spend, and the second a deliberate network cut, so run them only if the owner
    wants them.
+
+## Telegram (manual acceptance)
+
+The Telegram tests stand in for Telegram and for GitHub's issues API. This list is what they cannot
+prove, so run it with a real bot, the GitHub App and a private test repo before trusting the bot.
+
+**It has not been run.** Nothing below has a result yet: each box is for whoever runs it, with
+what to expect underneath. Treat all of it as unverified and expect to fix something. Assumptions
+no test can check, and so what a failing step most likely points at:
+
+- GitHub gives an installation token for one repo with `issues: write` only if the installation
+  accepted the App's **Issues: Read and write** permission. Without it the token request is
+  refused and the bot says GitHub refused.
+- The `sender.login` of a webhook for a label the App added is `<slug>[bot]`. The trigger compares
+  against exactly that, built from `GITHUB_APP_SLUG`.
+- Telegram answers `getUpdates` and button presses as the adapter's zod schemas expect, and a long
+  poll of 30 s holds on a real connection inside the 40 s request cap.
+
+Use `claude-sonnet-5-5` only, as in the headless acceptance above, and the same private test repo.
+
+### Set up
+
+1. The App, the install, the allowlist and `.env` from the "GitHub intake" section of the
+   [README](../../README.md), and the headless worker's variables from [Set up](#set-up)
+   (`AGENT=claude-headless`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, one model key,
+   `FACTORY_AGENT_MODEL=claude-sonnet-5-5`). In the App's settings set Issues to **Read and
+   write**, then accept the new permission on the installation: GitHub holds the change until the
+   installation's owner approves it, and the bot cannot write issues before that.
+2. A bot from BotFather and your own numeric Telegram user id, as in
+   [Telegram bot](../../README.md#telegram-bot) in the README. Put `TELEGRAM_BOT_TOKEN`,
+   `TELEGRAM_ALLOWED_USER_ID` and `GITHUB_APP_SLUG` in `.env`. Restart `pnpm dev` too: the API reads
+   `GITHUB_APP_SLUG` as well, and without it the trigger ignores the App's own label.
+3. Store a check that passes, for example `[{ "name": "test", "command": "pnpm test" }]`, with
+   `pnpm repo:configure --repo owner/name --checks-file ./checks.json`.
+4. `docker compose up -d --wait postgres && pnpm db:migrate && pnpm dev`, then `pnpm smee` in a
+   second terminal, `AGENT=claude-headless pnpm worker` in a third and `pnpm telegram` in a
+   fourth. The bot logs `telegram bot started`. A second Telegram account is needed for step 1.
+5. In the bot's chat, send `/repo` and pick the test repo from the buttons.
+
+### Procedure
+
+**If any step fails, stop and bring it back.** Do not patch the bot or loosen the allowlist to make
+it pass.
+
+- [ ] **1. A stranger gets nothing.** Send any message to the bot from the second account. Expect
+      no reply at all. `pnpm telegram` logs `telegram update not from the owner ignored` with
+      three numbers (update, user and chat id) and nothing of the message, and
+      `select count(*) from telegram_updates` did not grow.
+- [ ] **2. A preview, and one issue.** From your account send two lines, a title and a body. Expect
+      a preview ("New issue in owner/name", the title, the body) with Create issue and Cancel. Press
+      Create issue twice, quickly. Expect one issue on GitHub, and a reply with its number and link
+      ("Start build adds the factory label"); the second press must not open another.
+- [ ] **3. Creating starts nothing; Start build does.** After step 2 the board shows no card and the
+      issue has no `factory` label. Press Start build. Expect "Label added to #N. Waiting for the
+      factory to queue it.", then within seconds "Build queued for #N." and a card in Queued. The
+      issue's label was added by the App's bot (`<slug>[bot]`), and the ticket's first event reads
+      `Ticket created from owner/name#N, labelled by <slug>[bot]`.
+- [ ] **4. A pull request.** Let the run finish. Expect "Pull request #P for issue #N in
+      owner/name is ready for review." with the pull request, issue and dashboard links
+      (the dashboard link only with `FACTORY_DASHBOARD_URL`, and only where your phone can reach
+      it). No notification contains the issue's title or body.
+- [ ] **5. A failure, and Try again.** Close that pull request: expect "was closed without merging"
+      and no button (the dashboard can still retry the ticket). Replace the stored check with
+      `[{ "name": "always-fails", "command": "exit 1" }]`, then remove the `factory` label from the
+      issue on GitHub and add it again. Expect the run to fail after three sessions and the message
+      "Run failed for issue #N in owner/name." with `Reason: Gave up after 3 agent sessions`, the
+      issue link, the dashboard link and a Try again button (no pull request link: the pull
+      request number is read from the failed run, which published nothing). A reason is fixed text
+      except for a check's name: a check that keeps failing ends sessions, so here the run reads
+      "Gave up after 3 agent sessions", but a check that could not run at all would read
+      `Check "always-fails" could not run`, with the name you configured for that repo. Restore
+      the passing check, then press Try again. Expect the answer "Queued again", the buttons gone from that message,
+      and a new run on the same `factory/issue-<n>` branch that reopens the same pull request ("is
+      ready for review" again). On the ticket's timeline the event reads `Run queued again from
+Telegram`, with actor `telegram`.
+- [ ] **6. A restart replays nothing.** Stop `pnpm telegram` with one Ctrl-C and start it again.
+      Expect no earlier notification or reply sent again.
+      Send a new message: it gets its preview as before.
+- [ ] **7. smee stopped.** Stop `pnpm smee`. Send a new message, press Create issue, then Start
+      build. Expect "Label added to #N. Waiting for the factory to queue it.", and after about a
+      minute "Label added to #N, but no ticket yet. Is `pnpm smee` running?". Start `pnpm smee`
+      again, then remove the `factory` label from the issue and add it again (a new delivery; the
+      one smee missed is not caught up). "Build queued" does not come (the watch is over) but the
+      card appears.
+
+When all seven pass, record the date, the model and what was seen under each step, as the
+acceptance sections above do, and keep the failures that were found.
 
 ## Running
 

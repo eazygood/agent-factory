@@ -2,7 +2,7 @@
 
 Agent Factory turns issues from connected GitHub repositories into tested, reviewed pull requests. A dashboard shows which agent owns each ticket, what it is doing, and when it needs your input.
 
-Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the simulated worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket. The headless worker (see [The headless agent](#the-headless-agent)) takes it, runs Claude Code in a Docker container, runs the repo's checks, pushes a branch and opens a pull request; merging or closing that pull request moves the ticket to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)). A headless worker can also export one trace per run to a local Langfuse, linked from the ticket page (see [Tracing with Langfuse](#tracing-with-langfuse)).
+Milestone 1 is the local workflow: issue intake, a queue, a **simulated** worker and the dashboard. Everything the simulated worker does is labelled SIMULATED. GitHub intake is in as well (see [GitHub intake](#github-intake)): a `factory` label on an issue queues a ticket. The headless worker (see [The headless agent](#the-headless-agent)) takes it, runs Claude Code in a Docker container, runs the repo's checks, pushes a branch and opens a pull request; merging or closing that pull request moves the ticket to Done or Failed. The other real agent is a Claude Code session driven by the `/factory` skill (see [Run an issue with Claude Code](#run-an-issue-with-claude-code)). A headless worker can also export one trace per run to a local Langfuse, linked from the ticket page (see [Tracing with Langfuse](#tracing-with-langfuse)). An optional Telegram bot lets you draft and create an issue from your phone, start its build as a separate press and hear when a pull request is ready or a run failed (see [Telegram bot](#telegram-bot)).
 
 Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md).
 
@@ -30,6 +30,7 @@ pnpm intake:sample                     # submit a sample issue; run it twice to 
 pnpm intake:sample --issue 2 --fail    # issue #2, whose simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
 pnpm tracing:up                        # optional: Langfuse on 127.0.0.1:3100, see "Tracing with Langfuse"
+pnpm telegram                          # optional: the Telegram bot, see "Telegram bot"
 ```
 
 Checks and tests:
@@ -102,12 +103,12 @@ On the account that will own the factory: Settings, Developer settings, GitHub A
 - **Webhook:** active. The webhook URL is your smee channel, not this machine. Open https://smee.io/new and paste the channel URL it gives you (`https://smee.io/<id>`). Anyone who has the URL can read what passes through the channel, so keep it out of the repo.
 - **Webhook secret:** a random string of at least 16 characters, for example `openssl rand -hex 32`. Keep a copy: it goes into `.env` below, and the factory never prints or logs it.
 - **Content type:** `application/json`. GitHub Apps send JSON; if your form offers a choice, pick it. The forwarder re-serialises the body as JSON, so no other type survives it.
-- **Repository permissions:** Contents: Read and write. Pull requests: Read and write. Issues: Read-only. Metadata: Read-only. Grant nothing else; in particular no Workflows.
+- **Repository permissions:** Contents: Read and write. Pull requests: Read and write. Issues: Read-only (Read and write if you will use the [Telegram bot](#telegram-bot)). Metadata: Read-only. Grant nothing else; in particular no Workflows.
 - **Subscribe to events:** `issues`, `pull_request`, `installation` and `installation_repositories`, as far as the form lists them. `pull_request` is how the factory learns that a pull request it opened was merged or closed; any other `pull_request` action is ignored.
 - **Where can this App be installed:** only on this account.
 - **Private key and App id:** only the headless worker needs them (see [The headless agent](#the-headless-agent)). The App id is on the App's page, and Generate a private key downloads a `.pem`.
 
-The headless worker uses these permissions to read the issue as it is when a run starts, clone the repo, push a branch, open, update or reopen the pull request and request a review. The webhook intake itself never calls GitHub.
+The headless worker uses these permissions to read the issue as it is when a run starts, clone the repo, push a branch, open, update or reopen the pull request and request a review. The webhook intake itself never calls GitHub. Issues write is used by the Telegram bot only, to create an issue and add the `factory` label; the worker asks GitHub for read access to issues.
 
 ### 2. Install it on a test repo
 
@@ -164,7 +165,7 @@ Known limits:
 
 - A login with an underscore (an Enterprise Managed User) is refused with a 400, because it does not match GitHub's login pattern; so is anything else GitHub's own patterns would not allow.
 - An installation is accepted only when its account's login is `FACTORY_GITHUB_OWNER`. An installation on any other account, including an organisation you belong to, is ignored. If you do set an organisation's login as the owner, the allowlist starts with that login, which no person matches, so add people with `pnpm repo:configure --allow`.
-- A bot (`app[bot]`) cannot be put on the allowlist, so a label it adds is ignored.
+- A bot (`app[bot]`) cannot be put on the allowlist, so a label it adds is ignored. The one exception is the factory's own App, accepted when `GITHUB_APP_SLUG` is set (see [Telegram bot](#telegram-bot)); every other bot is still ignored.
 - The daily cap is 20 runs per repo in the last 24 hours. It is counted before the run is inserted, so deliveries racing each other can pass it by a few.
 - Without a headless worker running, tickets queued by a label stay Queued. A `failed` ticket labelled again is queued again, and a label on a ticket that already has an active run is recorded as a duplicate and starts nothing.
 - GitHub's signature is not guaranteed to survive smee.io. It forwards a re-serialised copy of the body, not the bytes GitHub signed, so an `issues` payload that serialises differently (for example an issue title with `<`, `&` or an emoji) can be refused with a 401. No test covers this: check it by hand with step 4 of the walkthrough, and if it fails, change the tunnel rather than the signature check.
@@ -313,3 +314,60 @@ This stops Langfuse and keeps its data; `pnpm tracing:up` starts it again with t
 - A worker killed with SIGKILL never exports the spans still open (the claim and the session it was in), nor the last couple of seconds of finished ones. The requeued run continues in the same trace, whose cost carries a cost-incomplete marker, and the dashboard shows `at least`.
 - Langfuse being down costs spans, not runs: a worker queues up to 2048 spans and drops any beyond that, gives up on an export after 5 seconds, and a stop waits at most 5 seconds for the last flush.
 - A trace carries the factory's own cost estimate, from the same price table as the dashboard, not a price Langfuse works out. A call whose model is not in the table is sent with no cost and no model name, so Langfuse has nothing to price it from; the acceptance checks that it shows none.
+
+## Telegram bot
+
+An optional second way in, for one person. You message a bot on your phone; it drafts a GitHub issue from your words, creates it when you press a button, and starts the build when you press a second one. It then tells you when a pull request is ready for review, merged, closed or in conflict, and when a run failed, with a Try again button. It is a process of its own, `pnpm telegram`, which you run once. It only connects out to Telegram and GitHub and listens on no port, so it needs no tunnel. A build is the ordinary `factory` label, so [GitHub intake](#github-intake) must work first, with `pnpm smee` running.
+
+The tests use fakes for Telegram and for GitHub's issues API. [The acceptance list](docs/agent_docs/testing.md#telegram-manual-acceptance) is for a real bot and has not been run yet, so expect to fix something. Use a private test repo.
+
+### Set up
+
+1. In Telegram, talk to BotFather, send `/newbot` and keep the token it gives you. Anyone with the token controls the bot: keep it in `.env` only, and revoke it through BotFather if it leaks.
+2. Find your numeric Telegram user id. Send your new bot `/start`, then, with the bot not running, read `from.id` in the answer of `https://api.telegram.org/bot<token>/getUpdates` (use your token in place of `<token>`, and do not paste the address anywhere shared). The bot answers only this id, in a private chat.
+3. In the GitHub App's settings, change Issues to Read and write, then accept the new permission on the installation (the installation's settings page asks the account owner). Until you do, Create issue answers that GitHub refused. Note the App's slug, the last part of its public address `https://github.com/apps/<slug>`.
+4. Add to `.env`, next to the GitHub intake variables (`GITHUB_WEBHOOK_SECRET`, `FACTORY_GITHUB_OWNER`) and `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY_PATH`, which the bot needs as well:
+
+   | Variable                   | Value                                                                                                                                                                                                                |
+   | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `TELEGRAM_BOT_TOKEN`       | The token from BotFather                                                                                                                                                                                             |
+   | `TELEGRAM_ALLOWED_USER_ID` | Your numeric user id. Set it with the token, or neither                                                                                                                                                              |
+   | `GITHUB_APP_SLUG`          | The App's slug. The bot checks at start that it names the App whose key it holds. **The API reads it too**: it lets the webhook accept the App's own label, so restart `pnpm dev` after setting it                   |
+   | `FACTORY_DASHBOARD_URL`    | Optional, for example `http://localhost:5173`: adds a ticket link to each notification. Leave it unset unless you read Telegram on this machine: the dashboard is on localhost, and the API refuses any other `Host` |
+   | `TELEGRAM_DEFAULT_REPO`    | Optional, `owner/name`: the repo to use until `/repo` picks one, if it is connected                                                                                                                                  |
+
+   With the token set, `pnpm telegram` refuses to start unless the App id, the key path, the slug, the webhook secret and the owner are set too, and says which are missing, by name only. These settings are checked by the bot alone: a mistake in them never stops the API or a worker. Without the two Telegram variables the bot is off, and `pnpm telegram` exits.
+
+5. Start it, with `pnpm dev`, `pnpm smee` and a headless worker running, and run only one: Telegram lets a bot have one long-poll consumer, and a second `pnpm telegram` on the same database exits with a message instead of competing for updates.
+
+   ```bash
+   pnpm telegram    # Ctrl-C stops it; it logs `telegram bot started`
+   ```
+
+### Using it
+
+Send a message: its first line is the issue's title and the rest is the body. The bot shows a preview for the repo chosen with `/repo`, with Create issue and Cancel. Create issue opens the issue on GitHub as the App and answers with its link; it does not start anything. Start build then adds the `factory` label as the App's bot, GitHub sends the usual `issues` webhook, and the bot answers "Build queued for #N." once the ticket appears (or, after a minute, asks whether `pnpm smee` is running). A press that arrives twice, or twice at once, acts once.
+
+| Command   | What it does                                                                            |
+| --------- | --------------------------------------------------------------------------------------- |
+| `/repo`   | Lists the connected repositories as buttons; your choice is kept across restarts        |
+| `/status` | The selected repo's queued, in-progress and review tickets, as issue numbers and stages |
+| `/help`   | The commands                                                                            |
+
+Notifications cover every ticket the factory has, however it was created, and a simulated one starts with `SIMULATED:`. A message that a run failed carries the stored reason, links and a Try again button, which queues a run on the same branch and pull request as the dashboard's button does, and the ticket's timeline then reads `Run queued again from Telegram`. The first start tells nothing about what happened before it; later starts tell what happened while the bot was stopped, once.
+
+### What it can see and send
+
+- **Who may act.** Only `TELEGRAM_ALLOWED_USER_ID`, in a private chat, on every message and every button. Anyone else who finds the bot gets no answer, and the bot stores nothing about them; its log has their numeric ids and nothing they wrote.
+- **What leaves the machine.** Telegram keeps a bot's chats on its servers and does not end-to-end encrypt them. The bot sends repo names, issue and pull request numbers, stage names, the factory's failure reasons and links, as plain text. A failure reason is fixed text, apart from the name of a check that could not run, which is the name you configured for that repo (`Check "<name>" could not run`). It never sends a ticket's title or body, the agent's output, a check's output or text from git or GitHub. The one exception is the draft preview, which repeats your own words back to you; they then go to GitHub as the issue.
+- **The App's key.** The bot signs its own App token with the same private key the headless worker uses, narrowed to one repository and to writing issues. Whoever holds that key can make GitHub send a label as the App, and the webhook accepts it, so keep the key where it is. The worker's own token still asks only for read access to issues.
+- **The risk until hardening.** An agent working on agent-factory itself runs in a container that can reach this machine's Postgres and API, the database the bot also writes, until the container limits of step 7 in the [product plan](docs/product-plan.md). Use a private test repo, not this one.
+
+### Known limits
+
+- If `pnpm smee` is not running when you press Start build, the label is added but no ticket appears, and the bot says so after a minute. After starting smee, remove the label from the issue and add it again.
+- When GitHub's answer to a create or a label is unclear (a timeout, a server error), the bot says it is not sure and does nothing more; look at the issue on GitHub before pressing again.
+- Restarting the bot within the minute after Start build loses the "Build queued" message, not the label or the ticket.
+- A notification that Telegram answered with an error is not repeated, because Telegram may already have sent it: it can be missing but not doubled. Two cases are sent again on the next pass: Telegram rate limiting the bot (429), and no answer at all (the network was down). The second is tried for ten minutes, then skipped; in the rare case that the connection broke after Telegram took the message, it arrives twice.
+- Only a failure message has a Try again button. A message that a pull request was closed without merging has none, though the dashboard can still retry that ticket.
+- There is no Explain button yet. A later change (AF-16) adds one on a failure message.

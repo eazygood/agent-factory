@@ -88,7 +88,7 @@ describe('the run on a card and on the timeline', () => {
   it('carry the sessions each run started, on the timeline run by run', async () => {
     const { ticketId } = await seedRetryableTicket({ db: db() });
 
-    await retryFailedTicket({ db: db(), ticketId });
+    await retryFailedTicket({ db: db(), ticketId, source: 'dashboard' });
 
     const timeline = TicketTimelineSchema.parse(
       (await app().inject({ url: `/api/tickets/${ticketId}` })).json(),

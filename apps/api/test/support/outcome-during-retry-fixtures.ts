@@ -66,7 +66,7 @@ export const retryAndClaim = async ({
   db: Knex;
   ticketId: number;
 }): Promise<ClaimedRun> => {
-  await retryFailedTicket({ db, ticketId });
+  await retryFailedTicket({ db, ticketId, source: 'dashboard' });
 
   return (await claimNextRun({ db, workerId: WORKER, agent: headlessAgent() }))!;
 };

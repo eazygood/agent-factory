@@ -25,7 +25,7 @@ describe('retryFailedTicket refusals', () => {
   // A refusal is a result, not a write: the same call must leave every table as it found it.
   const refusalOf = async ({ ticketId }: { ticketId: number }) => {
     const before = await countAllTables({ db });
-    const result = await retryFailedTicket({ db, ticketId });
+    const result = await retryFailedTicket({ db, ticketId, source: 'dashboard' });
 
     expect(await countAllTables({ db })).toEqual(before);
 
@@ -75,7 +75,9 @@ describe('retryFailedTicket refusals', () => {
 
     await seedRuns({ count: MAX_RUNS_PER_REPO_PER_DAY - 2 });
 
-    expect(await retryFailedTicket({ db, ticketId })).toMatchObject({ queued: true });
+    expect(await retryFailedTicket({ db, ticketId, source: 'dashboard' })).toMatchObject({
+      queued: true,
+    });
   });
 
   it('refuses a failed ticket that already has an active run as run_active', async () => {

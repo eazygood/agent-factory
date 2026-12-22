@@ -19,6 +19,9 @@ both. The other real agent is a Claude Code session driven by the
 With the opt-in `tracing` compose profile and the `LANGFUSE_*` variables, a headless worker exports one
 trace per run to a local Langfuse (ids, numbers and fixed labels only, never a prompt, a response or
 the issue's text), and the dashboard links to it.
+An optional Telegram bot (`pnpm telegram`, one allowed user) drafts a ticket's GitHub issue from a chat
+message and creates it through the GitHub App; **Start build** is a separate button that adds the
+`factory` label. It sends pull request and failure notifications, with a Try again button on a failure.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -31,6 +34,7 @@ pnpm dev                               # api on :3000 + web on :5173 (Vite proxi
 pnpm worker                            # one worker; run it in a second terminal for two
 pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:1)
 AGENT=claude-headless pnpm worker      # the headless worker; needs the variables in .env.example
+pnpm telegram                          # the Telegram bot; run one; needs the variables in .env.example
 pnpm tracing:up                        # opt-in: Langfuse on 127.0.0.1:3100 (needs ~4 GB in Colima; README, Tracing)
 pnpm tracing:down                      # stop it, keep its data; never `docker compose --profile tracing down`
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
@@ -53,9 +57,10 @@ Docker runtime is Colima. If containers fail, check `colima status`.
 
 **Data flow:** Routes → Mediators → Managers → Repositories → Adapters. Dependencies move
 downward only. Never skip a layer, never call upward. Entry points are `routes/` (HTTP), `cli/`
-(`intake:sample`) and `worker/` (`pnpm worker`). `cli/` posts to the API over HTTP; `worker/` calls managers only.
-`app.ts` and `worker/worker-runtime.ts` are the composition roots. `eslint.boundaries.mjs`
-enforces the boundaries.
+(`intake:sample`), `worker/` (`pnpm worker`) and `telegram-bot/` (`pnpm telegram`). `cli/` posts to the API
+over HTTP; `worker/` and `telegram-bot/` call managers only. `app.ts`, `worker/worker-runtime.ts` and
+`telegram-bot/telegram-runtime.ts` are the composition roots. `eslint.boundaries.mjs` enforces the
+boundaries.
 
 **The server and the worker are separate processes.** They share Postgres, and the workspaces
 directory the API reads run logs from. Intake writes a queued run; a worker claims it. Any number
@@ -66,11 +71,11 @@ runtime: the simulated agent, or with `AGENT=claude-headless` the headless one p
 works through (`entities/run-ports.ts`). Either replaces the other without touching a manager.
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
-`event-` and `delivery-manager` each call only their own repository. `intake-`, `worker-`,
-`external-run-`, `board-`, `ticket-retry-`, `budget-` and `run-lease-manager` compose them, and so do the seven
-in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-`,
-`merge-conflict-manager` and `run-pipeline/pipeline-manager`. `timeline-manager` is the only way to write an event: it also
-bumps the ticket.
+`event-`, `delivery-`, `telegram-update-`, `telegram-draft-` and `telegram-state-manager` each call only
+their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-` and
+`run-lease-manager` compose them, and so do the seven in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-`,
+`merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the six in `managers/telegram/`
+(`telegramManager`). `timeline-manager` is the only way to write an event: it also bumps the ticket.
 
 **Managers are imported through `managers/index.ts`** by mediators and workers
 (`import { githubManager } from '../managers/index.ts'`, then `githubManager.webhookManager.…`).
@@ -134,6 +139,13 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 - Commit subject: `AF-<n>: <summary>`, ending with the trailer
   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - PR title: `AF-<n>: <summary>`.
+- **A complex change gets a diagram in its PR body.** That means a change that adds a process or
+  entry point, crosses two or more layers or processes, or talks to a new external system. Put it
+  under `## How it works`, right after "What and why": a Mermaid `flowchart LR` with each process
+  as a `subgraph`, external systems outside them and every arrow labelled with what moves, then a
+  `sequenceDiagram` of the happy path with its failure branch when the order matters. Draw what
+  the change adds or alters, not the whole system. No secrets, ids or issue text in labels. A
+  small fix gets none.
 - Default branch is `master`, not `main`.
 - **Never run `git add`, `git commit` or `git push` without an explicit request.**
 - Use the `gh` CLI for all GitHub operations.
@@ -143,7 +155,7 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 | Document                                             | Content                                                                                                                 |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, headless run and lease, limits and budgets, agent seam, SIMULATED |
-| [`database.md`](docs/agent_docs/database.md)         | Five tables, constraints and why, append-only events, migrations                                                        |
+| [`database.md`](docs/agent_docs/database.md)         | Eight tables, constraints and why, append-only events, migrations                                                       |
 | [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, manual acceptance, the skill walkthrough                   |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.
