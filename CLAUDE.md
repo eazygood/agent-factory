@@ -139,6 +139,13 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 - Commit subject: `AF-<n>: <summary>`, ending with the trailer
   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - PR title: `AF-<n>: <summary>`.
+- **A complex change gets a diagram in its PR body.** That means a change that adds a process or
+  entry point, crosses two or more layers or processes, or talks to a new external system. Put it
+  under `## How it works`, right after "What and why": a Mermaid `flowchart LR` with each process
+  as a `subgraph`, external systems outside them and every arrow labelled with what moves, then a
+  `sequenceDiagram` of the happy path with its failure branch when the order matters. Draw what
+  the change adds or alters, not the whole system. No secrets, ids or issue text in labels. A
+  small fix gets none.
 - Default branch is `master`, not `main`.
 - **Never run `git add`, `git commit` or `git push` without an explicit request.**
 - Use the `gh` CLI for all GitHub operations.
