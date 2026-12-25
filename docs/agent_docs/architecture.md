@@ -569,7 +569,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   that cannot start fails the run before any agent does, and a gate that stops fails it without a
   repair session.
 - **Container limits.** Agent, check, export and gate containers run with every capability dropped,
-  `no-new-privileges`, a read-only root (writable: the workspace, `/tmp` and `/home/node`), 512
+  `no-new-privileges`, a read-only root (writable and executable: the workspace and `/tmp`; writable: `/home/node`), 512
   processes, 4 GiB of memory with no extra swap and 2 CPUs.
 - **The agent container.** `docker run --rm --user 1000:1000 --network <run network>` with the
   session checkout mounted at `/workspace` and the claim's control directory read-only at
@@ -609,6 +609,10 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   the commit really changed, between the base commit and the commit, before the push. Both end the
   run with "The agent changed files under .github/"; gate 2 also ends it "The agent changed
   nothing" for a commit that changes no path. The App has no Workflows permission either.
+- **Protected paths.** A repository may list files a run must not change, in
+  `.github/factory-protected-paths`. Prepare reads it from the base commit (`git.readFileAtCommit`;
+  a read that fails ends the run as a failed clone), and both gates refuse a listed path with "The
+  agent changed a protected file". An entry ending `/` is a directory, any other one exact file.
 - **Where host git runs.** The worker never runs git in a directory the agent or a check wrote to,
   because they can plant hooks and config in `.git`. `base/` and `publish/` are never mounted into
   a container, and `session/` and `checks/` are only cloned and patched before a container starts.
@@ -673,6 +677,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
 | `Check "<name>" could not run`                                              | a check's container could not start, or ended with no exit code                                                       |
 | `The agent changed nothing`                                                 | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
 | `The agent changed files under .github/`                                    | gate 1 or gate 2                                                                                                      |
+| `The agent changed a protected file`                                        | gate 1 or gate 2, on a path listed in `.github/factory-protected-paths`                                               |
 | `Publishing to GitHub failed`                                               | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
 | `Gave up after 3 agent sessions`                                            | the last session ended in a failure with none left, or the sweep found a run with none left                           |
 | `The branch has commits the factory didn't make`                            | the branch's tip is not one a run of this ticket recorded                                                             |

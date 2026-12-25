@@ -50,6 +50,10 @@ export type GitPort = {
     input: { dir: string; branch: string; startPoint?: string } & CallLimits,
   ) => Promise<void>;
   headCommit: (input: { dir: string } & CallLimits) => Promise<string>;
+  // The file as `commit` has it, or null when it has none. Any other failure rejects.
+  readFileAtCommit: (
+    input: { dir: string; commit: string; path: string } & CallLimits,
+  ) => Promise<string | null>;
   // Over-reports paths on purpose, so it is a refusal test and never a list of what changed.
   exportPatchPaths: (input: { patch: string }) => string[];
   // The paths that differ between the commits `base` and `head`, which is any revision git knows.

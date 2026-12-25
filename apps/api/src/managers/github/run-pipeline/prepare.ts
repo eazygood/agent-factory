@@ -1,3 +1,4 @@
+import { parseProtectedPaths, PROTECTED_PATHS_FILE } from '../../../entities/github-path-guard.ts';
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
@@ -10,7 +11,7 @@ import * as runManager from '../../run-manager.ts';
 // What a claim has ready for its sessions, and the ticket as the issue reads now.
 export type PreparedClaim = { prepared: Prepared; ticket: Ticket };
 
-type BaseClone = Pick<Prepared, 'baseCommit' | 'defaultBranch' | 'branch'>;
+type BaseClone = Pick<Prepared, 'baseCommit' | 'defaultBranch' | 'branch' | 'protectedPaths'>;
 
 // One branch per issue, so a later claim or retry of the same issue publishes to the same one.
 const branchName = ({ ctx }: { ctx: RunContext }): string =>
@@ -65,7 +66,15 @@ const cloneBase = async ({
 
   const baseCommit = await git.headCommit({ dir: baseClonePath, ...ctx.limits });
 
-  return { baseCommit, defaultBranch, branch };
+  const protectedList = await git.readFileAtCommit({
+    dir: baseClonePath,
+    commit: baseCommit,
+    path: PROTECTED_PATHS_FILE,
+    ...ctx.limits,
+  });
+  const protectedPaths = parseProtectedPaths({ text: protectedList ?? '' });
+
+  return { baseCommit, defaultBranch, branch, protectedPaths };
 };
 
 // The run's workspace and branch are recorded under the fence before anything is cloned into

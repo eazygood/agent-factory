@@ -26,6 +26,9 @@ Allow or Deny when a run was refused a host.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
+The files listed in `.github/factory-protected-paths` (migrations, isolation, budgets, lint, test and
+package config) are written by a human: a factory run that changes one fails, so do not edit them there.
+
 ## Commands
 
 ```bash

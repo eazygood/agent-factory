@@ -67,6 +67,7 @@ export const preparedFor = ({ claim }: { claim: ClaimedRun }): Prepared => ({
   baseCommit: BASE_COMMIT,
   defaultBranch: DEFAULT_BRANCH,
   branch: BRANCH,
+  protectedPaths: [],
 });
 
 // What the pipeline hands the publish step, for a test that calls it without the rest.

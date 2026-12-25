@@ -83,6 +83,25 @@ export const createGitAdapter = ({
 
       return sha.trim();
     },
+    readFileAtCommit: async ({ dir, commit, path, ...limits }) => {
+      assertRevision({ revision: commit, role: 'base' });
+
+      const listed = await git({
+        subcommand: 'ls-tree',
+        args: ['--name-only', commit, '--', path],
+        cwd: dir,
+        ...localLimits(limits),
+      });
+
+      if (listed === '') return null;
+
+      return git({
+        subcommand: 'cat-file',
+        args: ['blob', `${commit}:${path}`],
+        cwd: dir,
+        ...localLimits(limits),
+      });
+    },
     ...createCheckoutOperations({ git }),
     ...createRemoteOperations({ git }),
   };

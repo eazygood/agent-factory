@@ -1883,6 +1883,24 @@ unanswered in the chat beside the failure notice's "Try again".
 **Intermittent, cause unknown:** a gate once answered `unresolved` for its whole life under the full
 docker suite. It was not reproduced in 8 full runs or 60 fresh gates, so nothing retries it.
 
+## The factory on its own repository
+
+Connect it like any other repository, then give it this repository's checks and the registry they
+install from:
+
+```bash
+pnpm repo:configure --repo <owner>/agent-factory --checks-file .github/factory-checks.json --allow-host registry.npmjs.org
+```
+
+- **Label only issues you wrote**, or created from Telegram. The body is read again when a worker
+  claims the run, so someone else's issue can be edited after you label it.
+- Protect `master` with a required approval first.
+- The checks leave out `pnpm test:integration` (a check container has no Postgres) and
+  `pnpm test:docker`: run them yourself on a pull request that touches the API.
+- `.github/factory-protected-paths` covers migrations, isolation, budgets, the guard itself and the
+  lint, test and package configuration, so a run cannot add a dependency. It lists exact files: a
+  new config file beside them, or a weakened test, still shows only in the diff.
+
 ## Running
 
 ```bash

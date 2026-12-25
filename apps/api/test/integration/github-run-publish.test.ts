@@ -83,6 +83,7 @@ describe('workClaimedHeadlessRun: publish', () => {
     expect(gitCalls).toEqual([
       'git.cloneBranch',
       'git.headCommit',
+      'git.readFileAtCommit',
       'git.cloneLocal',
       'git.exportPatchPaths',
       'git.cloneLocal',

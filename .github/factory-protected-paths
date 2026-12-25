@@ -1,0 +1,46 @@
+# A factory run that changes one of these fails: a human writes them.
+# One path a line; a directory ends with "/". Read from the run's base commit.
+apps/api/migrations/
+
+# Isolation: the proxy, the gate and the container arguments
+apps/api/src/adapters/docker/
+apps/api/src/adapters/model/
+apps/api/src/gate/
+apps/api/src/entities/gate-protocol.ts
+apps/api/src/entities/run-constants.ts
+docker/
+
+# Budgets
+apps/api/src/entities/budget.ts
+apps/api/src/managers/budget-manager.ts
+apps/api/src/managers/run-manager-budget.ts
+apps/api/src/managers/github/run-pipeline/session-budget.ts
+apps/api/src/repositories/repo-budget-repository.ts
+apps/api/src/repositories/run-budget-repository.ts
+
+# The guard on this list
+apps/api/src/entities/github-path-guard.ts
+apps/api/src/managers/github/run-pipeline/stage-patch.ts
+apps/api/src/managers/github/run-pipeline/publish-changed-paths.ts
+apps/api/src/managers/github/run-pipeline/prepare.ts
+
+# Lint, test and package configuration: what the checks themselves run
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.nvmrc
+.prettierignore
+prettier.config.mjs
+eslint.config.mjs
+eslint.boundaries.mjs
+tsconfig.base.json
+apps/api/package.json
+apps/api/tsconfig.json
+apps/api/vitest.config.ts
+apps/web/package.json
+apps/web/tsconfig.json
+apps/web/vite.config.ts
+apps/web/vitest.config.ts
+packages/contracts/package.json
+packages/contracts/tsconfig.json
+packages/contracts/vitest.config.ts
