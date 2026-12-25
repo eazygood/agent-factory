@@ -4,6 +4,8 @@ const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ??
   'postgres://agent_factory:agent_factory@127.0.0.1:5432/agent_factory_test';
 
+const DOCKER_TEST_TIMEOUT_MS = 180_000;
+
 export default defineConfig({
   test: {
     unstubEnvs: true,
@@ -18,6 +20,17 @@ export default defineConfig({
           // One schema, shared by every integration file; run them serially.
           fileParallelism: false,
           env: { DATABASE_URL: TEST_DATABASE_URL },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // Opt-in (`pnpm test:docker`): real containers, so it needs Docker and the agent image.
+          name: 'docker',
+          include: ['test/docker/**/*.test.ts'],
+          fileParallelism: false,
+          testTimeout: DOCKER_TEST_TIMEOUT_MS,
+          hookTimeout: DOCKER_TEST_TIMEOUT_MS,
         },
       },
     ],

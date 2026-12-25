@@ -15,6 +15,8 @@ export type ProxySession = {
 
 export type ModelProxy = {
   start: () => Promise<void>;
+  // `host:port` as a container reaches it; the gate forwards there. Throws before `start`.
+  upstreamAddress: () => string;
   openSession: (input: {
     runId: number;
     allowance: number;

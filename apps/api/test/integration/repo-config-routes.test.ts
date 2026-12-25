@@ -47,6 +47,7 @@ describe('PATCH /api/repos/:repoId/config', () => {
       repoId,
       allowedSenders: ['alice', 'bob', OWNER],
       checks: [],
+      allowedHosts: [],
       ...DEFAULT_BUDGET_VIEW,
     });
     const row = await stored();
@@ -99,6 +100,7 @@ describe('PATCH /api/repos/:repoId/config', () => {
       repoId,
       allowedSenders: [OWNER],
       checks: [LINT_CHECK, UNIT_CHECK],
+      allowedHosts: [],
       ...DEFAULT_BUDGET_VIEW,
     });
     expect((await stored()).checks).toEqual([LINT_CHECK, UNIT_CHECK]);

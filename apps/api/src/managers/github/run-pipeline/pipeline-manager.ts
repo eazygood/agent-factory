@@ -14,6 +14,7 @@ import {
 } from './claim-tracing.ts';
 import { settle, type Prepared, type RunContext, type WaitBeforeNextAttempt } from './context.ts';
 import { prepareRun } from './prepare.ts';
+import { NO_GATE, withGate } from './gate-guard.ts';
 import { publishRun } from './publish.ts';
 import { abortableSleep } from './publish-retry.ts';
 import { endRun } from './records.ts';
@@ -110,7 +111,10 @@ const workClaim = async ({
       runLog.addSecret(secret);
     }
 
-    return await runPipeline({ ctx: { ...ctx, runLog }, agent, workspace: workspace.value });
+    return await withGate({
+      ctx: { ...ctx, runLog },
+      work: (gated) => runPipeline({ ctx: gated, agent, workspace: workspace.value }),
+    });
   } finally {
     await runLog.close();
   }
@@ -167,6 +171,7 @@ export const workClaimedHeadlessRun = async ({
         logger,
         runLog: DISCARDING_LOG,
         trace,
+        gate: NO_GATE,
         waitBeforeNextAttempt,
       },
       agent,

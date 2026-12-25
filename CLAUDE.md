@@ -21,7 +21,8 @@ trace per run to a local Langfuse (ids, numbers and fixed labels only, never a p
 the issue's text), and the dashboard links to it.
 An optional Telegram bot (`pnpm telegram`, one allowed user) drafts a ticket's GitHub issue from a chat
 message and creates it through the GitHub App; **Start build** is a separate button that adds the
-`factory` label. It sends pull request and failure notifications, with a Try again button on a failure.
+`factory` label. It sends pull request and failure notifications, with a Try again button on a failure, and asks
+Allow or Deny when a run was refused a host.
 
 Read [`docs/agent_docs/architecture.md`](docs/agent_docs/architecture.md) before changing code.
 
@@ -32,7 +33,7 @@ docker compose up -d --wait postgres   # Postgres on 127.0.0.1 (dev and test dat
 pnpm db:migrate                        # apps/api/src/migrate.ts: knex latest
 pnpm dev                               # api on :3000 + web on :5173 (Vite proxies /api)
 pnpm worker                            # one worker; run it in a second terminal for two
-pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:1)
+pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:2)
 AGENT=claude-headless pnpm worker      # the headless worker; needs the variables in .env.example
 pnpm telegram                          # the Telegram bot; run one; needs the variables in .env.example
 pnpm tracing:up                        # opt-in: Langfuse on 127.0.0.1:3100 (needs ~4 GB in Colima; README, Tracing)
@@ -40,13 +41,14 @@ pnpm tracing:down                      # stop it, keep its data; never `docker c
 pnpm intake:sample                     # submit a sample issue; repeat it to see the dedupe
 pnpm intake:sample --issue 2 --fail    # issue #2, its simulated check fails
 pnpm intake:sample --repo owner/name   # a ticket in another repo
-pnpm repo:configure --repo owner/name  # a repo's senders, checks and limits (--allow, --checks-file, --run-cap, --monthly-budget)
+pnpm repo:configure --repo owner/name  # a repo's senders, checks and limits (--allow, --allow-host, --checks-file, --run-cap, --monthly-budget)
 pnpm smee                              # forward GitHub webhooks from SMEE_URL to the API
 pnpm lint                              # eslint, zero warnings tolerated
 pnpm format                            # prettier (format:check is read-only)
 pnpm typecheck                         # tsc --noEmit, all workspaces
 pnpm test                              # contracts, api unit, web component
 pnpm test:integration                  # needs Postgres running
+pnpm test:docker                       # isolation and limits on real Docker; skips without it
 pnpm build                             # the web bundle
 pnpm db:make <name>                    # new migration in apps/api/migrations
 ```
@@ -71,10 +73,10 @@ runtime: the simulated agent, or with `AGENT=claude-headless` the headless one p
 works through (`entities/run-ports.ts`). Either replaces the other without touching a manager.
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
-`event-`, `delivery-`, `telegram-update-`, `telegram-draft-` and `telegram-state-manager` each call only
+`event-`, `delivery-`, `telegram-update-`, `telegram-draft-`, `telegram-state-` and `network-request-manager` each call only
 their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-` and
 `run-lease-manager` compose them, and so do the seven in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-`,
-`merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the six in `managers/telegram/`
+`merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the seven in `managers/telegram/`
 (`telegramManager`). `timeline-manager` is the only way to write an event: it also bumps the ticket.
 
 **Managers are imported through `managers/index.ts`** by mediators and workers
@@ -155,7 +157,7 @@ API and the web exchange; a schema only the API uses lives beside its layer.
 | Document                                             | Content                                                                                                                 |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | [`architecture.md`](docs/agent_docs/architecture.md) | Layers and lint rules, intake / claim / run sequence, headless run and lease, limits and budgets, agent seam, SIMULATED |
-| [`database.md`](docs/agent_docs/database.md)         | Eight tables, constraints and why, append-only events, migrations                                                       |
+| [`database.md`](docs/agent_docs/database.md)         | Nine tables, constraints and why, append-only events, migrations                                                        |
 | [`testing.md`](docs/agent_docs/testing.md)           | Test levels, the test database, the two-process worker test, manual acceptance, the skill walkthrough                   |
 
 Local design notes in `docs/superpowers/` are gitignored and not part of the repo.

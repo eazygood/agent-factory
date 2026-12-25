@@ -4,6 +4,7 @@ import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failure
 import type { CheckResult } from '../../../entities/run-ports.ts';
 import type { Run } from '../../../entities/run.ts';
 import { halted, proceed, settle, type RunContext, type Settled, type Step } from './context.ts';
+import { ensureGateAlive, withRefusedNote } from './gate-guard.ts';
 import { WORKER_SOURCE, endRun, recordEventWhileOwned } from './records.ts';
 
 export type CheckReport = { name: string; exitCode: number };
@@ -108,6 +109,12 @@ export const runChecks = async ({
       return endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
     }
 
+    const gate = await ensureGateAlive({ ctx });
+
+    if (!gate.ok) {
+      return gate;
+    }
+
     const startedAt = new Date();
     const result = await settle({
       ctx,
@@ -120,6 +127,7 @@ export const runChecks = async ({
           timeoutMs: CHECK_TIMEOUT_MS,
           signal: ctx.signal,
           writeLog: ctx.runLog.write,
+          isolation: ctx.gate.isolation,
         }),
     });
 
@@ -141,7 +149,7 @@ export const runChecks = async ({
     }
 
     if (outcome === 'not-run') {
-      return endRun({ ctx, message });
+      return endRun({ ctx, message: withRefusedNote({ ctx, message }) });
     }
 
     if (outcome === 'failed') {

@@ -12,6 +12,7 @@ export const NOTIFIED_EVENT_TYPES = [
   'pull_request_closed',
   'pull_request_conflicted',
   'pull_request_conflicts_cleared',
+  'host_refused',
 ] satisfies EventType[];
 
 // The end of "Pull request #5 for issue #12 in owner/name ...".
@@ -91,5 +92,19 @@ export const runFailedNotificationText = ({
   [
     headlineOf({ facts, text: `Run failed ${issueIn({ facts })}.` }),
     `Reason: ${reason}`,
+    ...linkLinesOf({ facts }),
+  ].join('\n');
+
+// The host is the agent's choice; the caller sends only a plain DNS name, shown so it is no link.
+export const hostAskNotificationText = ({
+  facts,
+  host,
+}: {
+  facts: NotificationFacts;
+  host: string;
+}): string =>
+  [
+    `The agent working ${issueIn({ facts })} was refused a request to ${host.replaceAll('.', '[.]')}.`,
+    'Allow this host for this ticket?',
     ...linkLinesOf({ facts }),
   ].join('\n');

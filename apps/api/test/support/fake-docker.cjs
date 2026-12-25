@@ -74,4 +74,11 @@ if (command === 'kill') {
   process.exit(0);
 }
 
-void run();
+// `network` commands answer at once, whatever the containers are told to do.
+if (command === 'network' && args[0] === 'ls') {
+  process.stdout.write(config.networkList ?? '', () => process.exit(config.networkExitCode ?? 0));
+} else if (command === 'network') {
+  process.exit(config.networkExitCode ?? 0);
+} else {
+  void run();
+}

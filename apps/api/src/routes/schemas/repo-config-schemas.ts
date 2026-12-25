@@ -2,11 +2,13 @@ import { RepoIdSchema } from '@agent-factory/contracts';
 import { z } from 'zod';
 
 import { MIN_SESSION_RESERVATION } from '../../entities/budget.ts';
+import { isPlainDnsName } from '../../entities/gate-protocol.ts';
 import type { RepoConfigPatch } from '../../entities/repo.ts';
 import { GITHUB_LOGIN_PATTERN } from './github-names.ts';
 import { withoutNul } from './without-nul.ts';
 
 const MAX_LOGINS_PER_LIST = 20;
+const MAX_HOSTS_PER_LIST = 20;
 const MAX_CHECKS = 10;
 const CHECK_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const CHECK_COMMAND_MAX_LENGTH = 2000;
@@ -23,6 +25,10 @@ const LoginListSchema = z
       .transform((login) => login.toLowerCase()),
   )
   .max(MAX_LOGINS_PER_LIST);
+
+const HostListSchema = z
+  .array(z.string().refine((name) => isPlainDnsName({ name }), { message: 'Must be a host name' }))
+  .max(MAX_HOSTS_PER_LIST);
 
 // JSON.stringify escapes a lone surrogate and jsonb refuses that escape, so it must fail here as
 // a 400 rather than as a 500. Refused, not repaired: a repaired command is not the one sent.
@@ -55,17 +61,23 @@ export const RepoConfigPatchSchema = z
     allow: LoginListSchema.optional(),
     disallow: LoginListSchema.optional(),
     checks: z.array(RepoCheckSchema).max(MAX_CHECKS).optional(),
+    allowHosts: HostListSchema.optional(),
+    disallowHosts: HostListSchema.optional(),
     runCap: RunCapSchema.optional(),
     monthlyBudget: MonthlyBudgetSchema.optional(),
   })
-  .refine(
-    ({ allow, disallow, checks, runCap, monthlyBudget }) =>
-      [allow, disallow, checks, runCap, monthlyBudget].some((field) => field !== undefined),
-    { message: 'Provide at least one of allow, disallow, checks, runCap or monthlyBudget' },
-  )
+  .refine((patch) => Object.values(patch).some((field) => field !== undefined), {
+    message:
+      'Provide at least one of allow, disallow, checks, allowHosts, disallowHosts, runCap or monthlyBudget',
+  })
   .refine(({ allow = [], disallow = [] }) => !allow.some((login) => disallow.includes(login)), {
     message: 'A login cannot be in both allow and disallow',
   })
+  .refine(
+    ({ allowHosts = [], disallowHosts = [] }) =>
+      !allowHosts.some((host) => disallowHosts.includes(host)),
+    { message: 'A host cannot be in both allowHosts and disallowHosts' },
+  )
   // `Check <name>: <command>` would be ambiguous with two checks of one name.
   .refine(({ checks = [] }) => new Set(checks.map(({ name }) => name)).size === checks.length, {
     message: 'Check names must be unique',

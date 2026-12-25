@@ -13,6 +13,7 @@ import * as telegramUpdateManager from '../telegram-update-manager.ts';
 import { startBuild } from './build-start-manager.ts';
 import { isCommand, runCommand, selectRepo, sendHelp } from './command-manager.ts';
 import { errorDetailsOf, errorNameOf } from './error-name.ts';
+import { decideHost } from './host-decision-manager.ts';
 import { cancelDraft, createIssue, startDraft } from './issue-draft-manager.ts';
 import { retryTicket } from './ticket-retry-button-manager.ts';
 
@@ -78,6 +79,12 @@ const routePress = async ({
 
   if (action?.kind === 'retry_ticket') {
     return retryTicket({ db, ctx, chatId, messageId, ticketId: action.ticketId });
+  }
+
+  if (action?.kind === 'allow_host' || action?.kind === 'deny_host') {
+    const decision = action.kind === 'allow_host' ? 'allowed' : 'denied';
+
+    return decideHost({ db, ctx, chatId, messageId, requestId: action.requestId, decision });
   }
 
   return ctx.telegram.sendMessage({ chatId, text: TELEGRAM_REPLIES.noLongerAvailable });

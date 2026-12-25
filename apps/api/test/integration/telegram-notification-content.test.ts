@@ -44,11 +44,14 @@ describe('what a telegram notification may contain', () => {
       snapshot: { title: TICKET_TITLE_MARKER, body: TICKET_BODY_MARKER },
     });
 
-    for (const type of NOTIFIED_EVENT_TYPES) {
+    // A host ask needs a stored request; telegram-host-ask covers its content.
+    const types = NOTIFIED_EVENT_TYPES.filter((type) => type !== 'host_refused');
+
+    for (const type of types) {
       await insertNotifiableEvent({ db, ticketId, runId, type, message: RUN_FAILURES.agentError });
     }
 
-    expect(await notifyOwner({ db, bot })).toBe(NOTIFIED_EVENT_TYPES.length);
+    expect(await notifyOwner({ db, bot })).toBe(types.length);
 
     const everything = JSON.stringify(bot.sent);
 

@@ -1,2 +1,4 @@
 *
 !docker/agent-watchdog.sh
+!apps/api/src/gate/
+!apps/api/src/entities/gate-protocol.ts

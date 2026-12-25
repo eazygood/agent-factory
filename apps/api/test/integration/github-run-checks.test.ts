@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CodingAgent } from '../../src/entities/coding-agent.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
+import { FAKE_GATE_ISOLATION } from '../support/fake-gate.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   LINT_CHECK,
@@ -113,6 +114,7 @@ describe('workClaimedHeadlessRun: checks and stopping', () => {
       timeoutMs: 600_000,
       signal: controller.signal,
       writeLog: fake.log.write,
+      isolation: FAKE_GATE_ISOLATION,
     });
   });
 

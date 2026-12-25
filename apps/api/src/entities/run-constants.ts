@@ -20,7 +20,11 @@ export const REDACTED_PLACEHOLDER = '[REDACTED]';
 // Owner-only: the log can still hold fragments of agent output that no secret list recognised.
 export const RUN_LOG_FILE_MODE = 0o600;
 
-export const AGENT_IMAGE = 'agent-factory-agent:1';
+export const AGENT_IMAGE = 'agent-factory-agent:2';
+// A runaway or forking process stops at these, not at the host's own limits.
+export const CONTAINER_PIDS_LIMIT = 512;
+export const CONTAINER_MEMORY = '4g';
+export const CONTAINER_CPUS = 2;
 export const AGENT_MAX_TURNS = 60;
 export const AGENT_TIMEOUT_MS = 1_800_000;
 export const MILLISECONDS_PER_SECOND = 1_000;

@@ -1,8 +1,11 @@
+import type { ContainerJanitorPort } from './container-janitor-port.ts';
 import type { SessionClosed } from './model-session.ts';
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
+import type { GatePort, RunIsolation } from './run-isolation.ts';
 import type { MeteredCall, RunTracingPort } from './run-tracing.ts';
 import type { WorkspacePort } from './workspace-port.ts';
+export type { ContainerJanitorPort, ManagedContainer } from './container-janitor-port.ts';
 export type { SessionClosed, SessionRefusal } from './model-session.ts';
 
 // Bounds for one call. The manager passes the run's signal; whoever implements the port owns
@@ -24,6 +27,7 @@ export type SandboxPort = {
     timeoutMs: number;
     signal: AbortSignal;
     writeLog: (line: string) => void;
+    isolation: RunIsolation;
   }) => Promise<CheckResult>;
   // The export is a container of its own, so it gets the run's signal like a check does.
   exportPatch: (input: {
@@ -171,17 +175,6 @@ export type ModelAccessHost = { start: () => Promise<void>; stop: () => Promise<
 
 export type RunLogPort = { open: (input: { path: string }) => RunLog };
 
-// A null `runId` or `workerId` means the label was missing or not a plain value.
-export type ManagedContainer = { name: string; runId: number | null; workerId: string | null };
-
-// Only ever sees this instance's containers. `remove` takes names listManaged returned; an
-// adapter skips any that is not a plain docker name and refuses the call for a name the worker
-// never gives its containers.
-export type ContainerJanitorPort = {
-  listManaged: () => Promise<ManagedContainer[]>;
-  remove: (input: { names: string[] }) => Promise<void>;
-};
-
 // Whether a container from the agent image sees what the worker writes under the workspaces
 // directory. A Docker VM without that host mount shows an empty directory instead, and the agent's
 // watchdog would end every run. Rejects with a code, never docker's text.
@@ -190,6 +183,7 @@ export type MountCheckPort = { check: () => Promise<void> };
 export type RunPorts = {
   workspace: WorkspacePort;
   sandbox: SandboxPort;
+  gate: GatePort;
   git: GitPort;
   github: GithubPort;
   modelAccess: ModelAccessPort;

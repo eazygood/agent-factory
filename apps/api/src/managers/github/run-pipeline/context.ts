@@ -3,6 +3,7 @@ import type { Knex } from 'knex';
 import type { RunLog } from '../../../entities/run-log.ts';
 import type { CallLimits, RunPorts } from '../../../entities/run-ports.ts';
 import type { Repo } from '../../../entities/repo.ts';
+import type { RunGate } from '../../../entities/run-isolation.ts';
 import type { ClaimTrace } from '../../../entities/run-tracing.ts';
 import type { Run } from '../../../entities/run.ts';
 import type { Logger } from '../../../types.ts';
@@ -31,6 +32,7 @@ export type RunContext = {
   logger: Logger;
   runLog: RunLog;
   trace: ClaimTrace;
+  gate: RunGate;
   waitBeforeNextAttempt: WaitBeforeNextAttempt;
 };
 

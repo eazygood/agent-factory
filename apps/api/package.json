@@ -14,6 +14,7 @@
     "test": "vitest run --project unit",
     "typecheck": "tsc --noEmit",
     "test:integration": "vitest run --project integration",
+    "test:docker": "vitest run --project docker",
     "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "db:make": "tsx node_modules/knex/bin/cli.js --knexfile knexfile.ts migrate:make -x ts"
   },

@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
+import { HARDENING_ARGUMENTS } from '../../src/adapters/docker/docker-hardening.ts';
 import {
   CONTAINER_IMAGE,
+  CONTAINER_NETWORK,
   CONTAINER_NAME,
   WORKSPACE_PATH,
   containerInput,
@@ -34,8 +36,9 @@ describe('createRunContainer argv and environment', () => {
       CONTAINER_NAME,
       '--user',
       '1000:1000',
+      ...HARDENING_ARGUMENTS,
       '--network',
-      'bridge',
+      CONTAINER_NETWORK,
       '-v',
       `${WORKSPACE_PATH}:/workspace`,
       '-w',
@@ -66,7 +69,11 @@ describe('createRunContainer argv and environment', () => {
     expect(call?.env).toEqual({ ANTHROPIC_API_KEY: SECRET, OTHER_NAME: 'other-value' });
     expect(JSON.stringify(call?.args)).not.toContain(SECRET);
     expect(JSON.stringify(call?.args)).not.toContain('other-value');
-    expect(call?.args.some((arg) => arg.includes('='))).toBe(false);
+    expect(
+      call?.args
+        .filter((arg) => !HARDENING_ARGUMENTS.includes(arg))
+        .some((arg) => arg.includes('=')),
+    ).toBe(false);
   });
 
   it('adds no --env flag when the environment is empty', async () => {

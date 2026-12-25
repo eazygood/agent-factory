@@ -27,6 +27,7 @@ describe('repo:configure', () => {
     expect({ exitCode, error }).toEqual({ exitCode: 0, error: [] });
     expect(log).toEqual([
       `Allowed senders: alice, ${OWNER}`,
+      'Allowed hosts: (none)',
       'Check unit: pnpm test',
       'Check lint: pnpm lint',
       ...DEFAULT_BUDGET_LINES,
@@ -46,7 +47,11 @@ describe('repo:configure', () => {
   it('says so when the allowlist ends up empty', async () => {
     const { log } = await run({ argv: ['--repo', FULL_NAME, '--disallow', OWNER] });
 
-    expect(log).toEqual(['Allowed senders: (none)', ...DEFAULT_BUDGET_LINES]);
+    expect(log).toEqual([
+      'Allowed senders: (none)',
+      'Allowed hosts: (none)',
+      ...DEFAULT_BUDGET_LINES,
+    ]);
   });
 
   it('configures the connected repo when an older, disconnected one has the same name', async () => {
@@ -75,7 +80,12 @@ describe('repo:configure', () => {
     const { stdout, stderr } = await exec({ argv: ['--repo', FULL_NAME, '--allow', 'Alice'] });
 
     expect({ stdout, stderr }).toEqual({
-      stdout: [`Allowed senders: alice, ${OWNER}`, ...DEFAULT_BUDGET_LINES, ''].join('\n'),
+      stdout: [
+        `Allowed senders: alice, ${OWNER}`,
+        'Allowed hosts: (none)',
+        ...DEFAULT_BUDGET_LINES,
+        '',
+      ].join('\n'),
       stderr: '',
     });
     expect((await stored()).allowed_senders).toEqual(['alice', OWNER]);
@@ -89,6 +99,7 @@ describe('repo:configure', () => {
     expect(exitCode).toBe(0);
     expect(log).toEqual([
       `Allowed senders: ${OWNER}`,
+      'Allowed hosts: (none)',
       'Run cap: $2.00 (default)',
       'Monthly budget: $40.00',
     ]);
@@ -105,7 +116,7 @@ describe('repo:configure', () => {
 
     expect({ exitCode: reset.exitCode, log: reset.log }).toEqual({
       exitCode: 0,
-      log: [`Allowed senders: ${OWNER}`, ...DEFAULT_BUDGET_LINES],
+      log: [`Allowed senders: ${OWNER}`, 'Allowed hosts: (none)', ...DEFAULT_BUDGET_LINES],
     });
     expect(await storedBudgets()).toEqual({ runCap: null, monthlyBudget: null });
   });

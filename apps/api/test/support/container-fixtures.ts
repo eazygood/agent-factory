@@ -3,6 +3,7 @@ import type { ContainerLine, RunContainerInput } from '../../src/entities/contai
 export const CONTAINER_NAME = 'agent-factory-test-1';
 export const CONTAINER_IMAGE = 'agent-factory-test-image:1';
 export const WORKSPACE_PATH = '/tmp/agent-factory-test-workspace';
+export const CONTAINER_NETWORK = 'agent-factory-test-network';
 const GENEROUS_TIMEOUT_MS = 30_000;
 
 // What the runtime hands the adapters that start containers, so every test labels them the same way.
@@ -23,6 +24,7 @@ export const containerInput = (overrides: Partial<RunContainerInput> = {}) => {
     image: CONTAINER_IMAGE,
     workspacePath: WORKSPACE_PATH,
     labels: {},
+    network: CONTAINER_NETWORK,
     env: {},
     command: ['claude', '-p', 'hello'],
     timeoutMs: GENEROUS_TIMEOUT_MS,

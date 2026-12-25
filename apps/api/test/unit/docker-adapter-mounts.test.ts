@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
+import { HARDENING_ARGUMENTS } from '../../src/adapters/docker/docker-hardening.ts';
 import type { RunContainerInput } from '../../src/entities/container-runner.ts';
 import {
   CONTAINER_IMAGE,
   CONTAINER_NAME,
+  CONTAINER_NETWORK,
   WORKSPACE_PATH,
   containerInput,
 } from '../support/container-fixtures.ts';
@@ -43,8 +45,9 @@ describe('createRunContainer labels, read-only mounts and extra hosts', () => {
       'agent-factory.worker=worker-1:a=b',
       '--user',
       '1000:1000',
+      ...HARDENING_ARGUMENTS,
       '--network',
-      'bridge',
+      CONTAINER_NETWORK,
       '-v',
       `${WORKSPACE_PATH}:/workspace`,
       '-v',

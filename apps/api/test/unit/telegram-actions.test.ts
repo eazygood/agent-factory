@@ -16,6 +16,8 @@ describe('telegram button actions', () => {
       { action: { kind: 'start_build', draftId: DRAFT_ID }, data: 'build:12' },
       { action: { kind: 'retry_ticket', ticketId: TICKET_ID }, data: 'retry:7' },
       { action: { kind: 'select_repo', repoId: REPO_ID }, data: 'repo:3' },
+      { action: { kind: 'allow_host', requestId: 5 }, data: 'allow:5' },
+      { action: { kind: 'deny_host', requestId: 5 }, data: 'deny:5' },
       {
         action: { kind: 'create_issue', draftId: Number.MAX_SAFE_INTEGER },
         data: `create:${Number.MAX_SAFE_INTEGER}`,

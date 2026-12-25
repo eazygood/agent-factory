@@ -16,6 +16,7 @@ export type RepoRow = {
   allowed_senders: string[];
   // pg decodes jsonb, so this arrives parsed.
   checks: RepoCheck[];
+  allowed_hosts: string[];
   // numeric reaches us as a string; the month is a char(7).
   run_cap: number | string | null;
   monthly_budget: number | string | null;
@@ -41,6 +42,7 @@ export const reverseTransform = ({ row }: { row: RepoRow }): Repo => ({
   defaultBranch: row.default_branch,
   allowedSenders: row.allowed_senders,
   checks: row.checks,
+  allowedHosts: row.allowed_hosts,
   runCap: nullableNumber({ value: row.run_cap }),
   monthlyBudget: nullableNumber({ value: row.monthly_budget }),
   budgetMonth: row.budget_month,

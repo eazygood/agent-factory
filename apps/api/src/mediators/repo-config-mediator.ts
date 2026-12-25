@@ -12,6 +12,7 @@ export type RepoConfigView = {
   repoId: number;
   allowedSenders: string[];
   checks: RepoCheck[];
+  allowedHosts: string[];
   runCap: number;
   runCapIsDefault: boolean;
   monthlyBudget: number;
@@ -38,6 +39,7 @@ export const updateRepoConfig = async ({
     repoId: repo.id,
     allowedSenders: repo.allowedSenders,
     checks: repo.checks,
+    allowedHosts: repo.allowedHosts,
     runCap: effectiveRunCap({ runCap: repo.runCap }),
     runCapIsDefault: repo.runCap === null,
     monthlyBudget: effectiveMonthlyBudget({ monthlyBudget: repo.monthlyBudget }),

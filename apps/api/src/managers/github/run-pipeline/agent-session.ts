@@ -8,6 +8,7 @@ import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failure
 import { runAgentPhase } from './agent-phase.ts';
 import { runChecks, type CheckReport } from './checks.ts';
 import { halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { ensureGateAlive, withRefusedNote } from './gate-guard.ts';
 import { endRun } from './records.ts';
 import { prepareCheckCheckout, prepareSessionCheckout } from './session-checkouts.ts';
 import { stageKeptPatch, stagePatch } from './stage-patch.ts';
@@ -124,6 +125,12 @@ export const runSession = async ({
     return stopped({ ctx });
   }
 
+  const gate = await ensureGateAlive({ ctx });
+
+  if (!gate.ok) {
+    return gate;
+  }
+
   const phase = await runAgentPhase({ ctx, agent, prepared, brief, sessionNumber });
 
   if (!phase) {
@@ -138,7 +145,7 @@ export const runSession = async ({
   // A session stopped by its share, with sessions left, goes on to the next one with its patch.
   if (phase.kind === 'budget') {
     return phase.endsRun
-      ? endRun({ ctx, message: phase.failure })
+      ? endRun({ ctx, message: withRefusedNote({ ctx, message: phase.failure }) })
       : keepPatchForRetry({ ctx, prepared, failure: phase.failure });
   }
 

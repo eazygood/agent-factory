@@ -10,6 +10,9 @@ const EXECUTABLE_MODE = 0o755;
 export type FakeDockerConfig = {
   output?: { stream?: 'stdout' | 'stderr'; text: string; repeat?: number }[];
   exitCode?: number;
+  networkExitCode?: number;
+  // What `docker network ls` prints.
+  networkList?: string;
   // Stays up until `docker kill` is called, then exits 137, as a killed container does.
   hang?: boolean;
   // Stays up whatever is sent to it, so only SIGKILL ends it.

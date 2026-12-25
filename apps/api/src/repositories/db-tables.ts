@@ -7,4 +7,5 @@ export const DbTables = {
   TelegramUpdates: 'telegram_updates',
   TelegramDrafts: 'telegram_drafts',
   TelegramState: 'telegram_state',
+  NetworkRequests: 'network_requests',
 } as const;

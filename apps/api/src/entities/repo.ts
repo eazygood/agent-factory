@@ -12,6 +12,8 @@ export type Repo = {
   defaultBranch: string | null;
   allowedSenders: string[];
   checks: RepoCheck[];
+  // Hosts besides the model API that this repo's containers may reach through the gate.
+  allowedHosts: string[];
   // Null means the default in entities/budget.ts, so a repo that never set one follows it.
   runCap: number | null;
   monthlyBudget: number | null;
@@ -28,12 +30,15 @@ export type Repo = {
 export type NewRepo = Pick<Repo, 'githubId' | 'owner' | 'name'>;
 
 // What `PATCH /repos/:repoId/config` may change. Logins arrive lowercased; `checks` replaces the
-// stored list, `allow` and `disallow` edit the allowlist. A budget field set to null goes back to
+// stored list, `allow` and `disallow` edit the sender
+// allowlist, `allowHosts` and `disallowHosts` the host one. A budget field set to null goes back to
 // the default; one that is absent is left as it is.
 export type RepoConfigPatch = {
   allow?: string[];
   disallow?: string[];
   checks?: RepoCheck[];
+  allowHosts?: string[];
+  disallowHosts?: string[];
   runCap?: number | null;
   monthlyBudget?: number | null;
 };

@@ -10,7 +10,8 @@ Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/archit
 
 - Node 26 (`.nvmrc`)
 - pnpm 12.4.2: `npm install --global pnpm@12.4.2` (Node 26 no longer ships corepack)
-- Docker for Postgres. On macOS, Colima: `colima start`
+- Docker for Postgres. On macOS, Colima: `colima start`. The headless worker needs Docker Engine 28
+  or later: older ones leave the host reachable from a run's internal network
 - git 2.31 or later for the headless worker: it hands git the GitHub token through the environment
 
 ```bash
@@ -153,6 +154,8 @@ pnpm repo:configure --repo owner/name --disallow octocat
 pnpm repo:configure --repo owner/name --checks-file ./checks.json
 pnpm repo:configure --repo owner/name --run-cap 5 --monthly-budget 50
 pnpm repo:configure --repo owner/name --run-cap default
+pnpm repo:configure --repo owner/name --allow-host registry.npmjs.org
+pnpm repo:configure --repo owner/name --disallow-host registry.npmjs.org
 ```
 
 `--repo owner/name` is required, plus at least one of `--allow` and `--disallow` (each repeatable), `--checks-file`, `--run-cap` and `--monthly-budget`. The repo must already be known to the factory, through the install above. Logins are stored in lower case. `checks.json` is an array of at most 10 checks, for example `[{ "name": "test", "command": "pnpm test" }]`: a name of lower-case letters, digits and hyphens, and a command of up to 2000 characters. It replaces the stored list, and `[]` clears it. `--run-cap` and `--monthly-budget` take an amount in the repo's currency (USD today), or `default` to go back to the factory's default ([Spending limits](#spending-limits)); the CLI checks only that the amount is a number, and the API refuses a run cap outside $0.25 to $100 and a monthly budget outside $0.01 to $1000, in whole cents. The command prints the resulting allowlist, checks, run cap and monthly budget.
@@ -179,7 +182,7 @@ With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. F
 ### Set up
 
 1. Finish [GitHub intake](#github-intake), including `FACTORY_API_TOKEN` and the stored checks for the repo (a repo with no checks fails the run before it starts). Save the App's private key where only you can read it.
-2. Build the agent image. It needs the network and produces `agent-factory-agent:1`. Build it again after pulling a change to `docker/agent.Dockerfile` or `docker/agent-watchdog.sh`: the agent's command starts with the watchdog script, which only a current image has:
+2. Build the agent image. It needs the network and produces `agent-factory-agent:2`. Build it again after pulling a change to `docker/agent.Dockerfile`, `docker/agent-watchdog.sh` or `apps/api/src/gate/`: the agent's command starts with the watchdog script, which only a current image has:
 
    ```bash
    pnpm agent:image
@@ -192,11 +195,11 @@ With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. F
    | `AGENT`                            | `claude-headless`                                                                                                                                                                                                                               |
    | `GITHUB_APP_ID`                    | The App id, a positive integer                                                                                                                                                                                                                  |
    | `GITHUB_APP_PRIVATE_KEY_PATH`      | The `.pem`, read as written: a leading `~` is not expanded                                                                                                                                                                                      |
-   | `FACTORY_ANTHROPIC_API_KEY`        | One of the two model keys: an Anthropic API key. Use a dedicated key with a low spend limit. The agent's container has network access and a shell                                                                                               |
+   | `FACTORY_ANTHROPIC_API_KEY`        | One of the two model keys: an Anthropic API key. Use a dedicated key with a low spend limit. The agent has a shell and can spend through the proxy                                                                                              |
    | `FACTORY_OPENROUTER_API_KEY`       | The other: an OpenRouter key. Set exactly one of the two; both set, or neither, stops the worker at start. A bare `OPENROUTER_API_KEY` is ignored                                                                                               |
    | `FACTORY_AGENT_MODEL`              | Optional, for example `claude-sonnet-5-5`: the model the agent is pinned to. Lower-case letters, digits, dots and hyphens. Unset leaves Claude Code's default                                                                                   |
    | `FACTORY_MODEL_PROXY_BIND_HOST`    | Optional, default `127.0.0.1`: the one interface the metering proxy listens on. `0.0.0.0` and `::` are refused                                                                                                                                  |
-   | `FACTORY_MODEL_PROXY_CONNECT_HOST` | Optional, default `host.docker.internal`: the name the container uses to reach that proxy                                                                                                                                                       |
+   | `FACTORY_MODEL_PROXY_CONNECT_HOST` | Optional, default `host.docker.internal`: the name the network gate uses to reach that proxy                                                                                                                                                    |
    | `FACTORY_WORKSPACES_DIR`           | Optional, default `~/.agent-factory/workspaces`: where clones and run logs go. Absolute, or starting with `~/`. The Docker VM must be able to mount it (under Colima, through its `mounts`), because the agent's control directory is inside it |
 
    The model key stays in the worker: the proxy swaps it in on the way out and the container never sees it. The API reads `.env` too and must see `AGENT=claude-headless` and the same `FACTORY_WORKSPACES_DIR` to serve run logs; without them every "View log" link is a 404. With `AGENT=simulated` the headless variables (all of the above except `AGENT`) are ignored.
@@ -356,12 +359,14 @@ Send a message: its first line is the issue's title and the rest is the body. Th
 
 Notifications cover every ticket the factory has, however it was created, and a simulated one starts with `SIMULATED:`. A message that a run failed carries the stored reason, links and a Try again button, which queues a run on the same branch and pull request as the dashboard's button does, and the ticket's timeline then reads `Run queued again from Telegram`. The first start tells nothing about what happened before it; later starts tell what happened while the bot was stopped, once.
 
+When a run is refused a host, the bot asks you with **Allow** and **Deny** buttons. Allow grants the host to that ticket only: a run still going picks it up within a few seconds, and a failed ticket is queued again as Try again would. Deny records the answer. With the bot not running, the request waits.
+
 ### What it can see and send
 
 - **Who may act.** Only `TELEGRAM_ALLOWED_USER_ID`, in a private chat, on every message and every button. Anyone else who finds the bot gets no answer, and the bot stores nothing about them; its log has their numeric ids and nothing they wrote.
-- **What leaves the machine.** Telegram keeps a bot's chats on its servers and does not end-to-end encrypt them. The bot sends repo names, issue and pull request numbers, stage names, the factory's failure reasons and links, as plain text. A failure reason is fixed text, apart from the name of a check that could not run, which is the name you configured for that repo (`Check "<name>" could not run`). It never sends a ticket's title or body, the agent's output, a check's output or text from git or GitHub. The one exception is the draft preview, which repeats your own words back to you; they then go to GitHub as the issue.
+- **What leaves the machine.** Telegram keeps a bot's chats on its servers and does not end-to-end encrypt them. The bot sends repo names, issue and pull request numbers, stage names, the factory's failure reasons and links, as plain text. A failure reason is fixed text, apart from the name of a check that could not run, which is the name you configured for that repo (`Check "<name>" could not run`). It never sends a ticket's title or body, the agent's output, a check's output or text from git or GitHub. Two exceptions: the draft preview, which repeats your own words back to you (they then go to GitHub as the issue), and the host ask, which carries the host name the agent was refused. The agent chooses that name, so it is the one value it can influence that leaves this way; it is sent only when it is a plain DNS name, at most three per run.
 - **The App's key.** The bot signs its own App token with the same private key the headless worker uses, narrowed to one repository and to writing issues. Whoever holds that key can make GitHub send a label as the App, and the webhook accepts it, so keep the key where it is. The worker's own token still asks only for read access to issues.
-- **The risk until hardening.** An agent working on agent-factory itself runs in a container that can reach this machine's Postgres and API, the database the bot also writes, until the container limits of step 7 in the [product plan](docs/product-plan.md). Use a private test repo, not this one.
+- **No host unless you allow it.** A run's containers reach the model proxy and the hosts you added with `--allow-host` (port 443, public addresses only), so not this machine's Postgres or API. A repo whose checks install dependencies needs its registry allowed.
 
 ### Known limits
 

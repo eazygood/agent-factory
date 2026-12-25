@@ -7,6 +7,7 @@ export * as eventManager from './event-manager.ts';
 export * as externalRunManager from './external-run-manager.ts';
 export * as githubManager from './github/index.ts';
 export * as intakeManager from './intake-manager.ts';
+export * as networkRequestManager from './network-request-manager.ts';
 export * as repoManager from './repo-manager.ts';
 export * as runLeaseManager from './run-lease-manager.ts';
 export * as runManager from './run-manager.ts';

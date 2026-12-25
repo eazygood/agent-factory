@@ -13,12 +13,13 @@ import type {
   RunContainerInput,
   RunContainerResult,
 } from '../../src/entities/container-runner.ts';
+import type { RunIsolation } from '../../src/entities/run-isolation.ts';
 import type { Ticket } from '../../src/entities/ticket.ts';
 import { CONTAINER_OWNER } from './container-fixtures.ts';
 
 export const API_KEY = 'sk-ant-api03-headless-test-key';
 export const WORKSPACE = '/tmp/agent-factory/run-1/claim-1/session';
-export const ADD_HOSTS = ['host.docker.internal:host-gateway'];
+export const AGENT_NETWORK = 'agent-factory-test-run-net';
 export const RUN_ID = 1;
 
 export const ticket: Ticket = {
@@ -108,7 +109,7 @@ type StartInput = {
   workspacePath?: string | null;
   controlPath?: string | null;
   signal?: AbortSignal;
-  env?: Record<string, string>;
+  isolation?: RunIsolation;
   brief?: SessionBrief;
 };
 
@@ -119,19 +120,19 @@ export const startAgent = ({
   workspacePath = WORKSPACE,
   controlPath = makeControlDir(),
   signal = new AbortController().signal,
-  env = { ANTHROPIC_API_KEY: API_KEY },
+  isolation = { network: AGENT_NETWORK, env: { ANTHROPIC_API_KEY: API_KEY } },
   brief = FIRST_SESSION_BRIEF,
 }: StartInput) => {
   const runContainer = scriptedContainer(container);
   const written: string[] = [];
-  const agent = createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER });
+  const agent = createHeadlessAgent({ runContainer, ...CONTAINER_OWNER });
   const work = agent.workTicket({
     ticket,
     brief,
     workspacePath,
     signal,
     runId: RUN_ID,
-    env,
+    isolation,
     controlPath,
     writeLog: (line) => {
       written.push(line);

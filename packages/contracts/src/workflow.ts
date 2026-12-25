@@ -32,6 +32,8 @@ export const EventTypeSchema = z.enum([
   'pull_request_reopened',
   'pull_request_conflicted',
   'pull_request_conflicts_cleared',
+  'host_refused',
+  'host_decided',
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;

@@ -11,6 +11,7 @@ const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/run-manager-session-count.ts': 'run-session-count-repository\\.ts$',
   'apps/api/src/managers/event-manager.ts': 'event-repository\\.ts$',
   'apps/api/src/managers/delivery-manager.ts': 'delivery-repository\\.ts$',
+  'apps/api/src/managers/network-request-manager.ts': 'network-request-repository\\.ts$',
   'apps/api/src/managers/telegram-update-manager.ts': 'telegram-update-repository\\.ts$',
   'apps/api/src/managers/telegram-draft-manager.ts': 'telegram-draft-repository\\.ts$',
   'apps/api/src/managers/telegram-state-manager.ts': 'telegram-state-repository\\.ts$',

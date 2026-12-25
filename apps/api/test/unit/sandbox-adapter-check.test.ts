@@ -8,13 +8,14 @@ import { REAL_GIT_TEST_TIMEOUT_MS } from '../support/git-fixtures.ts';
 import {
   SANDBOX_CHECK_TIMEOUT_MS,
   CHECK_CHECKOUT_PATH,
+  CHECK_ISOLATION,
   checkInput,
 } from '../support/sandbox-check-fixtures.ts';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIMEOUT_MS }, () => {
-  it('runs the check in the agent image on the checkout, with no environment at all', async () => {
+  it('runs the check in the agent image on the checkout, on the isolation it is given', async () => {
     const { runContainer, inputs } = fakeRunContainer();
     const { input } = checkInput();
 
@@ -26,7 +27,10 @@ describe('createSandbox.runCheck container input', { timeout: REAL_GIT_TEST_TIME
       workspacePath: CHECK_CHECKOUT_PATH,
       timeoutMs: SANDBOX_CHECK_TIMEOUT_MS,
     });
-    expect(inputs[0]?.env).toStrictEqual({});
+    expect(inputs[0]?.network).toBe(CHECK_ISOLATION.network);
+    expect(inputs[0]?.env).toStrictEqual(CHECK_ISOLATION.env);
+    expect(inputs[0]?.extraNetworks).toBeUndefined();
+    expect(inputs[0]?.addHosts).toBeUndefined();
     expect(inputs[0]?.signal).toBe(input.signal);
   });
 

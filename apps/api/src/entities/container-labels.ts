@@ -16,6 +16,9 @@ export const CONTAINER_NAME_PREFIXES = {
   check: 'agent-factory-check-',
   export: 'agent-factory-export-',
   mountCheck: 'agent-factory-mount-check-',
+  gate: 'agent-factory-gate-',
+  // A network, not a container: the janitor matches it by the same rule.
+  network: 'agent-factory-net-',
 } as const;
 
 export const hasManagedNamePrefix = ({ name }: { name: string }): boolean =>
