@@ -20,6 +20,7 @@ export const RUN_FAILURES = {
     `Check "${name}" could not run`,
   nothingChanged: 'The agent changed nothing',
   githubDirChanged: 'The agent changed files under .github/',
+  protectedPathChanged: 'The agent changed a protected file',
   gateFailed: 'Could not start the network gate',
   gateDown: 'The network gate stopped',
   hostRefusedNote: 'A request to a host outside the allowlist was refused; see the run log',

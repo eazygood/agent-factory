@@ -1,4 +1,4 @@
-import { touchesGithubDir } from '../../../entities/github-path-guard.ts';
+import { touchesGithubDir, touchesProtectedPath } from '../../../entities/github-path-guard.ts';
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import { proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
 import { endRun } from './records.ts';
@@ -52,9 +52,11 @@ const exportSessionPatch = async ({
 // cannot read is refused as well, so nothing unread is ever carried on or applied.
 const gatePatch = async ({
   ctx,
+  prepared,
   patch,
 }: {
   ctx: RunContext;
+  prepared: Prepared;
   patch: string;
 }): Promise<Step<string>> => {
   const named = await settle({
@@ -71,6 +73,12 @@ const gatePatch = async ({
     ctx.runLog.write('Refused: the patch names a path under .github/');
 
     return endRun({ ctx, message: RUN_FAILURES.githubDirChanged });
+  }
+
+  if (touchesProtectedPath({ paths: named.value, protectedPaths: prepared.protectedPaths })) {
+    ctx.runLog.write('Refused: the patch names a protected path');
+
+    return endRun({ ctx, message: RUN_FAILURES.protectedPathChanged });
   }
 
   return proceed(patch);
@@ -99,7 +107,7 @@ export const stagePatch = async ({
     return proceed({ kind: 'nothing-changed' });
   }
 
-  const gated = await gatePatch({ ctx, patch: exported.value.patch });
+  const gated = await gatePatch({ ctx, prepared, patch: exported.value.patch });
 
   return gated.ok ? proceed({ kind: 'patch', patch: gated.value }) : gated;
 };
@@ -125,5 +133,5 @@ export const stageKeptPatch = async ({
     return proceed(null);
   }
 
-  return gatePatch({ ctx, patch: exported.value.patch });
+  return gatePatch({ ctx, prepared, patch: exported.value.patch });
 };

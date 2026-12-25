@@ -29,8 +29,7 @@ type Overrides = { [Port in keyof RunPorts]?: Partial<RunPorts[Port]> };
 
 export type FakeRunPorts = {
   ports: RunPorts;
-  // Every port call and every log call in the order it happened, so a test can say what came
-  // before what.
+  // Every port and log call in order, so a test can say what came before what.
   calls: PortCall[];
   secrets: string[];
   lines: string[];
@@ -116,6 +115,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         cloneBranch: () => Promise.resolve(),
         createBranch: () => Promise.resolve(),
         headCommit: () => Promise.resolve(BASE_COMMIT),
+        readFileAtCommit: () => Promise.resolve(null),
         exportPatchPaths,
         changedPaths: () => Promise.resolve(['src/map-limit.ts']),
         cloneLocal: () => Promise.resolve(),

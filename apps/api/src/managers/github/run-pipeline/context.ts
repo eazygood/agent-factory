@@ -45,6 +45,8 @@ export type Prepared = {
   baseCommit: string;
   defaultBranch: string;
   branch: string;
+  // From the base commit, so no patch can shorten the list it is checked against.
+  protectedPaths: string[];
 };
 
 // A failed step carries the run's final result: the failed run, or null when the lease was lost

@@ -1,0 +1,7 @@
+[
+  { "name": "install", "command": "pnpm install --frozen-lockfile" },
+  { "name": "lint", "command": "pnpm lint" },
+  { "name": "format", "command": "pnpm format:check" },
+  { "name": "typecheck", "command": "pnpm typecheck" },
+  { "name": "test", "command": "pnpm test" }
+]

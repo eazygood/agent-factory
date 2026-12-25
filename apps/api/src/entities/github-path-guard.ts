@@ -33,3 +33,32 @@ const isGithubDirPath = ({ path }: { path: string }): boolean => {
 // `paths`: the guard has no notion of a rename.
 export const touchesGithubDir = ({ paths }: { paths: readonly string[] }): boolean =>
   paths.some((path) => isGithubDirPath({ path }));
+
+// One path a line in the repository's own list: a directory ends with "/", anything else is a file.
+export const PROTECTED_PATHS_FILE = '.github/factory-protected-paths';
+
+export const parseProtectedPaths = ({ text }: { text: string }): string[] =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+
+const normalized = ({ path }: { path: string }): string =>
+  segmentsOf({ path }).join('/').toLowerCase();
+
+export const touchesProtectedPath = ({
+  paths,
+  protectedPaths,
+}: {
+  paths: readonly string[];
+  protectedPaths: readonly string[];
+}): boolean =>
+  protectedPaths.some((entry) => {
+    const target = normalized({ path: entry });
+
+    return paths.some((path) => {
+      const candidate = normalized({ path });
+
+      return entry.endsWith('/') ? candidate.startsWith(`${target}/`) : candidate === target;
+    });
+  });

@@ -12,7 +12,7 @@ const HARDENING_FLAGS = [
   'no-new-privileges',
   '--read-only',
   '--tmpfs',
-  '/tmp:rw,mode=1777',
+  '/tmp:rw,exec,mode=1777',
   '--tmpfs',
   '/home/node:rw,uid=1000,gid=1000,mode=0700',
   '--pids-limit',
@@ -58,7 +58,7 @@ describe('runArguments hardening', () => {
 
   it('has the two tmpfs mounts and nothing else writable', () => {
     expect(valuesOf({ args: argsFor(), flag: '--tmpfs' })).toEqual([
-      '/tmp:rw,mode=1777',
+      '/tmp:rw,exec,mode=1777',
       '/home/node:rw,uid=1000,gid=1000,mode=0700',
     ]);
   });

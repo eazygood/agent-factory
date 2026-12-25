@@ -75,6 +75,18 @@ describeIfDocker('the agent image with a read-only root', () => {
     expect(test.refused).toEqual([]);
   });
 
+  // Test suites write programs there and run them.
+  it('runs a program written to /tmp', async () => {
+    test = await openTestGate({ hosts: [] });
+
+    const { exitCode, output } = await runInAgent({
+      isolation: test.gate.isolation,
+      command: ['sh', '-c', 'cp /bin/true /tmp/t && /tmp/t'],
+    });
+
+    expect(exitCode, output).toBe(0);
+  });
+
   it.skipIf(!registryTrusted)('installs a package when the registry is listed', async () => {
     const { exitCode, output } = await install({ hosts: ['registry.npmjs.org'] });
 

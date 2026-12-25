@@ -109,6 +109,7 @@ export const prepared = ({ runId }: { runId: number }): Prepared => {
     baseCommit: BASE_COMMIT,
     defaultBranch: DEFAULT_BRANCH,
     branch: 'factory/issue-12',
+    protectedPaths: [],
   };
 };
 
