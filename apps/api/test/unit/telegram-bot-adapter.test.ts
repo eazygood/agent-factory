@@ -75,7 +75,12 @@ describe('createTelegramBot requests', () => {
     await bot.sendMessage({ chatId: CHAT_ID, text: '*not markup*' });
 
     expect(calls[0]?.url).toBe(`${API_URL}/sendMessage`);
-    expect(calls[0]?.body).toEqual({ chat_id: CHAT_ID, text: '*not markup*' });
+    // A preview makes Telegram fetch a link in the text, which may be one the agent chose.
+    expect(calls[0]?.body).toEqual({
+      chat_id: CHAT_ID,
+      text: '*not markup*',
+      link_preview_options: { is_disabled: true },
+    });
   });
 
   it('sendMessage sends inline_keyboard and never parse_mode', async () => {
@@ -96,6 +101,7 @@ describe('createTelegramBot requests', () => {
     expect(calls[0]?.body).toEqual({
       chat_id: CHAT_ID,
       text: 'Create it?',
+      link_preview_options: { is_disabled: true },
       reply_markup: {
         inline_keyboard: [
           [

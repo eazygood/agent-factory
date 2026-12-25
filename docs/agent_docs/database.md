@@ -1,6 +1,6 @@
 # Database
 
-Postgres, accessed through knex and `pg`. Eight tables. No ORM.
+Postgres, accessed through knex and `pg`. Nine tables. No ORM.
 
 ## Schema
 
@@ -124,6 +124,16 @@ erDiagram
         bigint notified_event_id "nullable, no foreign key"
         timestamptz updated_at
     }
+    network_requests {
+        bigint id PK
+        int run_id FK "unique with host"
+        int ticket_id FK
+        text host
+        text status "pending, allowed, denied"
+        text decided_by "nullable"
+        timestamptz decided_at "nullable"
+        timestamptz created_at
+    }
 ```
 
 `deliveries` has no foreign key: it records that a webhook delivery was received, not what became of it.
@@ -136,7 +146,8 @@ installation event connects or disconnects a repo (the owner's login is added to
 once, and anything already allowed stays). `allowed_senders` and `checks` are edited by
 `PATCH /api/repos/:repoId/config`, which `pnpm repo:configure` calls, as are `run_cap` and
 `monthly_budget` (null puts a repo back on the default); logins are stored lowercased and
-`checks` is replaced whole. `default_branch` and `mcp_servers` have no writer yet; the
+`checks` is replaced whole. `allowed_hosts` (`text[]`, default `{}`) holds the host names a run's
+containers may reach on port 443, edited by the same route (`--allow-host`, `--disallow-host`). `default_branch` and `mcp_servers` have no writer yet; the
 headless run reads `default_branch` when it is set and asks GitHub when it is not. The `runs`
 columns `branch`, `pull_request_*`, `workspace_path` and `log_path` are written by the headless
 worker, each as a [fenced write](#fenced-writes-and-the-lease). The four session columns
@@ -152,7 +163,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Nine migrations build the schema:
+Twelve migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -183,6 +194,14 @@ Nine migrations build the schema:
 - `apps/api/migrations/20261219000001_telegram.ts` creates `telegram_updates`, `telegram_drafts` and
   `telegram_state` and seeds the one `telegram_state` row ([below](#telegram-tables)). It adds no
   column to an existing table and no event type. Its `down` drops the three tables.
+- `apps/api/migrations/20261222000001_allowed_hosts.ts` adds `repos.allowed_hosts` (`text[]`,
+  `NOT NULL`, default `{}`).
+- `apps/api/migrations/20261222000002_network_requests.ts` creates `network_requests`: one row per
+  host a run was refused and asks the owner about, `UNIQUE (run_id, host)`, decided once
+  (`pending` to `allowed` or `denied`). A run records at most 3; the insert counts under an advisory
+  lock on the run, so refusals that arrive together cannot pass the cap.
+- `apps/api/migrations/20261222000003_host_event_types.ts` widens the `events.type` check with
+  `host_refused` and `host_decided`. Its `down` refuses while any event of those types exists.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -191,7 +210,8 @@ a constraint change rather than a type change. The GitHub intake migration widen
 check under its Postgres default name, `<table>_<column>_check`. The event types migration widens
 `events.type` once more, with `agent_session_started`, `agent_session_ended`, `run_requeued`,
 `pull_request_updated` and `pull_request_reopened`, the same way, and the merge conflicts
-migration adds `pull_request_conflicted` and `pull_request_conflicts_cleared`. The order of the
+migration adds `pull_request_conflicted` and `pull_request_conflicts_cleared`, and the host event
+types migration `host_refused` and `host_decided`. The order of the
 values in
 `packages/contracts/src/workflow.ts` matches the checks as the latest migration leaves them. The one
 exception is `telegram_drafts.status`: it is `text` with a `CHECK` that the migration declares with

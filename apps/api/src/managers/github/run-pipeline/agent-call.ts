@@ -33,7 +33,11 @@ export const callAgent = async ({
       workspacePath: prepared.sessionCheckoutPath,
       signal: ctx.signal,
       runId: ctx.claim.run.id,
-      env: access.env,
+      // The gate's variables come last: the model is reachable only through it.
+      isolation: {
+        network: ctx.gate.isolation.network,
+        env: { ...access.env, ...ctx.gate.isolation.env },
+      },
       controlPath: prepared.controlPath,
       writeLog: ctx.runLog.write,
       reportStep: async (step) => {

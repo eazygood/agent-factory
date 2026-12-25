@@ -10,6 +10,7 @@ import {
   STDERR_LOG_PREFIX,
 } from '../entities/run-constants.ts';
 import type { SandboxPort } from '../entities/run-ports.ts';
+import { NO_NETWORK_ISOLATION } from '../entities/run-isolation.ts';
 import { createOutputTailCollector } from './output-tail-collector.ts';
 import { createPatchCollector } from './patch-collector.ts';
 
@@ -89,7 +90,7 @@ export const createSandbox = ({
   instanceId: string;
   workerId: string;
 }): SandboxPort => ({
-  runCheck: async ({ runId, checkoutPath, command, timeoutMs, signal, writeLog }) => {
+  runCheck: async ({ runId, checkoutPath, command, timeoutMs, signal, writeLog, isolation }) => {
     const tailCollector = createOutputTailCollector({
       maxCharacters: CHECK_OUTPUT_TAIL_CHARACTERS,
     });
@@ -98,7 +99,8 @@ export const createSandbox = ({
       image: AGENT_IMAGE,
       workspacePath: checkoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
-      env: {},
+      network: isolation.network,
+      env: isolation.env,
       command: ['sh', '-c', command],
       timeoutMs,
       signal,
@@ -125,6 +127,8 @@ export const createSandbox = ({
       image: AGENT_IMAGE,
       workspacePath: sessionCheckoutPath,
       labels: containerLabels({ instanceId, workerId, runId }),
+      // The export only runs git on a checkout; nothing it does needs a network.
+      network: NO_NETWORK_ISOLATION.network,
       env: {},
       command: ['sh', '-c', EXPORT_SCRIPT, 'sh', baseCommit],
       timeoutMs: EXPORT_PATCH_TIMEOUT_MS,

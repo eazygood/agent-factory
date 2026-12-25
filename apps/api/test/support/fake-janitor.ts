@@ -2,8 +2,12 @@ import type { ContainerJanitorPort, ManagedContainer } from '../../src/entities/
 
 // Stands in for docker: a removal takes the container out of what is listed next, so a second
 // cleanup sees what a real one would. Nothing here touches a real container.
-export const fakeJanitor = ({ containers = [] }: { containers?: ManagedContainer[] } = {}) => {
+export const fakeJanitor = ({
+  containers = [],
+  networks = [],
+}: { containers?: ManagedContainer[]; networks?: ManagedContainer[] } = {}) => {
   let live = [...containers];
+  let liveNetworks = [...networks];
   const removals: string[][] = [];
   const state = { lists: 0 };
 
@@ -16,6 +20,13 @@ export const fakeJanitor = ({ containers = [] }: { containers?: ManagedContainer
     remove: ({ names }) => {
       removals.push(names);
       live = live.filter(({ name }) => !names.includes(name));
+
+      return Promise.resolve();
+    },
+    listManagedNetworks: () => Promise.resolve([...liveNetworks]),
+    removeNetworks: ({ names }) => {
+      removals.push(names);
+      liveNetworks = liveNetworks.filter(({ name }) => !names.includes(name));
 
       return Promise.resolve();
     },

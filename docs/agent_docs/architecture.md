@@ -109,7 +109,7 @@ boundary, opens it, and hands the executor down.
 ### Entity and orchestrating managers
 
 - **Entity managers** (`repo-`, `ticket-`, `run-`, `event-`, `delivery-`, `telegram-update-`,
-  `telegram-draft-` and `telegram-state-manager`) own one table and call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
+  `telegram-draft-`, `telegram-state-` and `network-request-manager`) own one table and call only its repository. Lint pins each to its own repository. `run-manager.ts` re-exports
   `run-manager-usage.ts` (`recordAgentStart`, `recordUsage`, `recordFinalUsage` and
   `sumUsageByTicketIds`, over `run-usage-repository.ts`) and `run-manager-commits.ts`
   (`appendPushedCommit` and `findPushedCommitsForTicket`, over `run-pushed-commits-repository.ts`)
@@ -122,7 +122,7 @@ boundary, opens it, and hands the executor down.
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `budget-`, `run-lease-manager`, the seven in `managers/github/` and the six in `managers/telegram/`)
+  `budget-`, `run-lease-manager`, the seven in `managers/github/` and the seven in `managers/telegram/`)
   own no table. They call entity managers, and open the transaction where several writes must land
   together. `ticket-retry-manager` is the dashboard's "Try again" and the bot's (see
   [Retry](#retry-from-the-dashboard)). `budget-manager` is the one place a run's reservation
@@ -134,6 +134,7 @@ boundary, opens it, and hands the executor down.
   the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
   session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
+  `gate-guard`, `host-refusals` and `host-sync` (the gate, see [Asking for a host](#asking-for-a-host)),
   `agent-phase`, `agent-call`, `agent-access` (the proxy session and the usage writes around it),
   `session-budget` (the reserve, the settle and the budget stop), `usage-saver` and `checks` (the
   sessions), `publish` and the
@@ -141,8 +142,8 @@ boundary, opens it, and hands the executor down.
   `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
   `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`. The Telegram ones
   live in `managers/telegram/` and carry no prefix either: `update-router-manager`,
-  `command-manager`, `issue-draft-manager`, `build-start-manager`, `ticket-retry-button-manager`
-  and `notification-manager` (see [Telegram](#telegram)), with small helpers beside them
+  `command-manager`, `issue-draft-manager`, `build-start-manager`, `ticket-retry-button-manager`,
+  `host-decision-manager` and `notification-manager` (see [Telegram](#telegram)), with small helpers beside them
   (`draft-claim`, `issue-write`, `notification-text`, `repo-lookup`, `ticket-watch`).
   (`webhook-manager` is not `intake-manager`, which is the generic intake; `run-pipeline` is not
   `run-manager`, which owns the `runs` table.)
@@ -557,15 +558,28 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   run, a failed publish, a stop, a lost lease, and a spending limit that leaves no session room
   (the run's cap, the repo's monthly budget or a model with no price).
 
-- **The agent container.** `docker run --rm --user 1000:1000 --network bridge` with the session
-  checkout mounted at `/workspace` and the claim's control directory read-only at `/run/factory`, plus
-  `--add-host host.docker.internal:host-gateway` so it can reach the proxy. PID 1 is
+- **The network gate.** Each run gets its own `--internal` Docker network, which has no route out,
+  and one gate container that also joins a per-run uplink network. The gate is the only way out:
+  port 8080 forwards to the worker's model proxy, and port 3128 is a `CONNECT` proxy that opens port
+  443 only, to the names in the repo's `allowed_hosts` (empty by default), and only when every
+  address a name resolves to is public. It connects to the address it checked, not to the name. The
+  list is a file the worker writes and the gate reads on each request; a missing or unreadable file
+  is an empty list. A refused unlisted name goes to the redacted run log, never the timeline; a
+  failure then adds the fixed note "A request to a host outside the allowlist was refused". A gate
+  that cannot start fails the run before any agent does, and a gate that stops fails it without a
+  repair session.
+- **Container limits.** Agent, check, export and gate containers run with every capability dropped,
+  `no-new-privileges`, a read-only root (writable: the workspace, `/tmp` and `/home/node`), 512
+  processes, 4 GiB of memory with no extra swap and 2 CPUs.
+- **The agent container.** `docker run --rm --user 1000:1000 --network <run network>` with the
+  session checkout mounted at `/workspace` and the claim's control directory read-only at
+  `/run/factory`. PID 1 is
   `agent-watchdog` ([Watchdog and alive counter](#watchdog-and-alive-counter)); under it runs
   `claude -p` with `--output-format stream-json`, `--max-turns`
   `AGENT_MAX_TURNS` (60), the tools `Read,Glob,Grep,Edit,Write,Bash` allowed, `WebFetch` and
   `WebSearch` disallowed, an empty MCP config and `--dangerously-skip-permissions`. Its
-  environment is exactly what the run's model session gave it: `ANTHROPIC_BASE_URL` pointing at the
-  proxy, the run's stand-in credential, two switches that turn off telemetry and non-essential
+  environment is what the run's model session gave it (`ANTHROPIC_BASE_URL`, which the gate's
+  variables override to point at the gate, the gate's `HTTPS_PROXY` and `NO_PROXY`, the run's stand-in credential, two switches that turn off telemetry and non-essential
   traffic, and `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set. The real model key never enters
   the container. The values reach docker through the CLI's environment; only the names are in the
   arguments. The
@@ -580,12 +594,13 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   workspace and the branch name without a run id; the repair loop itself has not run for real (see
   [Manual acceptance](testing.md#manual-acceptance-headless-agent)).
 - **Checks.** A check is a `{ name, command }` from `repos.checks`. The command runs as
-  `sh -c <command>` in a new container from the same image, with an empty environment (no API key)
-  and `CHECK_TIMEOUT_MS` (10 minutes), then one `check_ran` event with `payload.source = "worker"`.
+  `sh -c <command>` in a new container from the same image, on the run's network, with only the
+  gate's variables in its environment (no API key) and `CHECK_TIMEOUT_MS` (10 minutes), then one `check_ran` event with `payload.source = "worker"`.
   It runs in `checks/`, a fresh local clone of `base/` with the session's patch applied, never in
   `session/`, so nothing the agent left untracked or ignored can pass or fail a check.
-  The image holds Node, git, pnpm and Claude Code and nothing else, and the container has network
-  access, so a check that needs more fails like any other.
+  The image holds Node, git, pnpm and Claude Code and nothing else, and the container reaches only the
+  repo's allowed hosts, so a check that needs more (dependencies included, unless the registry is
+  allowed) fails like any other.
 - **The patch and the two gates.** The export container runs
   `git add -A && git diff --cached --binary <base>` in the session checkout and prints the result
   as base64 (capped at `EXPORT_PATCH_MAX_BYTES`, 32 MiB). An empty patch ends the session "The
@@ -869,8 +884,8 @@ the worker's error.
   `127.0.0.1`), on an ephemeral port. A wildcard (`0.0.0.0`, `::`, empty, or any spelling that
   means it) is refused at configuration and again after the bind, against the address the server
   really got. Bound to every interface the proxy would be open to the network, with the stand-in as
-  its only guard. The container reaches it at `FACTORY_MODEL_PROXY_CONNECT_HOST` (default
-  `host.docker.internal`, which the container's `--add-host ...:host-gateway` resolves).
+  its only guard. Only the gate reaches it, at `FACTORY_MODEL_PROXY_CONNECT_HOST` (default
+  `host.docker.internal`, which the gate's `--add-host ...:host-gateway` resolves).
 - **The files.** `model-proxy.ts` is the server and `openSession` / `closeSession`;
   `proxy-handle.ts` is a request once its stand-in is known: the allowance check, the body policy,
   then the forward; `proxy-sessions.ts` is the table of open sessions with each one's usage,
@@ -1057,9 +1072,9 @@ the lease sweep.
   provider's bill, and have gaps of their own: see
   [Known limits of the budgets](#known-limits-of-the-budgets). The key's own spend limit stays the
   last line.
-- **Containers can reach services on the host.** `host.docker.internal` also reaches the Mac's
-  loopback services (Postgres, the API). Only the stand-in guards the proxy. Restricting a
-  container's egress and dropping its capabilities (`--cap-drop`) are deferred hardening.
+- **What the gate does not stop.** An allowed host is allowed for everything it serves: a registry
+  that accepts uploads can receive data. A name that fails to resolve is a 502 to the agent and is
+  not logged. A crashed worker leaves its hosts directory under `.gates/`.
 - **Subscription (OAuth token) mode is not built.** `runs.billing` allows `subscription` and the
   contract carries it, so the mode can return without a migration, but nothing writes it: every run
   records `api_key`, OpenRouter's included.
@@ -1380,10 +1395,10 @@ sequenceDiagram
 - **A third entry point.** `telegram-bot/` sits beside `routes/`, `cli/` and `worker/`: it calls
   managers only, and `telegram-runtime.ts` is its composition root (the pool, the adapters and the
   `TelegramContext` of ports, the owner's id, the dashboard address and the log). Its managers are
-  the three entity managers for its tables and six orchestrating ones in `managers/telegram/`:
+  the three entity managers for its tables and seven orchestrating ones in `managers/telegram/`:
   `update-router-manager` (who may act, then which handler), `command-manager` (`/repo`, `/status`,
   `/help`), `issue-draft-manager` (preview, Create issue, Cancel), `build-start-manager` (Start
-  build), `ticket-retry-button-manager` (Try again) and `notification-manager`.
+  build), `ticket-retry-button-manager` (Try again), `host-decision-manager` (Allow and Deny) and `notification-manager`.
 - **One bot at a time.** Before anything else `run-telegram.ts` takes a Postgres session advisory
   lock (`pg_try_advisory_lock`, key `TELEGRAM_BOT_LOCK_KEY`) on a dedicated connection it keeps for
   the life of the process; a second `pnpm telegram` on the same database logs that another bot is
@@ -1409,6 +1424,39 @@ sequenceDiagram
   opens it on that machine, and a phone that reaches the machine another way is still refused.
   `TELEGRAM_DEFAULT_REPO` (optional, `owner/name`) is the repository used until `/repo` picks one.
   `GITHUB_APP_SLUG` is read by the API as well, for the sender rule.
+
+### Asking for a host
+
+A refusal the gate reports for a name that is not on the list becomes a `network_requests` row, at
+most 3 per run, and a `host_refused` event carrying only the request id: the host is the agent's
+choice, so the timeline never has it. The bot reads the row and asks the owner. The worker re-reads
+the ticket's granted hosts every 2 s and reloads the running gate when they change.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent container
+    participant G as Gate
+    participant W as Worker
+    participant DB as Postgres
+    participant B as Bot
+    participant O as Owner
+
+    A->>G: CONNECT to a host not on the list
+    G-->>A: refused
+    G->>W: refusal line
+    W->>DB: request row and host_refused event
+    B->>DB: read the event and the request
+    B->>O: host, repo, issue number, Allow and Deny
+    O->>B: Allow
+    B->>DB: decide once, host_decided event
+    alt run still going
+        W->>DB: read granted hosts
+        W->>G: reload the list
+        A->>G: CONNECT again
+    else run failed
+        B->>DB: queue the ticket again
+    end
+```
 
 ### Adapters and ports
 
@@ -1577,9 +1625,9 @@ answered "This button is no longer available."
   whose errors never quote it.
 - **Explain is not here.** An investigating agent behind an Explain button on a failure message is a
   follow-up (AF-16), and the failure message shows no such button.
-- **Until hardening, the agent's container can reach the machine's Postgres and API** (the
-  [product plan](../product-plan.md), step 7): an agent working on this repository itself could
-  reach the same database the bot writes.
+- **The agent reaches no host service.** Its network has no route out and, in isolated gateway mode
+  (Docker Engine 28), no host address on it; the gate refuses
+  private addresses, so this machine's Postgres and API are out of reach.
 
 ## Trust boundaries
 
@@ -1589,7 +1637,7 @@ commands, so the design assumes the agent's output is hostile.
 - **The agent holds one credential, and it is worthless outside its run.** It gets a per-run
   stand-in that only the worker's model proxy accepts, and only while that run's session is open,
   and the checkout. It never gets the model key or the GitHub token: clone, push and the API calls
-  happen on the host. Its container is on the default bridge network with `Bash` allowed and can
+  happen on the host. Its container is on its run's internal network with `Bash` allowed and can
   still spend through the proxy, up to its session's allowance ([Limits and budgets](#limits-and-budgets)),
   so use a dedicated key with a low spend limit.
 - **Nothing the agent wrote reaches the timeline.** Messages are fixed (`RUN_FAILURES`, the PR

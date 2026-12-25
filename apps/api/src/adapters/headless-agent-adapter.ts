@@ -119,19 +119,17 @@ const createStepReporter = ({ reportStep }: { reportStep: (step: AgentStep) => P
 
 export const createHeadlessAgent = ({
   runContainer,
-  addHosts,
   instanceId,
   workerId,
 }: {
   runContainer: RunContainer;
-  addHosts: string[];
   instanceId: string;
   workerId: string;
 }): CodingAgent => ({
   name: HEADLESS_AGENT_NAME,
   simulated: false,
   workTicket: async (input) => {
-    const { runId, ticket, brief, workspacePath, controlPath, signal, env, writeLog, reportStep } =
+    const { runId, ticket, brief, workspacePath, controlPath, signal, writeLog, reportStep } =
       input;
 
     if (workspacePath === null) {
@@ -177,8 +175,8 @@ export const createHeadlessAgent = ({
         workspacePath,
         labels: containerLabels({ instanceId, workerId, runId }),
         mounts: [{ hostPath: controlPath, containerPath: AGENT_CONTROL_MOUNT, readOnly: true }],
-        addHosts,
-        env,
+        network: input.isolation.network,
+        env: input.isolation.env,
         command: agentCommand({ prompt: buildAgentPrompt({ ticket, brief }) }),
         timeoutMs: AGENT_TIMEOUT_MS,
         signal,

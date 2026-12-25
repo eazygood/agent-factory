@@ -117,6 +117,8 @@ export const createTelegramBot = ({
         payload: {
           chat_id: chatId,
           text,
+          // A preview makes Telegram fetch a link in the text, which may be one the agent chose.
+          link_preview_options: { is_disabled: true },
           ...(buttons === undefined || buttons.length === 0
             ? {}
             : { reply_markup: { inline_keyboard: inlineKeyboardOf({ buttons }) } }),

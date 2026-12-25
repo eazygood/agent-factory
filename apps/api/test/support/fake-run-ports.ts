@@ -6,6 +6,7 @@ import type { RunLog } from '../../src/entities/run-log.ts';
 import type { IssueSnapshot, RunPorts } from '../../src/entities/run-ports.ts';
 import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
+import { fakeGate } from './fake-gate.ts';
 
 export const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 export const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
@@ -107,6 +108,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         ...overrides.sandbox,
       },
     }),
+    gate: wrap({ name: 'gate', calls, port: { ...fakeGate().port, ...overrides.gate } }),
     git: wrap({
       name: 'git',
       calls,
@@ -158,6 +160,8 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
       port: {
         listManaged: () => Promise.resolve([]),
         remove: () => Promise.resolve(),
+        listManagedNetworks: () => Promise.resolve([]),
+        removeNetworks: () => Promise.resolve(),
         ...overrides.janitor,
       },
     }),

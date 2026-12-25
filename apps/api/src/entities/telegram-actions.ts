@@ -5,7 +5,8 @@ import { TELEGRAM_CALLBACK_DATA_MAX_BYTES } from './telegram.ts';
 export type TelegramAction =
   | { kind: 'create_issue' | 'cancel_draft' | 'start_build'; draftId: number }
   | { kind: 'retry_ticket'; ticketId: number }
-  | { kind: 'select_repo'; repoId: number };
+  | { kind: 'select_repo'; repoId: number }
+  | { kind: 'allow_host' | 'deny_host'; requestId: number };
 
 const PREFIX_BY_KIND = {
   create_issue: 'create',
@@ -13,6 +14,8 @@ const PREFIX_BY_KIND = {
   start_build: 'build',
   retry_ticket: 'retry',
   select_repo: 'repo',
+  allow_host: 'allow',
+  deny_host: 'deny',
 } as const satisfies Record<TelegramAction['kind'], string>;
 
 type ActionPrefix = (typeof PREFIX_BY_KIND)[TelegramAction['kind']];
@@ -27,6 +30,10 @@ const idOf = ({ action }: { action: TelegramAction }): number => {
 
   if (action.kind === 'select_repo') {
     return action.repoId;
+  }
+
+  if ('requestId' in action) {
+    return action.requestId;
   }
 
   return action.draftId;
@@ -46,6 +53,14 @@ const actionOf = ({ prefix, id }: { prefix: ActionPrefix; id: number }): Telegra
 
   if (prefix === 'cancel') {
     return { kind: 'cancel_draft', draftId: id };
+  }
+
+  if (prefix === 'allow') {
+    return { kind: 'allow_host', requestId: id };
+  }
+
+  if (prefix === 'deny') {
+    return { kind: 'deny_host', requestId: id };
   }
 
   if (prefix === 'build') {

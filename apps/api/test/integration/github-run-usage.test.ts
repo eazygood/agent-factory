@@ -7,6 +7,7 @@ import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
 import type { Run } from '../../src/entities/run.ts';
 import { runAgentPhase } from '../../src/managers/github/run-pipeline/agent-phase.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
+import { FAKE_GATE_ISOLATION } from '../support/fake-gate.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   claimConfiguredRun,
@@ -76,7 +77,10 @@ describe('the agent phase saves usage', () => {
     expect(workTicket).toHaveBeenCalledWith(
       expect.objectContaining({
         runId,
-        env: { ANTHROPIC_API_KEY: STAND_IN },
+        isolation: {
+          network: FAKE_GATE_ISOLATION.network,
+          env: { ANTHROPIC_API_KEY: STAND_IN, ...FAKE_GATE_ISOLATION.env },
+        },
         controlPath: `/work/run-${runId}/claim-1/control`,
       }),
     );
@@ -125,8 +129,8 @@ describe('the agent phase saves usage', () => {
 
   it('the stand-in from open is redacted from the run log', async () => {
     const agent = headlessAgent({
-      workTicket: ({ writeLog, env }) => {
-        writeLog(`calling the proxy with ${env.ANTHROPIC_API_KEY}`);
+      workTicket: ({ writeLog, isolation }) => {
+        writeLog(`calling the proxy with ${isolation.env.ANTHROPIC_API_KEY}`);
 
         return Promise.resolve({ status: 'succeeded', message: 'Agent finished' });
       },

@@ -1,10 +1,12 @@
 import { isAbsolute } from 'node:path';
 
 import type { ContainerMount, RunContainerInput } from '../../entities/container-runner.ts';
+import { NO_NETWORK_ISOLATION } from '../../entities/run-isolation.ts';
+import { HARDENING_ARGUMENTS } from './docker-hardening.ts';
 
 const CONTAINER_USER = '1000:1000';
-const CONTAINER_NETWORK = 'bridge';
 const CONTAINER_WORKSPACE = '/workspace';
+const NO_NETWORK = NO_NETWORK_ISOLATION.network;
 
 // A line break or NUL would end an argument early.
 const CONTROL_CHARACTER = /[\r\n\0]/;
@@ -16,7 +18,10 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const isValidContainerName = ({ name }: { name: string }): boolean => DOCKER_NAME.test(name);
 
-type SafetyInput = Pick<RunContainerInput, 'name' | 'workspacePath' | 'env' | 'mounts' | 'labels'>;
+type SafetyInput = Pick<
+  RunContainerInput,
+  'name' | 'workspacePath' | 'env' | 'mounts' | 'labels' | 'network' | 'extraNetworks'
+>;
 
 // ":" would add a second mount option.
 const isSafeMountPath = ({ path }: { path: string }): boolean =>
@@ -41,6 +46,16 @@ const assertSafeLabels = ({ labels }: Pick<RunContainerInput, 'labels'>): void =
   }
 };
 
+// Same rule as a container name: one that starts with "-" would read as a flag.
+const assertSafeNetworks = ({
+  network,
+  extraNetworks = [],
+}: Pick<RunContainerInput, 'network' | 'extraNetworks'>): void => {
+  if (![network, ...extraNetworks].every((name) => DOCKER_NAME.test(name))) {
+    throw new Error('A network name is not a plain docker name');
+  }
+};
+
 export const assertSafe = (input: SafetyInput): void => {
   const { name, workspacePath, env } = input;
 
@@ -48,7 +63,7 @@ export const assertSafe = (input: SafetyInput): void => {
     throw new Error('The container name is not a valid docker container name');
   }
 
-  if (!isSafeMountPath({ path: workspacePath })) {
+  if (workspacePath !== null && !isSafeMountPath({ path: workspacePath })) {
     throw new Error('The workspace path must be absolute, with no ":" and no line break');
   }
 
@@ -59,6 +74,7 @@ export const assertSafe = (input: SafetyInput): void => {
 
   assertSafeMounts(input);
   assertSafeLabels(input);
+  assertSafeNetworks(input);
 };
 
 // Shared by the agent's run and the mount check, so the check mounts exactly what the agent does.
@@ -70,6 +86,22 @@ const mountArguments = ({ hostPath, containerPath }: ContainerMount): string[] =
 const labelArguments = ({ labels }: Pick<RunContainerInput, 'labels'>): string[] =>
   Object.entries(labels).flatMap(([key, value]) => ['--label', `${key}=${value}`]);
 
+const networkArguments = ({
+  network,
+  extraNetworks = [],
+}: Pick<RunContainerInput, 'network' | 'extraNetworks'>): string[] =>
+  [network, ...extraNetworks].flatMap((name) => ['--network', name]);
+
+const workspaceMountArguments = ({
+  workspacePath,
+}: Pick<RunContainerInput, 'workspacePath'>): string[] =>
+  workspacePath === null ? [] : ['-v', `${workspacePath}:${CONTAINER_WORKSPACE}`];
+
+const workingDirectoryArguments = ({
+  workspacePath,
+}: Pick<RunContainerInput, 'workspacePath'>): string[] =>
+  workspacePath === null ? [] : ['-w', CONTAINER_WORKSPACE];
+
 export const runArguments = ({
   name,
   image,
@@ -78,10 +110,21 @@ export const runArguments = ({
   command,
   mounts = [],
   labels,
+  network,
+  extraNetworks = [],
   addHosts = [],
 }: Pick<
   RunContainerInput,
-  'name' | 'image' | 'workspacePath' | 'env' | 'command' | 'mounts' | 'labels' | 'addHosts'
+  | 'name'
+  | 'image'
+  | 'workspacePath'
+  | 'env'
+  | 'command'
+  | 'mounts'
+  | 'labels'
+  | 'network'
+  | 'extraNetworks'
+  | 'addHosts'
 >): string[] => [
   'run',
   '--rm',
@@ -90,14 +133,12 @@ export const runArguments = ({
   ...labelArguments({ labels }),
   '--user',
   CONTAINER_USER,
-  '--network',
-  CONTAINER_NETWORK,
-  '-v',
-  `${workspacePath}:${CONTAINER_WORKSPACE}`,
+  ...HARDENING_ARGUMENTS,
+  ...networkArguments({ network, extraNetworks }),
+  ...workspaceMountArguments({ workspacePath }),
   ...mounts.flatMap((mount) => mountArguments(mount)),
   ...addHosts.flatMap((host) => ['--add-host', host]),
-  '-w',
-  CONTAINER_WORKSPACE,
+  ...workingDirectoryArguments({ workspacePath }),
   // Name only: docker reads the value from its own environment, which is where it is passed.
   ...Object.keys(env).flatMap((envName) => ['--env', envName]),
   image,
@@ -111,7 +152,14 @@ export type MountCheckInput = Pick<RunContainerInput, 'name' | 'image' | 'labels
 };
 
 export const assertSafeMountCheck = ({ name, labels, mount }: MountCheckInput): void =>
-  assertSafe({ name, labels, mounts: [mount], workspacePath: mount.hostPath, env: {} });
+  assertSafe({
+    name,
+    labels,
+    mounts: [mount],
+    workspacePath: mount.hostPath,
+    env: {},
+    network: NO_NETWORK,
+  });
 
 // No network and no pull: the check needs neither, and a missing image must fail, not download.
 // The entrypoint is replaced, so nothing in the image runs but `test`, as the agent's own user.
@@ -132,7 +180,7 @@ export const mountCheckArguments = ({
   '--user',
   CONTAINER_USER,
   '--network',
-  'none',
+  NO_NETWORK,
   ...mountArguments(mount),
   '--entrypoint',
   'test',

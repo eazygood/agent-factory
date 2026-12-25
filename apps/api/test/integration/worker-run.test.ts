@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createSimulatedAgent } from '../../src/adapters/simulated-agent-adapter.ts';
 import { SIMULATED_FAIL_CHECK_LABEL, type CodingAgent } from '../../src/entities/coding-agent.ts';
+import { NO_NETWORK_ISOLATION } from '../../src/entities/run-isolation.ts';
 import { intakeIssue } from '../../src/managers/intake-manager.ts';
 import { workNextRun } from '../../src/managers/worker-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
@@ -119,6 +120,7 @@ describe('workNextRun', () => {
     expect(input?.workspacePath).toBeNull();
     expect(input?.signal.aborted).toBe(false);
     expect(input?.writeLog('a line')).toBeUndefined();
+    expect(input?.isolation).toStrictEqual(NO_NETWORK_ISOLATION);
     expect(input?.ticket.issueNumber).toBe(sampleIntake().issue.number);
   });
 

@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
+import { join } from 'node:path';
 
 import type { Knex } from 'knex';
 
 import { createRunContainer } from '../adapters/docker/docker-adapter.ts';
+import { createGateAdapter } from '../adapters/docker/gate-adapter.ts';
 import { createDockerJanitor } from '../adapters/docker/docker-janitor-adapter.ts';
 import { createGitAdapter } from '../adapters/git/git-adapter.ts';
 import { createGithubApp } from '../adapters/github/github-app-adapter.ts';
@@ -12,6 +14,7 @@ import { createHeadlessAgent } from '../adapters/headless-agent-adapter.ts';
 import { createModelAccess } from '../adapters/model/model-access-adapter.ts';
 import { createModelProxy, type ModelProxy } from '../adapters/model/model-proxy.ts';
 import { createMountCheck } from '../adapters/docker/mount-check-adapter.ts';
+import { createDockerRunner } from '../adapters/docker/network-commands.ts';
 import { createDatabase } from '../adapters/postgres-adapter.ts';
 import { createRunLog } from '../adapters/run-log-adapter.ts';
 import { createSandbox } from '../adapters/sandbox-adapter.ts';
@@ -31,8 +34,6 @@ import type { Logger } from '../types.ts';
 const WORKER_ID_RANDOM_BYTES = 2;
 const INSTANCE_ID_LENGTH = 12;
 const DATABASE_URL_UNREADABLE = 'DATABASE_URL is not a URL with a database name';
-// The agent's model proxy runs on the worker's host; Linux needs this entry to resolve the name.
-const AGENT_ADD_HOSTS = ['host.docker.internal:host-gateway'];
 // The API's host guard accepts loopback names only, whatever address the API binds.
 const RUN_LOG_LINK_HOST = 'localhost';
 
@@ -123,7 +124,6 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
   return {
     agent: createHeadlessAgent({
       runContainer,
-      addHosts: AGENT_ADD_HOSTS,
       instanceId,
       workerId,
     }),
@@ -131,6 +131,15 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
       ports: {
         workspace: createWorkspaceAdapter({ rootDir: headless.workspacesDir }),
         sandbox: createSandbox({ runContainer, instanceId, workerId }),
+        gate: createGateAdapter({
+          runContainer,
+          docker: createDockerRunner(),
+          instanceId,
+          workerId,
+          modelUpstream: () => proxy.upstreamAddress(),
+          // Under the workspaces directory: the one path the Docker VM is sure to see.
+          hostsRoot: join(headless.workspacesDir, '.gates'),
+        }),
         git: createGitAdapter(),
         github: createGithubApp({
           appId: String(headless.appId),

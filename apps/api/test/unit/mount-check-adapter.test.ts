@@ -79,7 +79,7 @@ describe('createMountCheck', () => {
         `${hostDir}:/run/factory:ro`,
         '--entrypoint',
         'test',
-        'agent-factory-agent:1',
+        'agent-factory-agent:2',
         '-s',
         `/run/factory/sentinel-${token}`,
       ],

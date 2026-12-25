@@ -73,6 +73,7 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
       repoId,
       allowedSenders: ['alice', OWNER],
       checks: [],
+      allowedHosts: [],
       ...DEFAULT_BUDGET_VIEW,
     });
   });
@@ -140,6 +141,7 @@ describe('PATCH /api/repos/:repoId/config, budgets', () => {
       repoId,
       allowedSenders: ['alice', OWNER],
       checks: [UNIT_CHECK],
+      allowedHosts: [],
       runCap: 3,
       runCapIsDefault: false,
       monthlyBudget: 30,

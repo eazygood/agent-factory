@@ -1,4 +1,5 @@
 import type { RunFailureText } from './run-failures.ts';
+import { NO_NETWORK_ISOLATION, type RunIsolation } from './run-isolation.ts';
 import type { Ticket } from './ticket.ts';
 
 export const SIMULATED_AGENT_NAME = 'simulated';
@@ -35,7 +36,7 @@ export const SIMULATED_AGENT_INPUT = {
   brief: FIRST_SESSION_BRIEF,
   workspacePath: null,
   signal: new AbortController().signal,
-  env: {},
+  isolation: NO_NETWORK_ISOLATION,
   controlPath: null,
   writeLog: (): void => undefined,
 };
@@ -50,8 +51,8 @@ export type CodingAgent = {
     workspacePath: string | null;
     signal: AbortSignal;
     runId: number;
-    // What the agent's container is given to reach its model, exactly. Empty when it has none.
-    env: Record<string, string>;
+    // The network the agent's container joins and the env it is given to reach its model.
+    isolation: RunIsolation;
     // Where the run's control files live, outside the checkout. Null without a workspace.
     controlPath: string | null;
     writeLog: (line: string) => void;

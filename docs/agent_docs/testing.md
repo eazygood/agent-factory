@@ -41,11 +41,21 @@ Integration covers:
   its cursor and what it may say (`telegram-notifications`, `telegram-notification-cursor`,
   `telegram-notification-content`), Try again from Telegram (`telegram-retry`,
   `ticket-retry-source`), the App-bot sender rule (`github-trigger-app-bot`) and the event reads
-  behind the cursor (`event-reads-after-id`).
+  behind the cursor (`event-reads-after-id`);
+- the host ask: the request table (`network-requests`), recording refusals and reloading the gate
+  (`pipeline-host-ask`, with real 2 s ticks) and the Telegram ask with its buttons
+  (`telegram-host-ask`).
 
 `pnpm test` runs the contracts, the api `unit` project and web. `pnpm test:integration` runs the
 api `integration` project and needs Postgres already running
 (`docker compose up -d --wait postgres`).
+
+`pnpm test:docker` runs the api `docker` project (`apps/api/test/docker/`) on real Docker: what a
+run's containers can and cannot reach, the gate's allowlist, the container limits and a smoke run.
+It needs Colima and the `agent-factory-agent:2` image and skips, saying why, without them. The
+install test is skipped where a container does not trust the registry's certificate (a
+TLS-intercepting network). The gate has been seen to answer 502 for an allowed name for its whole
+life during a full run; the cause is unknown and it did not reproduce in isolation.
 
 What to assert: the behaviour the spec cares about, not the implementation. A refactor must not
 break a test.
@@ -1086,7 +1096,7 @@ Treat everything not listed as done as unverified, and expect to fix something.
    [README](../../README.md), with `GITHUB_WEBHOOK_SECRET`, `FACTORY_GITHUB_OWNER`,
    `FACTORY_API_TOKEN` and `SMEE_URL` set. Store the checks the worker will run, for example
    `pnpm repo:configure --repo owner/name --checks-file ./checks.json`.
-2. `pnpm agent:image` builds `agent-factory-agent:1`. It needs the network. Build it again after
+2. `pnpm agent:image` builds `agent-factory-agent:2`. It needs the network. Build it again after
    pulling the usage monitoring: the agent's command now starts with the `agent-watchdog` script,
    which only an image built from the current `docker/agent.Dockerfile` has.
 3. In `.env`, set `AGENT=claude-headless`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, exactly
@@ -1119,7 +1129,7 @@ minute.
 
 So the headless worker checks before it claims anything, right after its model proxy starts: it
 writes a sentinel file to a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR`, runs one
-throwaway container of `agent-factory-agent:1` (`--rm`, `--pull never`, `--network none`, the
+throwaway container of `agent-factory-agent:2` (`--rm`, `--pull never`, `--network none`, the
 entrypoint replaced by `test -s`) with that directory mounted the way the agent's control
 directory is, and removes the directory again. If the container cannot see the file, the image is
 not built, docker is missing or the check takes over 60 s, the worker stops with:
@@ -1133,7 +1143,7 @@ The log line `mount check failed` carries the code: `SENTINEL_NOT_VISIBLE` (the 
 `pnpm agent:image`), `ENOENT` (no `docker` on the `PATH`) or `ETIMEDOUT`. For
 `SENTINEL_NOT_VISIBLE`, give the VM a mount that covers `FACTORY_WORKSPACES_DIR`, or move that
 directory under one it already has. To check by hand, put any file in the workspaces directory,
-then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:1 /w` must list
+then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:2 /w` must list
 it.
 
 On a Colima VM with no host mounts, the check ran against the real image and failed as expected
@@ -1362,8 +1372,8 @@ time or turn limit`); each now ends its session and starts a retry.
   but slow or flaky would still show as agents ending after about 60 s with `The agent stopped with
 an error`. Only the agent container has a watchdog. A check or export container of a killed
   worker is left to a later worker's janitor, which has not been tried against one.
-- **Reaching the proxy.** The container reaches the worker's proxy at `host.docker.internal`,
-  added with `--add-host ...:host-gateway`, while the proxy listens on `127.0.0.1`. That worked on
+- **Reaching the proxy.** The gate reaches the worker's proxy at `host.docker.internal`,
+  added to the run's gate with `--add-host ...:host-gateway`, while the proxy listens on `127.0.0.1`. That worked on
   Colima, because its dockerd points `host-gateway` at the host. On native Linux `host-gateway` is
   the Docker bridge's address (usually `172.17.0.1`), which a proxy on `127.0.0.1` does not serve:
   there `FACTORY_MODEL_PROXY_BIND_HOST` must be an address the bridge reaches, such as the
@@ -1842,6 +1852,36 @@ Telegram`, with actor `telegram`.
 
 When all seven pass, record the date, the model and what was seen under each step, as the
 acceptance sections above do, and keep the failures that were found.
+
+## Network isolation and host asks (manual acceptance)
+
+Run against a private test repo with the real Telegram bot, on the headless worker.
+
+1. **A clean run.** A ticket with no network need ends in a pull request.
+2. **A refused host.** The timeline has only the fixed `host_refused` text, the host name is only in
+   the run log, and the bot asks with Allow and Deny.
+3. **Allow during a run.** Have the issue tell the agent to run
+   `git ls-remote https://github.com/octocat/Hello-World HEAD` and retry every 60 s. Tap Allow: the
+   retry succeeds without a new run.
+4. **Allow after a failure.** Add that command as a check, let the run fail, then tap Allow on the
+   question (not "Try again" on the failure notice): the ticket is queued again.
+
+**Run on 2026-12-23 and 2026-12-25** (`claude-sonnet-5-5`, Colima):
+
+- 1 and 2 passed. The run cost $0.06 in one session. It used a stand-in image and asked for
+  `registry.npmjs.org`, which was npm's own update check. The image now turns that check off, and
+  `smoke.test.ts` covers it.
+- 3 passed on the real image: Allow arrived 36 s after the refusal, and the SHA in the pull request
+  matched the real one.
+- **4 has not run for real.** Every failed ticket was queued with "Try again", or Allow arrived
+  while a run was still going. Only the integration tests cover it.
+
+What the runs showed: three sessions against a refused check take under a minute, so Allow often
+arrives after the run has failed. Each run that is refused asks again, and earlier questions stay
+unanswered in the chat beside the failure notice's "Try again".
+
+**Intermittent, cause unknown:** a gate once answered `unresolved` for its whole life under the full
+docker suite. It was not reproduced in 8 full runs or 60 fresh gates, so nothing retries it.
 
 ## Running
 

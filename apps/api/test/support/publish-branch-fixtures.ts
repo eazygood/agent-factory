@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
 import { NO_CLAIM_TRACE } from '../../src/entities/run-tracing.ts';
+import { NO_GATE } from '../../src/managers/github/run-pipeline/gate-guard.ts';
 import type {
   Prepared,
   RunContext,
@@ -93,6 +94,7 @@ export const publishContext = async ({
     logger: capturingLogger(),
     runLog: fake.log,
     trace: NO_CLAIM_TRACE,
+    gate: NO_GATE,
     waitBeforeNextAttempt: instantWait,
   };
 };

@@ -38,6 +38,9 @@ export const TELEGRAM_REPLIES = {
   labelMaybeAdded: 'Not sure the label was added. Check the issue on GitHub.',
   queuedAgain: 'Queued again',
   ticketNotFound: 'Ticket not found',
+  hostAllowed: 'Allowed for this ticket.',
+  hostDenied: 'Denied.',
+  alreadyDecided: 'Already decided',
 } as const;
 
 // One reply for each way a retry can be refused, in the order the checks are made.
@@ -54,6 +57,8 @@ export const BUTTON_LABELS = {
   cancel: 'Cancel',
   startBuild: 'Start build',
   tryAgain: 'Try again',
+  allowHost: 'Allow',
+  denyHost: 'Deny',
 } as const;
 
 const ELLIPSIS = '…';

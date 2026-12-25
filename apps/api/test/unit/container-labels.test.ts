@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { assertSafe, runArguments } from '../../src/adapters/docker/docker-arguments.ts';
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
-import { containerLabels } from '../../src/entities/container-labels.ts';
+import {
+  CONTAINER_NAME_PREFIXES,
+  containerLabels,
+  hasManagedNamePrefix,
+} from '../../src/entities/container-labels.ts';
+import { NO_NETWORK_ISOLATION } from '../../src/entities/run-isolation.ts';
 import {
   CONTAINER_OWNER,
   WORKSPACE_PATH,
@@ -18,6 +23,11 @@ const EXPORT_RUN_ID = 32;
 const CHECK_TIMEOUT_MS = 1_000;
 
 describe('containerLabels', () => {
+  it('lets the janitor remove a gate and its network by name', () => {
+    expect(hasManagedNamePrefix({ name: `${CONTAINER_NAME_PREFIXES.gate}7-ab` })).toBe(true);
+    expect(CONTAINER_NAME_PREFIXES.network).toBe('agent-factory-net-');
+  });
+
   it('builds the four labels, with the run id as text', () => {
     expect(containerLabels({ ...CONTAINER_OWNER, runId: 7 })).toEqual({
       'agent-factory.managed': '1',
@@ -55,6 +65,7 @@ describe('the labels on every container the worker starts', () => {
       checkoutPath: WORKSPACE_PATH,
       command: 'pnpm test',
       timeoutMs: CHECK_TIMEOUT_MS,
+      isolation: NO_NETWORK_ISOLATION,
       signal,
       writeLog: () => undefined,
     });

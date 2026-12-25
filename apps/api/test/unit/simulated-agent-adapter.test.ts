@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createSimulatedAgent } from '../../src/adapters/simulated-agent-adapter.ts';
 import {
   FIRST_SESSION_BRIEF,
+  SIMULATED_AGENT_INPUT,
   SIMULATED_FAIL_CHECK_LABEL,
   type AgentStep,
   type SessionBrief,
 } from '../../src/entities/coding-agent.ts';
+import { NO_NETWORK_ISOLATION } from '../../src/entities/run-isolation.ts';
 import type { Ticket } from '../../src/entities/ticket.ts';
 
 const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
@@ -42,7 +44,7 @@ const work = async ({
     workspacePath,
     signal,
     runId: 1,
-    env: {},
+    isolation: NO_NETWORK_ISOLATION,
     controlPath: null,
     writeLog: (line) => {
       written.push(line);
@@ -115,5 +117,9 @@ describe('createSimulatedAgent', () => {
       payload: { command: 'pnpm test', passed: false },
     });
     expect(outcome).toEqual({ status: 'failed', message: 'Run failed: check pnpm test failed' });
+  });
+
+  it('is given no network and no environment by the shared simulated input', () => {
+    expect(SIMULATED_AGENT_INPUT.isolation).toStrictEqual(NO_NETWORK_ISOLATION);
   });
 });

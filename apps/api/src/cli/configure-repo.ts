@@ -5,6 +5,13 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
 import { loadConfig } from '../config/index.ts';
+import {
+  allowedHostsLine,
+  HOST_ARGS_SHAPE,
+  HOST_CHANGE_FLAGS,
+  HOST_FLAG_OPTIONS,
+  hostRequestFrom,
+} from './host-flags.ts';
 import { configureRepo, type RepoConfig, type RepoConfigRequest } from './repo-config-client.ts';
 
 const REPO_PATTERN = /^[^/\s]+\/[^/\s]+$/;
@@ -14,7 +21,14 @@ const DEFAULT_BUDGET_FLAG = 'default';
 const BUDGET_AMOUNT_PATTERN = /^\d+(\.\d+)?$/;
 const BUDGET_FLAG_MESSAGE = `Expected an amount such as 2.50, or ${DEFAULT_BUDGET_FLAG}`;
 const DEFAULT_SUFFIX = ' (default)';
-const CHANGE_FLAGS = ['allow', 'disallow', 'checks-file', 'run-cap', 'monthly-budget'] as const;
+const CHANGE_FLAGS = [
+  'allow',
+  'disallow',
+  'checks-file',
+  'run-cap',
+  'monthly-budget',
+  ...HOST_CHANGE_FLAGS,
+] as const;
 const MONEY_LOCALE = 'en-US';
 
 // Only the shape is checked here; the API owns the range and the cents, so the limits live once.
@@ -36,10 +50,11 @@ const ArgsSchema = z
     'checks-file': z.string().min(1).optional(),
     'run-cap': BudgetFlagSchema.optional(),
     'monthly-budget': BudgetFlagSchema.optional(),
+    ...HOST_ARGS_SHAPE,
   })
   .refine((args) => CHANGE_FLAGS.some((flag) => args[flag] !== undefined), {
     message:
-      'Nothing to configure: pass --allow, --disallow, --checks-file, --run-cap or --monthly-budget',
+      'Nothing to configure: pass --allow, --disallow, --allow-host, --disallow-host, --checks-file, --run-cap or --monthly-budget',
   });
 
 type Output = { log: (line: string) => void; error: (line: string) => void };
@@ -54,6 +69,7 @@ const parseCliArgs = ({ argv }: { argv: string[] }) => {
       'checks-file': { type: 'string' },
       'run-cap': { type: 'string' },
       'monthly-budget': { type: 'string' },
+      ...HOST_FLAG_OPTIONS,
     },
   });
 
@@ -93,6 +109,7 @@ const budgetLine = ({
 
 const printConfig = ({ config, output }: { config: RepoConfig; output: Output }) => {
   output.log(`Allowed senders: ${config.allowedSenders.join(', ') || NO_SENDERS}`);
+  output.log(allowedHostsLine({ hosts: config.allowedHosts }));
 
   for (const { name, command } of config.checks) {
     output.log(`Check ${name}: ${command}`);
@@ -140,6 +157,7 @@ export const runConfigureRepo = async ({
     const request: RepoConfigRequest = {
       allow: args.allow,
       disallow: args.disallow,
+      ...hostRequestFrom(args),
       ...(checksFile !== undefined && { checks: await readChecks({ file: checksFile }) }),
       runCap: args['run-cap'],
       monthlyBudget: args['monthly-budget'],

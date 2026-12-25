@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AgentOutcome, CodingAgent } from '../../src/entities/coding-agent.ts';
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
+import { FAKE_GATE_ISOLATION } from '../support/fake-gate.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';
 import {
   ANTHROPIC_KEY,
@@ -98,6 +99,7 @@ describe('workClaimedHeadlessRun: agent', () => {
     expect(seen.input?.writeLog).toBe(fake.log.write);
     expect(seen.input?.workspacePath).toBe(`/work/run-${claim.run.id}/claim-1/session`);
     expect(seen.input?.ticket.id).toBe(claim.ticket.id);
+    expect(seen.input?.isolation).toStrictEqual(FAKE_GATE_ISOLATION);
   });
 
   it('records each step the agent reports as an event of the worker, not simulated', async () => {

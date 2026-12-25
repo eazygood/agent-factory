@@ -1,6 +1,7 @@
 import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
+import { withRefusedNote } from './gate-guard.ts';
 import { endRun } from './records.ts';
 import { recordSessionEnded, startNextSession } from './session-records.ts';
 import { runSession, stopped, type SessionInput, type TestedChange } from './agent-session.ts';
@@ -74,7 +75,7 @@ const runSessionsFrom = async ({
 
   // endRun is fenced too, so a lost lease writes nothing here either.
   if (nextNumber === null) {
-    return endRun({ ctx, message: RUN_FAILURES.gaveUp });
+    return endRun({ ctx, message: withRefusedNote({ ctx, message: RUN_FAILURES.gaveUp }) });
   }
 
   // A session that exported nothing leaves the last patch as it was.

@@ -87,13 +87,17 @@ export const createModelProxy = ({
     boundPort = address.port;
   };
 
-  const openSession: ModelProxy['openSession'] = ({ runId, allowance, onUsage, onCall }) => {
+  const upstreamAddress = (): string => {
     if (boundPort === undefined) {
       throw new Error('The model proxy is not started');
     }
 
+    return `${hostForUrl({ host: connectHost })}:${boundPort}`;
+  };
+
+  const openSession: ModelProxy['openSession'] = ({ runId, allowance, onUsage, onCall }) => {
+    const baseUrl = `http://${upstreamAddress()}`;
     const standIn = sessions.open({ runId, allowance, onUsage, onCall });
-    const baseUrl = `http://${hostForUrl({ host: connectHost })}:${boundPort}`;
 
     return {
       env: sessionEnv({ kind: credential.kind, standIn, baseUrl }),
@@ -112,5 +116,5 @@ export const createModelProxy = ({
     boundPort = undefined;
   };
 
-  return { start, openSession, closeSession: sessions.close, stop };
+  return { start, upstreamAddress, openSession, closeSession: sessions.close, stop };
 };

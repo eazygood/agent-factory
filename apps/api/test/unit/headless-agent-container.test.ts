@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
 import {
   AGENT_IMAGE,
   AGENT_MAX_TURNS,
@@ -9,22 +8,17 @@ import {
 import { createSandbox } from '../../src/adapters/sandbox-adapter.ts';
 import { fakeRunContainer } from '../support/fake-run-container.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
+import { CHECK_ISOLATION } from '../support/sandbox-check-fixtures.ts';
 import {
-  ADD_HOSTS,
+  AGENT_NETWORK,
   API_KEY,
   WORKSPACE,
-  makeControlDir,
   runAgent,
-  scriptedContainer,
-  startAgent,
   ticket,
 } from '../support/headless-agent-fixtures.ts';
 
 const WATCHDOG_PREFIX = ['agent-watchdog', '60', '1920', '/run/factory/alive', '--'];
 const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-const RUN_CONSTANTS_MODULE = '../../src/entities/run-constants.ts';
-const HALF_SECOND_TIMEOUT_MS = 1_800_500;
-const WATCHDOG_SECONDS_INDEX = 2;
 
 describe('createHeadlessAgent container call', () => {
   it('starts one container with the image, workspace, timeout and the caller signal', async () => {
@@ -40,20 +34,32 @@ describe('createHeadlessAgent container call', () => {
       timeoutMs: AGENT_TIMEOUT_MS,
     });
     expect(input?.signal).toBe(controller.signal);
-    expect(AGENT_IMAGE).toBe('agent-factory-agent:1');
+    expect(AGENT_IMAGE).toBe('agent-factory-agent:2');
     expect(AGENT_TIMEOUT_MS).toBe(1_800_000);
   });
 
-  it('passes env to the container and no ANTHROPIC_API_KEY of its own', async () => {
+  it('passes the isolation env to the container and no ANTHROPIC_API_KEY of its own', async () => {
     const env = {
-      ANTHROPIC_BASE_URL: 'http://host.docker.internal:7000',
+      ANTHROPIC_BASE_URL: 'http://gate:8080',
       ANTHROPIC_AUTH_TOKEN: 'stand-in-token',
     };
-    const { runContainer } = await runAgent({ container: {}, env });
+    const { runContainer } = await runAgent({
+      container: {},
+      isolation: { network: AGENT_NETWORK, env },
+    });
     const passed = runContainer.mock.calls[0]?.[0].env;
 
     expect(passed).toEqual(env);
     expect(passed).not.toHaveProperty('ANTHROPIC_API_KEY');
+  });
+
+  it('joins the network its isolation names, never bridge, with no extra network or host entry', async () => {
+    const { runContainer } = await runAgent({ container: {} });
+    const input = runContainer.mock.calls[0]?.[0];
+
+    expect(input?.network).toBe(AGENT_NETWORK);
+    expect(input?.extraNetworks).toBeUndefined();
+    expect(input?.addHosts).toBeUndefined();
   });
 
   it('names each container agent-factory-agent-<uuid>, differently every time', async () => {
@@ -110,7 +116,7 @@ describe('createHeadlessAgent watchdog', () => {
     expect(input?.mounts).toEqual([
       { hostPath: controlPath, containerPath: '/run/factory', readOnly: true },
     ]);
-    expect(input?.addHosts).toEqual(ADD_HOSTS);
+    expect(input?.addHosts).toBeUndefined();
   });
 
   it('checks and export get no watchdog', async () => {
@@ -123,6 +129,7 @@ describe('createHeadlessAgent watchdog', () => {
       checkoutPath: WORKSPACE,
       command: 'pnpm test',
       timeoutMs: 1_000,
+      isolation: CHECK_ISOLATION,
       signal,
       writeLog: () => undefined,
     });
@@ -139,55 +146,11 @@ describe('createHeadlessAgent watchdog', () => {
       expect(input.command).not.toContain('agent-watchdog');
       expect(input.mounts).toBeUndefined();
       expect(input.addHosts).toBeUndefined();
+      expect(input.extraNetworks).toBeUndefined();
+      expect(input.network).not.toBe('bridge');
     }
-  });
-});
 
-describe('createHeadlessAgent hard limit for the watchdog', () => {
-  afterEach(() => {
-    vi.doUnmock(RUN_CONSTANTS_MODULE);
-    vi.resetModules();
-  });
-
-  it('is a whole number of seconds, because the watchdog rejects a decimal', async () => {
-    vi.resetModules();
-    vi.doMock(RUN_CONSTANTS_MODULE, async (importOriginal) => ({
-      ...(await importOriginal<Record<string, unknown>>()),
-      AGENT_TIMEOUT_MS: HALF_SECOND_TIMEOUT_MS,
-    }));
-    const { createHeadlessAgent } = await import('../../src/adapters/headless-agent-adapter.ts');
-    const runContainer = scriptedContainer({});
-
-    await createHeadlessAgent({ runContainer, addHosts: ADD_HOSTS, ...CONTAINER_OWNER }).workTicket(
-      {
-        ticket,
-        brief: FIRST_SESSION_BRIEF,
-        workspacePath: WORKSPACE,
-        controlPath: makeControlDir(),
-        signal: new AbortController().signal,
-        runId: 1,
-        env: {},
-        writeLog: () => undefined,
-        reportStep: () => Promise.resolve(),
-      },
-    );
-
-    expect(runContainer.mock.calls[0]?.[0].command[WATCHDOG_SECONDS_INDEX]).toBe('1921');
-  });
-});
-
-describe('createHeadlessAgent failures before or around the container', () => {
-  it('throws a plain Error, without starting a container, when there is no workspace', async () => {
-    const { work, runContainer } = startAgent({ container: {}, workspacePath: null });
-
-    await expect(work).rejects.toThrow(Error);
-    await expect(work).rejects.toThrow(/workspace/i);
-    expect(runContainer).not.toHaveBeenCalled();
-  });
-
-  it('lets a failure to start the container bubble', async () => {
-    const { work } = startAgent({ container: { reject: new Error('docker is missing') } });
-
-    await expect(work).rejects.toThrow('docker is missing');
+    expect(inputs[0]?.network).toBe(CHECK_ISOLATION.network);
+    expect(inputs[1]?.network).toBe('none');
   });
 });

@@ -36,6 +36,7 @@ const KEY_MESSAGE = 'Could not read the file named by GITHUB_APP_PRIVATE_KEY_PAT
 const PORT_NAMES = [
   'workspace',
   'sandbox',
+  'gate',
   'git',
   'github',
   'modelAccess',
@@ -86,7 +87,7 @@ describe('createWorkerRuntime', () => {
     expect(runtime.agent.name).toBe('simulated');
   });
 
-  it('wires the headless agent and all nine ports for AGENT=claude-headless', () => {
+  it('wires the headless agent and all ten ports for AGENT=claude-headless', () => {
     const runtime = create({ env: headlessEnv() });
 
     expect(runtime.agent).toMatchObject({ name: 'claude-headless', simulated: false });

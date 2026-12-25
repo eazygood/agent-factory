@@ -45,9 +45,7 @@ const RUN_ID = 5;
 const OTHER_RUN_ID = 6;
 const MODEL = 'claude-sonnet-5-5';
 const OPEN_ARGS = { allowance: 1, onUsage: vi.fn(), onCall: vi.fn() };
-// The agent's entry stays the same whatever the proxy's connect host is.
-const HOSTS = ['host.docker.internal:host-gateway'];
-const AGENT_FACTORY_KEYS = ['addHosts', 'instanceId', 'runContainer', 'workerId'];
+const AGENT_FACTORY_KEYS = ['instanceId', 'runContainer', 'workerId'];
 const OPENROUTER_ENV = {
   FACTORY_ANTHROPIC_API_KEY: undefined,
   FACTORY_OPENROUTER_API_KEY: OPENROUTER_KEY,
@@ -179,7 +177,6 @@ describe('createWorkerRuntime, model access', () => {
     const [anthropic, openrouter] = factoryCalls.proxy;
 
     expect(factoryCalls.proxy).toHaveLength(2);
-    expect(factoryCalls.agent).toMatchObject([{ addHosts: HOSTS }, { addHosts: HOSTS }]);
     expect(anthropic).toMatchObject({
       credential: { kind: 'api_key', value: ANTHROPIC_KEY },
       bindHost: '127.0.0.1',

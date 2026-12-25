@@ -20,12 +20,28 @@ const ALLOW_OWNER_SQL = `CASE WHEN ? = ANY(repos.allowed_senders)
 // A JS array bound to `?` is expanded into a comma list, which breaks a `text[]` parameter, so each
 // list travels as one JSON text and Postgres rebuilds the array. An empty list stays a text[].
 const TEXT_ARRAY_SQL = 'ARRAY(SELECT jsonb_array_elements_text(?::jsonb))';
-// Allow first, then disallow: the schema refuses a login in both, so the order only matters for
+// Adds first, then removes: the schema refuses a value in both lists, so the order only matters for
 // a caller that skips it. DISTINCT and ORDER BY keep the stored list sorted, with no duplicates.
-const EDIT_SENDERS_SQL = `ARRAY(SELECT DISTINCT sender
-  FROM unnest(repos.allowed_senders || ${TEXT_ARRAY_SQL}) AS sender
-  WHERE sender <> ALL(${TEXT_ARRAY_SQL})
-  ORDER BY sender)`;
+const EDIT_LIST_SQL = `ARRAY(SELECT DISTINCT item
+  FROM unnest(?? || ${TEXT_ARRAY_SQL}) AS item
+  WHERE item <> ALL(${TEXT_ARRAY_SQL})
+  ORDER BY item)`;
+
+// Undefined when the patch names neither list, so the column is left alone.
+const editedList = ({
+  db,
+  column,
+  add,
+  remove,
+}: {
+  db: DbExecutor;
+  column: string;
+  add: string[] | undefined;
+  remove: string[] | undefined;
+}) =>
+  add || remove
+    ? db.raw(EDIT_LIST_SQL, [column, JSON.stringify(add ?? []), JSON.stringify(remove ?? [])])
+    : undefined;
 
 const transform = ({ repo }: { repo: NewRepo }): NewRepoRow => ({
   github_id: repo.githubId,
@@ -144,16 +160,23 @@ export const updateConfig = async ({
   repoId: number;
   patch: RepoConfigPatch;
 }): Promise<Repo | null> => {
-  const editsSenders = patch.allow !== undefined || patch.disallow !== undefined;
+  const senders = editedList({
+    db,
+    column: 'repos.allowed_senders',
+    add: patch.allow,
+    remove: patch.disallow,
+  });
+  const hosts = editedList({
+    db,
+    column: 'repos.allowed_hosts',
+    add: patch.allowHosts,
+    remove: patch.disallowHosts,
+  });
   const [row] = await db(DbTables.Repos)
     .where({ id: repoId })
     .update({
-      ...(editsSenders && {
-        allowed_senders: db.raw(EDIT_SENDERS_SQL, [
-          JSON.stringify(patch.allow ?? []),
-          JSON.stringify(patch.disallow ?? []),
-        ]),
-      }),
+      ...(senders && { allowed_senders: senders }),
+      ...(hosts && { allowed_hosts: hosts }),
       ...(patch.checks && { checks: JSON.stringify(patch.checks) }),
       ...(patch.runCap !== undefined && { run_cap: patch.runCap }),
       ...(patch.monthlyBudget !== undefined && { monthly_budget: patch.monthlyBudget }),

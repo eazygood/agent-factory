@@ -6,11 +6,16 @@ export type ContainerMount = { hostPath: string; containerPath: string; readOnly
 export type RunContainerInput = {
   name: string;
   image: string;
-  workspacePath: string;
+  // Null mounts no workspace and sets no working directory: the gate has none.
+  workspacePath: string | null;
   mounts?: ContainerMount[];
   // The janitor finds a container by its labels; build them with containerLabels.
   labels: Record<string, string>;
-  // "host:ip" entries for --add-host, such as "host.docker.internal:host-gateway".
+  // The network the container joins. Required, so none starts on docker's default by omission.
+  network: string;
+  // Further networks, each another --network: the gate's way onto the host's bridge.
+  extraNetworks?: string[];
+  // "host:ip" entries for --add-host. Only the gate sets them.
   addHosts?: string[];
   // Values reach the container through the runner's own environment, never through its arguments.
   env: Record<string, string>;
