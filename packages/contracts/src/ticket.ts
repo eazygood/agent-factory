@@ -57,6 +57,8 @@ export const TicketCardSchema = z.object({
   usageTotal: UsageTotalSchema.nullable(),
   // Decided by the server, so the dashboard never re-derives the rule behind "Try again".
   retryable: z.boolean(),
+  // Decided by the server too: the latest run is a headless one, queued or running.
+  stoppable: z.boolean(),
   // True while the ticket waits in review on a pull request that conflicts with the default
   // branch; the worker sets it and any move to another stage clears it.
   hasMergeConflicts: z.boolean(),
@@ -93,3 +95,7 @@ export type TicketTimeline = z.infer<typeof TicketTimelineSchema>;
 export const RetryTicketResponseSchema = z.object({ runId: z.number().int().positive() });
 
 export type RetryTicketResponse = z.infer<typeof RetryTicketResponseSchema>;
+
+export const StopTicketResponseSchema = z.object({ runId: z.number().int().positive() });
+
+export type StopTicketResponse = z.infer<typeof StopTicketResponseSchema>;

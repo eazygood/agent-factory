@@ -171,3 +171,21 @@ export const findOneByPullRequest = async ({
 
   return row ? reverseTransform({ row }) : null;
 };
+
+// The dashboard's stop: not fenced on a worker, because the owner is exactly who loses the lease.
+// Null means the run had already ended.
+export const failActive = async ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => {
+  const [row] = await db(DbTables.Runs)
+    .where({ id: runId })
+    .whereIn('status', ['queued', 'running'])
+    .update({ status: 'failed', finished_at: db.raw('clock_timestamp()') })
+    .returning<RunRow[]>('*');
+
+  return row ? reverseTransform({ row }) : null;
+};

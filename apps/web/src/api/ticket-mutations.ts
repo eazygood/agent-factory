@@ -1,4 +1,4 @@
-import { RetryTicketResponseSchema } from '@agent-factory/contracts';
+import { RetryTicketResponseSchema, StopTicketResponseSchema } from '@agent-factory/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { ALL_BOARDS_QUERY_KEY } from './board-queries.ts';
@@ -20,6 +20,25 @@ export const useRetryTicket = () => {
       }),
     // Returned, so the button stays disabled until the new state is on screen.
     onSuccess: (_queued, { ticketId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),
+      ]),
+  });
+};
+
+export const useStopTicket = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: ({ ticketId }: { ticketId: number }) =>
+      postJson({
+        path: apiPaths.stopTicket({ ticketId }),
+        body: {},
+        schema: StopTicketResponseSchema,
+      }),
+    onSuccess: (_stopped, { ticketId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),

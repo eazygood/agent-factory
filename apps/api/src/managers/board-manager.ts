@@ -10,6 +10,7 @@ import * as repoManager from './repo-manager.ts';
 import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 import { isTicketRetryable } from './ticket-retry-manager.ts';
+import { isRunStoppable } from './ticket-stop-manager.ts';
 
 export type BoardEntry = {
   ticket: Ticket;
@@ -19,6 +20,7 @@ export type BoardEntry = {
   // Null when none of the ticket's runs ever started the agent.
   usageTotal: TicketUsageTotal | null;
   retryable: boolean;
+  stoppable: boolean;
 };
 
 // Five reads joined in memory by id, so the board costs a fixed number of queries however many
@@ -57,6 +59,7 @@ const toEntries = async ({
       currentRun,
       latestEvent: eventByTicket.get(ticket.id) ?? null,
       usageTotal: usageByTicket.get(ticket.id) ?? null,
+      stoppable: isRunStoppable({ run: currentRun }),
       retryable: isTicketRetryable({
         stage: ticket.stage,
         latestRunAgent: currentRun?.agent ?? null,

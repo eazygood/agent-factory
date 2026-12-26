@@ -6,5 +6,6 @@ export const apiPaths = {
     repoId === null ? `${API_ROOT}/tickets` : `${API_ROOT}/tickets?repoId=${repoId}`,
   ticket: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}`,
   retryTicket: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}/retry`,
+  stopTicket: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}/stop`,
   runLog: ({ runId }: { runId: number }) => `${API_ROOT}/runs/${runId}/log`,
 };

@@ -21,6 +21,7 @@ export const BILLING_CARD: TicketCard = {
   latestEvent: null,
   usageTotal: null,
   retryable: false,
+  stoppable: false,
   hasMergeConflicts: false,
   updatedAt: new Date().toISOString(),
 };

@@ -2,6 +2,7 @@ import { isApiError } from '../../api/api-error.ts';
 import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
 import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
+import { StopButton } from '../../shared/StopButton.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { RunList } from './RunList.tsx';
 import { TimelineEvent } from './TimelineEvent.tsx';
@@ -34,6 +35,7 @@ export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
     <div className={styles.timeline}>
       <TimelineHeader ticket={timeline.data.ticket} />
       <RunList runs={timeline.data.runs} />
+      {timeline.data.ticket.stoppable && <StopButton ticketId={ticketId} />}
       {timeline.data.ticket.retryable && <TryAgainButton ticketId={ticketId} />}
       <ol aria-label="Timeline" className={styles.events}>
         {timeline.data.events.map((event) => (
