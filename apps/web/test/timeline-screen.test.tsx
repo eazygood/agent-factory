@@ -162,6 +162,32 @@ describe('TimelineScreen', () => {
     expect(await screen.findByRole('alert')).toBeVisible();
   });
 
+  it('puts the issue number and title in the tab title, and restores it on leaving', async () => {
+    document.title = 'Agent Factory';
+    stubApi({ [TICKET_PATH]: respondOk({ body: TIMELINE }) });
+    const { unmount } = renderTimeline();
+
+    await screen.findByRole('list', { name: 'Timeline' });
+    expect(document.title).toBe('#12 Preserve input order in mapLimit · Agent Factory');
+
+    unmount();
+    expect(document.title).toBe('Agent Factory');
+  });
+
+  it('keeps the plain tab title when the ticket is not found', async () => {
+    document.title = 'Agent Factory';
+    stubApi({
+      [TICKET_PATH]: respondWith({
+        status: 404,
+        body: { error: { code: 'not_found', message: 'No such ticket' } },
+      }),
+    });
+    renderTimeline();
+
+    await screen.findByRole('heading', { level: 1, name: 'Ticket not found' });
+    expect(document.title).toBe('Agent Factory');
+  });
+
   it('shows a loading status before the timeline arrives', async () => {
     stubApi({ [TICKET_PATH]: respondOk({ body: TIMELINE }) });
     renderTimeline();

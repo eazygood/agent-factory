@@ -8,9 +8,12 @@ import { RunList } from './RunList.tsx';
 import { TimelineEvent } from './TimelineEvent.tsx';
 import { TimelineHeader } from './TimelineHeader.tsx';
 import styles from './TimelineScreen.module.css';
+import { useTicketTitle } from './use-ticket-title.ts';
 
 export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
   const timeline = useTicketTimeline({ ticketId });
+
+  useTicketTitle({ ticket: timeline.data?.ticket });
 
   if (timeline.isPending) {
     return <p role="status">Loading ticket…</p>;
