@@ -93,6 +93,37 @@ describe('PATCH /api/repos/:repoId/config authorization', () => {
       expect(await stored()).toEqual(UNTOUCHED);
     });
 
+    it.each(refused)('answers 401 to GET config with %s', async (_name, authorization) => {
+      const response = await app().inject({
+        method: 'GET',
+        url: `/api/repos/${repoId}/config`,
+        headers: authorization === null ? {} : { authorization },
+      });
+
+      expect(response.statusCode).toBe(401);
+    });
+
+    it('answers 200 to GET config with the right token', async () => {
+      const response = await app().inject({
+        method: 'GET',
+        url: `/api/repos/${repoId}/config`,
+        headers: { authorization: bearer({ token: TEST_API_TOKEN }) },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ repoId, allowedSenders: [OWNER] });
+    });
+
+    it('answers 404 to GET config for an unknown repo', async () => {
+      const response = await app().inject({
+        method: 'GET',
+        url: '/api/repos/999999/config',
+        headers: { authorization: bearer({ token: TEST_API_TOKEN }) },
+      });
+
+      expect(response.statusCode).toBe(404);
+    });
+
     it('does not ask for the token on reads', async () => {
       const response = await app().inject({ method: 'GET', url: '/api/repos' });
 

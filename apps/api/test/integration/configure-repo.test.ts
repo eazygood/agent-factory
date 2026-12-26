@@ -35,6 +35,20 @@ describe('repo:configure', () => {
     expect(await stored()).toMatchObject({ allowed_senders: ['alice', OWNER], checks: CHECKS });
   });
 
+  it('prints the current settings and changes nothing when only --repo is given', async () => {
+    const before = await stored();
+
+    const { exitCode, log, error } = await run({ argv: ['--repo', FULL_NAME] });
+
+    expect({ exitCode, error }).toEqual({ exitCode: 0, error: [] });
+    expect(log).toEqual([
+      `Allowed senders: ${OWNER}`,
+      'Allowed hosts: (none)',
+      ...DEFAULT_BUDGET_LINES,
+    ]);
+    expect(await stored()).toEqual(before);
+  });
+
   it('takes repeated --allow and --disallow, and matches the repo case-insensitively', async () => {
     const argv = ['--repo', FULL_NAME.toUpperCase(), '--allow', 'alice', '--allow', 'bob'];
 

@@ -43,7 +43,6 @@ describe('repo:configure failures', () => {
   });
 
   it.each([
-    ['nothing to change', ['--repo', FULL_NAME], 'Nothing to configure'],
     ['no repo', ['--allow', 'alice'], 'Expected --repo owner/name'],
     ['a malformed repo', ['--repo', 'alpha', '--allow', 'alice'], 'Expected owner/name'],
     ['an unknown option', ['--repo', FULL_NAME, '--deny', 'alice'], "Unknown option '--deny'"],

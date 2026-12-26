@@ -17,6 +17,15 @@ export const registerRepoRoutes = (
 ) => {
   app.get('/repos', () => boardMediator.listRepos({ db: app.db }));
 
+  app.get<{ Params: RepoConfigParams }>(
+    '/repos/:repoId/config',
+    {
+      preValidation: requireApiToken({ token: apiToken }),
+      schema: { params: RepoConfigParamsSchema },
+    },
+    ({ params }) => repoConfigMediator.findRepoConfig({ db: app.db, repoId: params.repoId }),
+  );
+
   app.patch<{ Params: RepoConfigParams; Body: RepoConfigBody }>(
     '/repos/:repoId/config',
     {
