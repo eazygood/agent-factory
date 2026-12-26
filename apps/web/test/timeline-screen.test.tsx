@@ -11,6 +11,7 @@ import { buildEvent, buildRun } from './run-fixtures.ts';
 
 const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
+const AGEING_MS = 5 * 60 * 1000;
 
 const TIMELINE: TicketTimeline = {
   ticket: {
@@ -160,6 +161,31 @@ describe('TimelineScreen', () => {
     renderTimeline();
 
     expect(await screen.findByRole('alert')).toBeVisible();
+  });
+
+  it('shows when the data was updated and lets it age while polling fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      let healthy = true;
+      const failure = { error: { code: 'internal', message: 'boom' } };
+
+      stubApi({
+        [TICKET_PATH]: () =>
+          healthy ? respondOk({ body: TIMELINE })() : respondWith({ status: 500, body: failure })(),
+      });
+
+      renderTimeline();
+      const first = (await screen.findByText(/^Updated /)).textContent;
+
+      healthy = false;
+      await vi.advanceTimersByTimeAsync(AGEING_MS);
+
+      expect(screen.getByText(/^Updated /).textContent).not.toBe(first);
+      expect(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a loading status before the timeline arrives', async () => {
