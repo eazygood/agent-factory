@@ -2,7 +2,7 @@ import { chmod, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { MILLISECONDS_PER_DAY } from '../entities/run-constants.ts';
+import { FIRST_CLAIM_NUMBER, MILLISECONDS_PER_DAY } from '../entities/run-constants.ts';
 import type { CheckoutKind, WorkspacePort } from '../entities/workspace-port.ts';
 
 // The workspace holds checkouts of private repositories and a log that may keep fragments of
@@ -109,6 +109,11 @@ export const createWorkspaceAdapter = ({
   return {
     prepare: async ({ runId, claimNumber }) => {
       const claimDir = claimDirectory({ runId, claimNumber });
+
+      // Run ids start over when a database is recreated: what is there now is another run's.
+      if (claimNumber === FIRST_CLAIM_NUMBER) {
+        await removeTree({ path: runDirectory({ runId }) });
+      }
 
       await mkdir(rootDir, { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });
       await mkdir(dirname(claimDir), { recursive: true, mode: WORKSPACE_DIRECTORY_MODE });

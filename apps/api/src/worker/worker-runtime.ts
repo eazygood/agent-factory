@@ -113,6 +113,8 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
 
   const privateKeyPem = readPrivateKey({ path: headless.privateKeyPath });
   const runContainer = createRunContainer();
+  // Run ids are unique only inside one database, so each database gets its own folder.
+  const runsDir = join(headless.workspacesDir, instanceId);
   // The upstream is left to the proxy, which picks it from the credential's kind.
   const proxy = createModelProxy({
     credential: headless.credential,
@@ -129,7 +131,7 @@ const wireHeadless = ({ config, workerId, instanceId }: WiringInput): Wiring => 
     }),
     headless: {
       ports: {
-        workspace: createWorkspaceAdapter({ rootDir: headless.workspacesDir }),
+        workspace: createWorkspaceAdapter({ rootDir: runsDir }),
         sandbox: createSandbox({ runContainer, instanceId, workerId }),
         gate: createGateAdapter({
           runContainer,

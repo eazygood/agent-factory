@@ -6,6 +6,9 @@ export { MAX_AGENT_SESSIONS };
 export const WORKER_STOPPED_MESSAGE = 'The worker stopped before the run finished';
 export const RUN_REQUEUED_MESSAGE = 'The worker stopped; the run was queued again';
 
+// `claim_count` of a run no worker has taken before.
+export const FIRST_CLAIM_NUMBER = 1;
+
 export const RUN_HEARTBEAT_INTERVAL_MS = 30_000;
 export const RUN_LEASE_MS = 120_000;
 export const RUN_LEASE_SWEEP_INTERVAL_MS = 60_000;
