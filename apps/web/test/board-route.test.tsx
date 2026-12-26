@@ -28,6 +28,18 @@ describe('board route', () => {
     expect(fetchStub.callCountOf('GET /api/tickets?repoId=2')).toBeGreaterThan(0);
   });
 
+  it('keeps the plain tab title on the board', async () => {
+    document.title = 'Agent Factory';
+    stubApi({
+      'GET /api/repos': respondOk({ body: REPOS }),
+      'GET /api/tickets': respondOk({ body: EMPTY_BOARD }),
+    });
+    renderRoute({ path: '/' });
+
+    await screen.findByRole('option', { name: 'demo/billing-api' });
+    expect(document.title).toBe('Agent Factory');
+  });
+
   it('drops the filter from the URL when All repositories is chosen', async () => {
     stubApi({
       'GET /api/repos': respondOk({ body: REPOS }),
