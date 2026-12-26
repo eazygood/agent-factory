@@ -117,6 +117,7 @@ const toTimelineTicket = ({
   currentRun: entry.currentRun && toRunSummary({ run: entry.currentRun, traceLinks }),
   usageTotal: entry.usageTotal && toUsageTotal({ total: entry.usageTotal }),
   retryable: entry.retryable,
+  stoppable: entry.stoppable,
   hasMergeConflicts: entry.ticket.hasMergeConflicts,
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });

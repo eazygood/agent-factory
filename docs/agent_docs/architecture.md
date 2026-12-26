@@ -122,7 +122,7 @@ boundary, opens it, and hands the executor down.
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `budget-`, `run-lease-manager`, the seven in `managers/github/` and the seven in `managers/telegram/`)
+  `budget-`, `ticket-stop-`, `run-lease-manager`, the seven in `managers/github/` and the seven in `managers/telegram/`)
   own no table. They call entity managers, and open the transaction where several writes must land
   together. `ticket-retry-manager` is the dashboard's "Try again" and the bot's (see
   [Retry](#retry-from-the-dashboard)). `budget-manager` is the one place a run's reservation
@@ -734,6 +734,27 @@ Telegram", actor `telegram`); the rules and the refusals are the same for both. 
 (see "Publish and the branch" in [The headless agent](#the-headless-agent)): a merge commit on
 the tip, the closed pull request reopened, and the earlier history kept. A refusal is a 4xx with the code `invalid_request`
 (`RetryRefusedError`), and the button shows the message under itself and changes nothing else.
+
+### Stop from the dashboard
+
+A ticket whose latest run is `claude-headless`'s and `queued` or `running` can be stopped from the
+board card or the ticket page, after a confirmation. `isRunStoppable` (`ticket-stop-manager`) is the
+one rule, and `board-manager` stamps it on each card and timeline as `stoppable`. Resume is not
+part of it: a stopped ticket is a failed one, and "Try again" queues a new run.
+
+`POST /api/tickets/:ticketId/stop` takes no body and answers 202 `{ runId }`.
+`ticket-stop-manager.stopTicketRun` does everything in one transaction: it reads the latest run and
+locks its row (`FOR UPDATE`, before the ticket and repo rows, as the lease sweep does), checks the
+status again under the lock, and for a running run calls `budgetManager.settleExpiredSession`
+before the status changes, which charges the whole open reservation. Then `runManager.failActive`
+sets `failed` and `finished_at` where the status is still `queued` or `running`, a running run
+records `agent_session_ended`, and `run_finished` "Stopped from the dashboard" (actor `dashboard`)
+moves the ticket to `failed`. Anything else, including a run that finished first, is a 409
+(`StopRefusedError`) that writes nothing, so a second Stop adds no event.
+
+No worker change: the owner's next heartbeat matches no row, `onLost` aborts the run's signal, the
+container is killed, and `clearToPublish` refuses to publish without the lease. A push already in
+flight may still complete.
 
 ## Lease and sweep
 

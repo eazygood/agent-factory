@@ -80,8 +80,18 @@ describe('the merge conflicts badge in the ticket table', () => {
 });
 
 const timelineOf = ({ hasMergeConflicts }: { hasMergeConflicts: boolean }): TicketTimeline => {
-  const { id, repo, issueNumber, title, stage, currentRun, usageTotal, retryable, updatedAt } =
-    reviewCard({ hasMergeConflicts });
+  const {
+    id,
+    repo,
+    issueNumber,
+    title,
+    stage,
+    currentRun,
+    usageTotal,
+    retryable,
+    stoppable,
+    updatedAt,
+  } = reviewCard({ hasMergeConflicts });
 
   return {
     ticket: {
@@ -93,6 +103,7 @@ const timelineOf = ({ hasMergeConflicts }: { hasMergeConflicts: boolean }): Tick
       currentRun,
       usageTotal,
       retryable,
+      stoppable,
       hasMergeConflicts,
       updatedAt,
     },

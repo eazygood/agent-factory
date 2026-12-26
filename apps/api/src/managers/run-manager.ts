@@ -190,3 +190,11 @@ export const findOneByPullRequest = ({
   repoGithubId: number;
   number: number;
 }): Promise<Run | null> => runLeaseRepository.findOneByPullRequest({ db, repoGithubId, number });
+
+export const failActive = ({
+  db,
+  runId,
+}: {
+  db: Knex.Transaction;
+  runId: number;
+}): Promise<Run | null> => runLeaseRepository.failActive({ db, runId });
