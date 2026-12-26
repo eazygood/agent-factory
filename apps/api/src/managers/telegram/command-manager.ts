@@ -13,7 +13,8 @@ import * as telegramStateManager from '../telegram-state-manager.ts';
 import * as ticketManager from '../ticket-manager.ts';
 import { findSelectedRepo, repoSlugOf } from './repo-lookup.ts';
 
-const OPEN_STAGES: readonly TicketStage[] = ['queued', 'in_progress', 'review'];
+const OPEN_STAGES: readonly TicketStage[] = ['failed', 'queued', 'in_progress', 'review'];
+const FAILED_STAGE: TicketStage = 'failed';
 const COMMAND_PREFIX = '/';
 // Telegram may append the bot's name to a command picked from its menu: /status@factory_bot.
 const BOT_NAME_SEPARATOR = '@';
@@ -65,6 +66,7 @@ const showStatus = async ({ db, ctx, chatId }: CommandInput): Promise<void> => {
 
   const tickets = (await ticketManager.findMany({ db, repoId: repo.id }))
     .filter((ticket) => OPEN_STAGES.includes(ticket.stage))
+    .sort((a, b) => Number(b.stage === FAILED_STAGE) - Number(a.stage === FAILED_STAGE))
     .map(({ issueNumber, stage }) => ({ issueNumber, stage }));
 
   await ctx.telegram.sendMessage({
