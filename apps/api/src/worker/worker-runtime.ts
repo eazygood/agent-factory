@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,11 +27,11 @@ import { loadConfig } from '../config/index.ts';
 import type { AppConfig } from '../config/index.ts';
 import { assertWorkerCanTraceWhenTraceLinksAreSet } from '../config/tracing.ts';
 import type { CodingAgent } from '../entities/coding-agent.ts';
+import { workerIdOf } from './worker-id.ts';
 import type { RunPorts } from '../entities/run-ports.ts';
 import type { RunTracingPort } from '../entities/run-tracing.ts';
 import type { Logger } from '../types.ts';
 
-const WORKER_ID_RANDOM_BYTES = 2;
 const INSTANCE_ID_LENGTH = 12;
 const DATABASE_URL_UNREADABLE = 'DATABASE_URL is not a URL with a database name';
 // The API's host guard accepts loopback names only, whatever address the API binds.
@@ -182,8 +182,7 @@ const WIRINGS: Record<AppConfig['agent'], (input: WiringInput) => Wiring> = {
 
 export const createWorkerRuntime = ({ env }: { env: NodeJS.ProcessEnv }): WorkerRuntime => {
   const config = loadConfig({ env });
-  const workerId =
-    config.workerId ?? `worker-${randomBytes(WORKER_ID_RANDOM_BYTES).toString('hex')}`;
+  const workerId = workerIdOf({ prefix: config.workerId });
   const instanceId = instanceIdOf({ databaseUrl: config.databaseUrl, hostname: hostname() });
   // Before the pool exists: a worker that cannot start must not leave one open.
   const { agent, headless } = WIRINGS[config.agent]({ config, workerId, instanceId });

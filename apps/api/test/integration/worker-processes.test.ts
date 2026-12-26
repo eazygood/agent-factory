@@ -63,7 +63,7 @@ describe('worker processes', () => {
       const claims = await db<Row>(DbTables.Events).where({ type: 'run_claimed' });
 
       expect(claims).toHaveLength(1);
-      expect(['worker-test-a', 'worker-test-b']).toContain(claims[0]?.actor);
+      expect(claims[0]?.actor).toMatch(/^worker-test-[ab]-[0-9a-f]+$/);
       expect(await countEvents({ db, type: 'run_finished' })).toBe(1);
     },
   );

@@ -952,7 +952,7 @@ or `SKIP LOCKED`:
 ## The two-process worker test
 
 `worker-processes.test.ts` starts two real workers with `spawnWorker`
-(`test/support/spawn-worker.ts`), which spawns `src/worker/run-worker.ts` with distinct `WORKER_ID`s
+(`test/support/spawn-worker.ts`), which spawns `src/worker/run-worker.ts` with distinct `WORKER_ID` prefixes
 and short poll and step delays. Four tests:
 
 - after one queued run, exactly one `run_claimed` event from one of the two ids and one
@@ -1114,7 +1114,7 @@ Treat everything not listed as done as unverified, and expect to fix something.
    without which the usage writes fail, and the session columns come from
    `20261216000001_run_sessions.ts` (a claim writes `claim_count` and `sessions_started`, so a
    worker on the older schema fails there too), with the new event types in
-   `20261216000002_event_types.ts`. For two workers, give each its own id:
+   `20261216000002_event_types.ts`. For two workers, give each a prefix (the worker adds a random suffix):
    `WORKER_ID=headless-a pnpm worker` and `WORKER_ID=headless-b pnpm worker`. Each worker starts its
    own model proxy before it claims anything.
 

@@ -23,7 +23,8 @@ export const spawnWorker = ({
     env: { ...process.env, WORKER_ID: workerId, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const startedLine = `worker ${workerId} started`;
+  // WORKER_ID is a prefix: the worker adds a random suffix to it.
+  const startedLine = new RegExp(`worker ${workerId}-[0-9a-f]+ started`);
   let output = '';
 
   const exited = new Promise<number | null>((resolve) => {
@@ -33,7 +34,7 @@ export const spawnWorker = ({
     child.stdout.on('data', (chunk: Buffer) => {
       output += chunk.toString();
 
-      if (output.includes(startedLine)) {
+      if (startedLine.test(output)) {
         resolve();
       }
     });

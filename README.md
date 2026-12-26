@@ -43,7 +43,7 @@ pnpm build
 pnpm db:make <name>                    # new migration
 ```
 
-`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. Give each worker its own `WORKER_ID` if you want readable ids, never the same one to two workers: a headless worker's start-up cleanup removes the containers labelled with its id. `AGENT=claude-headless` makes a worker the headless one (see [The headless agent](#the-headless-agent)); the default is `simulated`.
+`POSTGRES_PORT` changes the host port Postgres listens on (change `DATABASE_URL` to match). `DATABASE_URL`, `API_PORT`, `WORKER_ID`, `WORKER_POLL_INTERVAL_MS` and `SIMULATED_STEP_DELAY_MS` override the defaults; see `apps/api/src/config/index.ts`. `WORKER_ID` is a readable prefix: every worker process adds a random suffix (`headless-a` becomes `headless-a-<hex>`), so two workers never share an id. At most 55 characters. `AGENT=claude-headless` makes a worker the headless one (see [The headless agent](#the-headless-agent)); the default is `simulated`.
 
 The API only answers requests whose `Host` is `localhost`, `127.0.0.1` or `[::1]`, so a web page cannot reach it through DNS rebinding. Other names get a 403, even when `API_HOST` binds another interface.
 
@@ -210,7 +210,7 @@ With `AGENT=claude-headless` a worker takes the runs a `factory` label queued. F
 5. Start it, with `pnpm dev` and `pnpm smee` running:
 
    ```bash
-   AGENT=claude-headless pnpm worker    # or set AGENT in .env; WORKER_ID=name gives it a readable id
+   AGENT=claude-headless pnpm worker    # or set AGENT in .env; WORKER_ID=name gives it a readable id prefix
    ```
 
    A shell value beats `.env`, so `AGENT=simulated pnpm worker` still starts a simulated worker.
