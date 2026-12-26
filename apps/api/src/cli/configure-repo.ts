@@ -40,22 +40,17 @@ const BudgetFlagSchema = z.union(
   { error: BUDGET_FLAG_MESSAGE },
 );
 
-const ArgsSchema = z
-  .object({
-    repo: z
-      .string({ error: 'Expected --repo owner/name' })
-      .regex(REPO_PATTERN, 'Expected owner/name'),
-    allow: z.array(z.string()).optional(),
-    disallow: z.array(z.string()).optional(),
-    'checks-file': z.string().min(1).optional(),
-    'run-cap': BudgetFlagSchema.optional(),
-    'monthly-budget': BudgetFlagSchema.optional(),
-    ...HOST_ARGS_SHAPE,
-  })
-  .refine((args) => CHANGE_FLAGS.some((flag) => args[flag] !== undefined), {
-    message:
-      'Nothing to configure: pass --allow, --disallow, --allow-host, --disallow-host, --checks-file, --run-cap or --monthly-budget',
-  });
+const ArgsSchema = z.object({
+  repo: z
+    .string({ error: 'Expected --repo owner/name' })
+    .regex(REPO_PATTERN, 'Expected owner/name'),
+  allow: z.array(z.string()).optional(),
+  disallow: z.array(z.string()).optional(),
+  'checks-file': z.string().min(1).optional(),
+  'run-cap': BudgetFlagSchema.optional(),
+  'monthly-budget': BudgetFlagSchema.optional(),
+  ...HOST_ARGS_SHAPE,
+});
 
 type Output = { log: (line: string) => void; error: (line: string) => void };
 
@@ -154,6 +149,7 @@ export const runConfigureRepo = async ({
   try {
     const args = parseCliArgs({ argv });
     const checksFile = args['checks-file'];
+    const isChange = CHANGE_FLAGS.some((flag) => args[flag] !== undefined);
     const request: RepoConfigRequest = {
       allow: args.allow,
       disallow: args.disallow,
@@ -170,7 +166,7 @@ export const runConfigureRepo = async ({
       apiUrl: `http://${apiHost}:${apiPort}/api`,
       apiToken,
       repo: args.repo,
-      request,
+      request: isChange ? request : undefined,
     });
 
     printConfig({ config, output });

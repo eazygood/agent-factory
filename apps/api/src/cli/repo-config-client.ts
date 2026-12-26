@@ -81,6 +81,7 @@ const findRepoId = async ({ apiUrl, repo }: { apiUrl: string; repo: string }): P
   return match.id;
 };
 
+// Without a request it only reads; the same token guards both.
 export const configureRepo = async ({
   apiUrl,
   apiToken,
@@ -90,17 +91,20 @@ export const configureRepo = async ({
   apiUrl: string;
   apiToken: string;
   repo: string;
-  request: RepoConfigRequest;
+  request?: RepoConfigRequest;
 }): Promise<RepoConfig> => {
   const repoId = await findRepoId({ apiUrl, repo });
+  const authorization = `Bearer ${apiToken}`;
   const body = await requestJson({
     apiUrl,
     path: `/repos/${repoId}/config`,
-    init: {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiToken}` },
-      body: JSON.stringify(request),
-    },
+    init: request
+      ? {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', authorization },
+          body: JSON.stringify(request),
+        }
+      : { headers: { authorization } },
   });
 
   return parseBody({ schema: RepoConfigSchema, body });
