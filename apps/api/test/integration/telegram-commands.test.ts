@@ -89,7 +89,8 @@ describe('telegram commands', () => {
     expect(text).toContain('#2 in_progress');
     expect(text).toContain('#3 review');
     expect(text).not.toContain('#4');
-    expect(text).not.toContain('#5');
+    expect(text).toContain('#5 failed');
+    expect(text.indexOf('#5 failed')).toBeLessThan(text.indexOf('#1 queued'));
     expect(text).not.toContain(SECRET_TITLE);
     expect(buttons).toBeUndefined();
   });

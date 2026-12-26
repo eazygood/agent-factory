@@ -139,7 +139,7 @@ export const openTicketsText = ({
   tickets: { issueNumber: number; stage: TicketStage }[];
 }): string => {
   if (tickets.length === 0) {
-    return `No ticket in ${repo} is queued, in progress or in review.`;
+    return `No ticket in ${repo} is queued, in progress, in review or failed.`;
   }
 
   const lines = tickets
