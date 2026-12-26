@@ -1,4 +1,5 @@
 import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.ts';
+import { FIRST_CLAIM_NUMBER } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
 import { withRefusedNote } from './gate-guard.ts';
@@ -9,8 +10,6 @@ import { runSession, stopped, type SessionInput, type TestedChange } from './age
 export type { TestedChange } from './agent-session.ts';
 
 type NextSession = { sessionNumber: number; brief: SessionBrief; previousPatch: string | null };
-
-const FIRST_CLAIM_NUMBER = 1;
 
 const firstBrief = ({ ctx }: { ctx: RunContext }): SessionBrief =>
   ctx.claim.run.claimCount > FIRST_CLAIM_NUMBER

@@ -1152,7 +1152,7 @@ covering `~/.agent-factory/workspaces` was added to the VM, it passed at every w
 
 ### The checks
 
-Each run's log is `<FACTORY_WORKSPACES_DIR>/run-<runId>/run.log`, by default under
+Each run's log is `<FACTORY_WORKSPACES_DIR>/<instance id>/run-<runId>/run.log`, by default under
 `~/.agent-factory/workspaces`.
 
 1. **A labelled issue becomes a pull request.** Label a small issue (a one-line change) `factory`

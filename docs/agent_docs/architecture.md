@@ -473,17 +473,17 @@ sequenceDiagram
 - **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port                   | Does                                                                                                                            | Adapter                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WorkspacePort`        | `run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/`        | `workspace-adapter.ts`                                                                                                                         |
-| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                              | `sandbox-adapter.ts`                                                                                                                           |
-| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates | `adapters/git/`: `git-adapter.ts`, `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`                 |
-| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review             | `adapters/github/`: `github-app-adapter.ts`, `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts`        |
-| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                            |
-| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                     | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                                |
-| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                           | `adapters/docker/`: `mount-check-adapter.ts`                                                                                                   |
-| `RunLogPort`           | open the redacting run log                                                                                                      | `run-log-adapter.ts`                                                                                                                           |
-| `RunTracingPort`       | a new trace id (null when off), one `ClaimTrace` per claim, a bounded shutdown flush                                            | `adapters/tracing/`: `langfuse-tracing-adapter.ts`, `otel-run-tracing.ts`, `claim-trace.ts`, `trace-attributes.ts`, or `no-tracing-adapter.ts` |
+| Port                   | Does                                                                                                                                   | Adapter                                                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WorkspacePort`        | `<instance id>/run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/` | `workspace-adapter.ts`                                                                                                                         |
+| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                                     | `sandbox-adapter.ts`                                                                                                                           |
+| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates        | `adapters/git/`: `git-adapter.ts`, `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`                 |
+| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review                    | `adapters/github/`: `github-app-adapter.ts`, `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts`        |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                       | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                            |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                            | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                                |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                                  | `adapters/docker/`: `mount-check-adapter.ts`                                                                                                   |
+| `RunLogPort`           | open the redacting run log                                                                                                             | `run-log-adapter.ts`                                                                                                                           |
+| `RunTracingPort`       | a new trace id (null when off), one `ClaimTrace` per claim, a bounded shutdown flush                                                   | `adapters/tracing/`: `langfuse-tracing-adapter.ts`, `otel-run-tracing.ts`, `claim-trace.ts`, `trace-attributes.ts`, or `no-tracing-adapter.ts` |
 
 Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `adapters/docker/docker-adapter.ts`), and every container they
@@ -694,7 +694,7 @@ A passing check records `Check "<name>" passed`.
 
 - **Errors go to the log.** Every step that fails passes its error to `reportError`, which
   writes it to the redacted run log and the logger, never to the timeline.
-- **The run log.** `<FACTORY_WORKSPACES_DIR>/run-<id>/run.log`, mode 0600 in a 0700 directory. It
+- **The run log.** `<FACTORY_WORKSPACES_DIR>/<instance id>/run-<id>/run.log`, mode 0600 in a 0700 directory. It
   records the agent's stream lines, container stderr (prefixed `[stderr] `) and the errors above.
   Every line goes through `redact` (`entities/redaction.ts`) first: the known secrets, the
   installation tokens as they are minted, the run's stand-in credential once its session opens, and
@@ -823,7 +823,11 @@ other failure once the signal is aborted), and the worker exits. The second sign
 
 `removeOlderThan({ days: WORKSPACE_RETENTION_DAYS })` (7) runs once when a headless worker starts,
 not on a timer. It removes whole `run-<id>` directories, log included, whose modification time is
-older than that, never following symlinks. `runs.log_path` is not cleared, so a ticket page whose
+older than that, never following symlinks. It looks only in this instance's folder.
+`<instance id>` is a hash of the database name and the hostname, because run ids are unique only
+inside one database; a run's first claim also removes any `run-<id>` already there, left by an
+earlier database of the same name. Folders of another database or an old hostname, and `run-<id>`
+folders from before the instance folder, stay on disk until deleted by hand. `runs.log_path` is not cleared, so a ticket page whose
 log was removed still offers "View log", which then answers 404.
 
 ## Merge conflicts on open pull requests
