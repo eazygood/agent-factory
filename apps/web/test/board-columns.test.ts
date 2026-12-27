@@ -20,6 +20,7 @@ const buildCard = ({
   retryable: false,
   stoppable: false,
   hasMergeConflicts: false,
+  conflictsResolvable: false,
   updatedAt,
 });
 

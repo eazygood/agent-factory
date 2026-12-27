@@ -142,8 +142,8 @@ export const findManyByTicketId = async ({
 // Null means the ticket already has a queued or running run: the partial unique index
 // runs_one_active_per_ticket decides, so no caller checks first and inserts second.
 const CREATE_ONE_IF_NONE_ACTIVE_SQL = `
-  INSERT INTO runs (ticket_id, status, agent, review_id, reviewed_commit)
-  VALUES (?, 'queued', ?, ?, ?)
+  INSERT INTO runs (ticket_id, status, agent, review_id, reviewed_commit, resolves_conflicts)
+  VALUES (?, 'queued', ?, ?, ?, ?)
   ON CONFLICT (ticket_id) WHERE status IN ('queued','running') DO NOTHING
   RETURNING *`;
 
@@ -152,17 +152,20 @@ export const createOneIfNoneActive = async ({
   ticketId,
   agent,
   review,
+  resolvesConflicts = false,
 }: {
   db: DbExecutor;
   ticketId: number;
   agent: string;
   review?: RunReview | null | undefined;
+  resolvesConflicts?: boolean | undefined;
 }): Promise<Run | null> => {
   const result = await db.raw<{ rows: RunRow[] }>(CREATE_ONE_IF_NONE_ACTIVE_SQL, [
     ticketId,
     agent,
     review?.id ?? null,
     review?.commit ?? null,
+    resolvesConflicts,
   ]);
   const [row] = result.rows;
 

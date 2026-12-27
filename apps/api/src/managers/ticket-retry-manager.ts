@@ -7,7 +7,7 @@ import { RETRY_EVENT_BY_SOURCE } from '../entities/ticket-retry.ts';
 import type { RetryRefusal, RetryResult, RetrySource } from '../entities/ticket-retry.ts';
 import { TicketNotFoundError } from '../errors/errors.ts';
 import { MAX_RUNS_PER_REPO_PER_DAY } from './github/trigger-manager.ts';
-import { findCarriedReview } from './carried-review.ts';
+import { findCarriedRound } from './carried-round.ts';
 import * as repoManager from './repo-manager.ts';
 import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
@@ -79,7 +79,7 @@ const retryInTransaction = async ({
     db,
     ticketId,
     agent: HEADLESS_AGENT_NAME,
-    review: await findCarriedReview({ db, ticketId }),
+    ...(await findCarriedRound({ db, ticketId })),
   });
 
   if (!run) {

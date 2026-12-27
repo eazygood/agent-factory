@@ -119,6 +119,7 @@ const toTimelineTicket = ({
   retryable: entry.retryable,
   stoppable: entry.stoppable,
   hasMergeConflicts: entry.ticket.hasMergeConflicts,
+  conflictsResolvable: entry.conflictsResolvable,
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });
 

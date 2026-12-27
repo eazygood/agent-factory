@@ -50,6 +50,10 @@ export type GitRun = {
   maxOutputBytes?: number;
   // 'latin1' keeps every byte of stdout, for a caller that must not lose any to decoding.
   encoding?: 'utf8' | 'latin1';
+  // Non-zero exit statuses that are an answer, not a failure: they resolve with stdout.
+  okExitCodes?: number[];
+  // Called when one of them is what happened, for a caller that must know which it was.
+  onOkExit?: () => void;
 };
 
 export type GitRunner = (run: GitRun) => Promise<string>;
@@ -91,6 +95,8 @@ export const runGit = ({
   timeoutMs,
   maxOutputBytes = GIT_MAX_BUFFER_BYTES,
   encoding = 'utf8',
+  okExitCodes = [],
+  onOkExit,
 }: GitRun & { gitBinary: string }): Promise<string> =>
   new Promise((resolve, reject) => {
     // Node would still spawn the process for a signal that is already aborted, then kill it.
@@ -117,9 +123,13 @@ export const runGit = ({
         killSignal: KILL_SIGNAL,
       },
       (error, stdout) => {
-        if (error) {
+        if (error && !(typeof error.code === 'number' && okExitCodes.includes(error.code))) {
           reject(failure({ subcommand, error }));
           return;
+        }
+
+        if (error) {
+          onOkExit?.();
         }
 
         resolve(stdout);

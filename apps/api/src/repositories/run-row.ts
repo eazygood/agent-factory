@@ -58,6 +58,7 @@ export type RunRow = {
   // int8, so a string; both null or both set, which a check keeps.
   review_id: number | string | null;
   reviewed_commit: string | null;
+  resolves_conflicts: boolean;
   created_at: Date;
 };
 
@@ -141,5 +142,6 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   budget: budgetOf({ row }),
   currency: CurrencySchema.parse(row.currency),
   review: reviewOf({ row }),
+  resolvesConflicts: row.resolves_conflicts,
   createdAt: row.created_at,
 });

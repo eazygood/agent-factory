@@ -13,7 +13,8 @@ run across claims. An issue keeps one branch and one pull request, and "Try agai
 queues a failed ticket onto them. Submitting a review with "Request changes" on that pull request
 sends the ticket back to the agent, which builds on the pull request's current code and also reads the
 issue's comments. A headless worker also checks the open pull request of each
-ticket in Review, and the dashboard badges one that conflicts with the default branch. Each agent
+ticket in Review, and the dashboard badges one that conflicts with the default branch. `POST /api/tickets/:ticketId/resolve-conflicts` (no button yet) has the agent merge the default
+branch into that pull request, resolve the conflicts and push one merge commit. Each agent
 session reserves its share of the run's cap (default $2) and the repo's monthly budget (default $25)
 before it starts, and the proxy refuses its calls once that allowance is spent; the dashboard shows
 both. The other real agent is a Claude Code session driven by the
@@ -79,7 +80,7 @@ works through (`entities/run-ports.ts`). Either replaces the other without touch
 
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-`, `delivery-`, `telegram-update-`, `telegram-draft-`, `telegram-state-` and `network-request-manager` each call only
-their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-` and
+their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-`, `conflict-run-` and
 `run-lease-manager` compose them, and so do the eight in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `review-trigger-`, `outcome-`,
 `merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the seven in `managers/telegram/`
 (`telegramManager`). `timeline-manager` is the only way to write an event: it also bumps the ticket.
