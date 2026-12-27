@@ -1,3 +1,5 @@
+import type { RunReview } from './run.ts';
+
 export const FACTORY_LABEL = 'factory';
 export const GITHUB_WEBHOOK_ACTOR = 'github-webhook';
 export const ISSUE_BODY_SNAPSHOT_MAX_LENGTH = 60_000;
@@ -44,6 +46,14 @@ export type GithubWebhook =
       number: number;
       merged: boolean;
       headRef: string;
+    }
+  | {
+      kind: 'pull_request_review';
+      repoGithubId: number;
+      number: number;
+      headRef: string;
+      sender: string;
+      review: RunReview;
     };
 
 export type GithubWebhookOf<Kind extends GithubWebhook['kind']> = Extract<

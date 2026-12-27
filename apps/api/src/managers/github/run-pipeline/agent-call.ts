@@ -30,6 +30,7 @@ export const callAgent = async ({
     return await agent.workTicket({
       ticket: ctx.claim.ticket,
       brief,
+      conversation: prepared.conversation,
       workspacePath: prepared.sessionCheckoutPath,
       signal: ctx.signal,
       runId: ctx.claim.run.id,

@@ -10,6 +10,7 @@ import {
 } from './github-webhook-installation.ts';
 import { IssueLabeledSchema } from './github-webhook-issue.ts';
 import { PullRequestClosedSchema } from './github-webhook-pull-request.ts';
+import { PullRequestReviewSubmittedSchema } from './github-webhook-review.ts';
 import { withoutNul } from './without-nul.ts';
 
 const EVENT_PATTERN = /^[a-z_]{1,40}$/;
@@ -35,6 +36,7 @@ const SCHEMAS_BY_EVENT_ACTION = new Map<string, z.ZodType<GithubWebhook>>([
   ['installation_repositories.removed', RepositoriesRemovedSchema],
   ['issues.labeled', IssueLabeledSchema],
   ['pull_request.closed', PullRequestClosedSchema],
+  ['pull_request_review.submitted', PullRequestReviewSubmittedSchema],
 ]);
 
 const readJson = ({ rawBody }: { rawBody: Buffer }): unknown => {

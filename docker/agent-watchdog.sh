@@ -50,7 +50,9 @@ stop_command() {
   fi
 }
 
-"$@" &
+# A shell gives a background command /dev/null as stdin, so ours goes through descriptor 3.
+exec 3<&0
+"$@" <&3 3<&- &
 command_pid=$!
 killed=
 elapsed=0

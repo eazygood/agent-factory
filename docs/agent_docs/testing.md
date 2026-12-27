@@ -52,7 +52,7 @@ api `integration` project and needs Postgres already running
 
 `pnpm test:docker` runs the api `docker` project (`apps/api/test/docker/`) on real Docker: what a
 run's containers can and cannot reach, the gate's allowlist, the container limits and a smoke run.
-It needs Colima and the `agent-factory-agent:2` image and skips, saying why, without them. The
+It needs Colima and the `agent-factory-agent:3` image and skips, saying why, without them. The
 install test is skipped where a container does not trust the registry's certificate (a
 TLS-intercepting network). The gate has been seen to answer 502 for an allowed name for its whole
 life during a full run; the cause is unknown and it did not reproduce in isolation.
@@ -1096,7 +1096,7 @@ Treat everything not listed as done as unverified, and expect to fix something.
    [README](../../README.md), with `GITHUB_WEBHOOK_SECRET`, `FACTORY_GITHUB_OWNER`,
    `FACTORY_API_TOKEN` and `SMEE_URL` set. Store the checks the worker will run, for example
    `pnpm repo:configure --repo owner/name --checks-file ./checks.json`.
-2. `pnpm agent:image` builds `agent-factory-agent:2`. It needs the network. Build it again after
+2. `pnpm agent:image` builds `agent-factory-agent:3`. It needs the network. Build it again after
    pulling the usage monitoring: the agent's command now starts with the `agent-watchdog` script,
    which only an image built from the current `docker/agent.Dockerfile` has.
 3. In `.env`, set `AGENT=claude-headless`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, exactly
@@ -1129,7 +1129,7 @@ minute.
 
 So the headless worker checks before it claims anything, right after its model proxy starts: it
 writes a sentinel file to a fresh `mount-check-<token>/` under `FACTORY_WORKSPACES_DIR`, runs one
-throwaway container of `agent-factory-agent:2` (`--rm`, `--pull never`, `--network none`, the
+throwaway container of `agent-factory-agent:3` (`--rm`, `--pull never`, `--network none`, the
 entrypoint replaced by `test -s`) with that directory mounted the way the agent's control
 directory is, and removes the directory again. If the container cannot see the file, the image is
 not built, docker is missing or the check takes over 60 s, the worker stops with:
@@ -1143,7 +1143,7 @@ The log line `mount check failed` carries the code: `SENTINEL_NOT_VISIBLE` (the 
 `pnpm agent:image`), `ENOENT` (no `docker` on the `PATH`) or `ETIMEDOUT`. For
 `SENTINEL_NOT_VISIBLE`, give the VM a mount that covers `FACTORY_WORKSPACES_DIR`, or move that
 directory under one it already has. To check by hand, put any file in the workspaces directory,
-then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:2 /w` must list
+then `docker run --rm -v "<workspaces dir>:/w" --entrypoint ls agent-factory-agent:3 /w` must list
 it.
 
 On a Colima VM with no host mounts, the check ran against the real image and failed as expected
@@ -1299,6 +1299,23 @@ be retried`, a simulated Done ticket the same 409, no credentials 401, an unknow
 - **A failed retry loses the card's PR chip**, because the pull request number is on an earlier run.
 - **Some events sit under the wrong session divider.** `Run queued again…` and `Claimed by…` render
   under the previous session's divider on the timeline.
+
+### Request changes round
+
+Not run for real yet. It spends up to one run cap. Run `pnpm agent:image` first (the image is
+`agent-factory-agent:3`; an older one gives the agent no prompt), `pnpm db:migrate`, and subscribe
+the GitHub App to **Pull request review**. With the API, `pnpm smee` and a headless worker running,
+take a small ticket that is in Review:
+
+1. **The round starts.** Comment on a line and submit **Request changes** as an allowed sender. The
+   ticket goes to Queued with "Changes requested on pull request #N".
+2. **It builds on the code.** The same pull request gains one commit whose diff holds only what you
+   asked for, and the ticket returns to Review.
+3. **Your commit is kept.** Push a commit to the branch, then request changes. The new commit sits
+   on top of yours.
+4. **A moved branch is refused.** With the worker stopped, request changes, push another commit and
+   start the worker. The run fails "The branch changed after the review. Request changes again."
+   with no agent session.
 
 ### Merge conflict badge
 

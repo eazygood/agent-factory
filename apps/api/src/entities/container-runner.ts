@@ -20,6 +20,8 @@ export type RunContainerInput = {
   // Values reach the container through the runner's own environment, never through its arguments.
   env: Record<string, string>;
   command: string[];
+  // Sent to the command's stdin, then closed. Without it the container has no stdin.
+  stdin?: string;
   timeoutMs: number;
   signal: AbortSignal;
   // Called synchronously for each complete line. It must not throw.

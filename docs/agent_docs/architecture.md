@@ -116,30 +116,34 @@ boundary, opens it, and hands the executor down.
   and `run-manager-budget.ts` (`snapshotRunCap`, `recordReservation`, `recordCharge` and
   `chargeExpiredReservation`, over `run-budget-repository.ts`). They are split off only to keep
   `run-manager.ts` under the line limit; callers still write `runManager.recordUsage`.
+  `run-manager-queue.ts` (`createOneIfNoneActive`, over `run-repository.ts`) is split off the same way.
   `repo-manager.ts` also owns `reserveBudget` and `releaseBudget`, over `repo-budget-repository.ts`.
 - **`timeline-manager`** is the one way an event is written: `recordEvent` inserts the event and
   bumps the ticket's `updated_at`, moving its stage when the event changes it, so the board never
   lags the timeline. With `onlyFromStage` the stage moves only out of that one stage, decided in
   the same `UPDATE`: a headless run's end moves its ticket only out of `in_progress`.
 - **Orchestrating managers** (`intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`,
-  `budget-`, `ticket-stop-`, `run-lease-manager`, the seven in `managers/github/` and the seven in `managers/telegram/`)
+  `budget-`, `ticket-stop-`, `run-lease-manager`, the eight in `managers/github/` and the seven in `managers/telegram/`)
   own no table. They call entity managers, and open the transaction where several writes must land
   together. `ticket-retry-manager` is the dashboard's "Try again" and the bot's (see
   [Retry](#retry-from-the-dashboard)). `budget-manager` is the one place a run's reservation
   and its repo's counters are written together (see [Limits and budgets](#limits-and-budgets)). The GitHub ones live in
   `managers/github/`, so they carry no `github-` prefix: `webhook-manager` (the signed delivery and
   its dispatch), `installation-manager`, `trigger-manager`, `trigger-queue-manager`,
-  `outcome-manager` and `merge-conflict-manager` (the badge, see
+  `outcome-manager`, `review-trigger-manager` (a review that requests changes, see
+  [Request changes](#request-changes)) and `merge-conflict-manager` (the badge, see
   [Merge conflicts](#merge-conflicts-on-open-pull-requests)). `run-pipeline/pipeline-manager` is
   the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
-  session), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
+  session), `prepare-review` and `conversation` (the review round and the comments), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
   `gate-guard`, `host-refusals` and `host-sync` (the gate, see [Asking for a host](#asking-for-a-host)),
   `agent-phase`, `agent-call`, `agent-access` (the proxy session and the usage writes around it),
   `session-budget` (the reserve, the settle and the budget stop), `usage-saver` and `checks` (the
   sessions), `publish` and the
   `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
   `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
+  `managers/carried-review.ts` is the one rule for the review a retried run takes, shared by
+  `ticket-retry-manager` and `trigger-queue-manager`.
   `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`. The Telegram ones
   live in `managers/telegram/` and carry no prefix either: `update-router-manager`,
   `command-manager`, `issue-draft-manager`, `build-start-manager`, `ticket-retry-button-manager`,
@@ -284,8 +288,9 @@ sequenceDiagram
 
 GitHub is a third intake source beside the CLI and the skill: a signed webhook turns a `factory`
 label into a queued ticket. With `AGENT=claude-headless` a worker works those tickets (see
-[The headless agent](#the-headless-agent)); the server itself makes no call to GitHub. The one
-delivery that reports back is `pull_request.closed`, which moves the ticket to Done or Failed.
+[The headless agent](#the-headless-agent)); the server itself makes no call to GitHub. Two
+deliveries act on a pull request: `pull_request.closed` moves the ticket to Done or Failed, and a
+review that requests changes queues the ticket again ([Request changes](#request-changes)).
 
 ```mermaid
 sequenceDiagram
@@ -337,7 +342,7 @@ sequenceDiagram
 - **Payloads.** `parseGithubWebhook` (`routes/schemas/github-webhook.ts`, with the installation and
   issue schemas beside it) turns the event name and raw body into `{ action, webhook }`. `webhook`
   is the `GithubWebhook` union in `entities/github-webhook.ts`: `ping`, `installation_added`,
-  `installation_removed`, `issue_labeled`, `pull_request_closed`, or `ignored` for any event and
+  `installation_removed`, `issue_labeled`, `pull_request_closed`, `pull_request_review`, or `ignored` for any event and
   action it has no schema for. A handled event whose payload fails its schema throws `InvalidWebhookPayloadError` (400)
   before the transaction opens, so no delivery row is stored and GitHub's redelivery after a fix
   is processed. The message names the failing path and never quotes payload text, because the body
@@ -352,13 +357,14 @@ sequenceDiagram
   the work, so GitHub's redelivery is processed normally. The dispatch `switch` has no default:
   a new webhook kind is a compile error until it is handled or ignored.
 
-| Webhook kind                                                | Handler                                   | Effect                                                                                                                                       |
-| ----------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `installation.created`, `installation_repositories.added`   | `installation-manager.connectRepos`       | Only if the account login is `FACTORY_GITHUB_OWNER`: upsert each repo by `github_id` as `connected`, set `installation_id`, allow the owner. |
-| `installation.deleted`, `installation_repositories.removed` | `installation-manager.disconnectRepos`    | `disconnected` for the repos tied to that installation (all of them for `deleted`). Not gated on the owner.                                  |
-| `issues.labeled`                                            | `trigger-manager.triggerFromLabel`        | The trigger below.                                                                                                                           |
-| `pull_request.closed`                                       | `outcome-manager.recordPullRequestClosed` | The outcome below.                                                                                                                           |
-| `ping` and every other event                                | none                                      | 200 `ignored`; the delivery row is still stored.                                                                                             |
+| Webhook kind                                                                       | Handler                                   | Effect                                                                                                                                       |
+| ---------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `installation.created`, `installation_repositories.added`                          | `installation-manager.connectRepos`       | Only if the account login is `FACTORY_GITHUB_OWNER`: upsert each repo by `github_id` as `connected`, set `installation_id`, allow the owner. |
+| `installation.deleted`, `installation_repositories.removed`                        | `installation-manager.disconnectRepos`    | `disconnected` for the repos tied to that installation (all of them for `deleted`). Not gated on the owner.                                  |
+| `issues.labeled`                                                                   | `trigger-manager.triggerFromLabel`        | The trigger below.                                                                                                                           |
+| `pull_request.closed`                                                              | `outcome-manager.recordPullRequestClosed` | The outcome below.                                                                                                                           |
+| `pull_request_review.submitted`, `changes_requested`, on a `factory/issue-` branch | `review-trigger-manager.queueReviewRound` | A review round, see [Request changes](#request-changes).                                                                                     |
+| `ping` and every other event                                                       | none                                      | 200 `ignored`; the delivery row is still stored.                                                                                             |
 
 - **The trigger.** `triggerFromLabel` compares the label (case-insensitively) with
   `FACTORY_LABEL`, then needs the repo to exist and be `connected`, the sender (lowercased) to be in
@@ -416,6 +422,65 @@ sequenceDiagram
   the headless run and the outcome webhook. A relabel of a ticket in review is answered with
   `duplicate_ignored`. See [`database.md`](database.md).
 
+## Request changes
+
+Submitting a review with **Request changes** on a factory pull request sends the ticket back to the
+agent. An approval, a plain comment or a single line comment starts nothing.
+
+```mermaid
+sequenceDiagram
+    participant GH as GitHub
+    participant A as API
+    participant DB as Postgres
+    participant W as Headless worker
+
+    GH->>A: pull_request_review.submitted, changes_requested
+    A->>DB: same tx as the delivery: queued run with review_id and reviewed_commit, ticket queued
+    W->>DB: claim
+    W->>GH: issue, comments, review, line comments, clone, branch tip
+    alt pull request closed, or branch moved since the review
+        W->>DB: run failed before any agent session
+    else
+        W->>W: sessions start from the reviewed code, on its merge base with the default branch
+        W->>GH: one commit on the branch tip, pushed without force
+        W->>DB: ticket review
+    end
+```
+
+- **What queues a run.** The repo is connected, the sender is in its allowed senders (the App's bot
+  has no exemption here) and a run of this repo owns the pull request number. A Done ticket is
+  ignored, and so is a review whose pull request is not open. An active run or the daily limit writes `duplicate_ignored` with a fixed "not started"
+  message and queues nothing; request changes again later. The webhook never reads the review's text.
+- **What is stored.** Only `runs.review_id` and `runs.reviewed_commit`. Comment text is fetched when
+  the run starts and is never stored, logged or put on the timeline or a trace.
+- **Where the run starts.** The base commit is the merge base of the default branch and the reviewed
+  commit, and the first session starts from the reviewed code as a patch on it. Checks, both gates
+  and budgets apply as on any run; protected paths are read from the default branch's head. A
+  session that leaves the code exactly as reviewed "changed nothing", so a review that asks to undo
+  every change counts as the agent changing nothing.
+- **Refused before any session**, with a fixed message: the pull request is not open; the branch tip
+  is neither the reviewed commit nor one pushed for this review; the pull request already changes
+  `.github/` or a protected file, or its diff names one (the gate every session's patch passes reads
+  the text, so a line that only quotes such a header counts); its diff is too large or not UTF-8; the review body and line
+  comments together pass 20,000 characters (`CONVERSATION_SOURCE_MAX_LENGTH`).
+- **Publish.** The tip is checked again, and the new commit has the tip as its only parent.
+- **Comments, on every headless run.** Issue comments by allowed senders reach the agent. A review
+  run also gets the review, its line comments and the pull request's conversation comments by
+  allowed senders. All sit in escaped untrusted blocks; each comment thread keeps its newest 20,000
+  characters. Only 1,000 comments of a list are read: the oldest of an issue or pull request thread,
+  the newest of the line comments (counted over the whole pull request). A failed read ends the run "Could not clone the repository".
+- **A failed round** is repeated by "Try again" or by re-adding the label: both carry the review
+  unless the pull request was closed or merged after the latest run was queued. A reopen writes no
+  event, so a review requested after it is still carried.
+- **Starting over** means closing the pull request: the next run starts from the default branch, so
+  the owner's commits on the branch stay only in its history. That works when the tip is a factory
+  commit. A run with no review that finds any other tip is refused before any session with "The
+  branch has commits the factory didn't make", pull request open or closed; deleting the branch is
+  the way out. Publish checks the tip again.
+- **A reopened pull request.** A run with no review is refused before any session while the pull
+  request is open and the branch tip is a commit a review round pushed, because publishing from the
+  default branch would drop the owner's changes. This is checked at prepare only.
+
 ## The headless agent
 
 `AGENT=claude-headless` replaces the simulated agent with a real run: Claude Code in a Docker
@@ -432,7 +497,7 @@ sequenceDiagram
 
     W->>DB: claim: run_claimed, ticket in_progress, heartbeat_at set, claim and session counted
     W->>DB: fenced: workspace_path, log_path
-    W->>GH: installation token, the issue (a closed one stops the run), default branch
+    W->>GH: installation token, the issue (a closed one stops the run), default branch, comments
     W->>GH: git clone into base/, which no container sees
     W->>DB: fenced: branch factory/issue-N
     loop each session, until one passes its checks or 3 are spent
@@ -440,7 +505,7 @@ sequenceDiagram
         W->>W: session/ cloned from base/, the kept patch applied
         W->>W: open the model session: a stand-in credential
         W->>DB: fenced: agent_started_at, usage totals carried over
-        W->>D: claude -p, stream-json lines become steps
+        W->>D: claude -p, prompt on stdin, stream-json lines become steps
         D->>W: model calls through the proxy, metered
         W->>DB: fenced: running totals, then the final usage
         W->>D: export patch: git add -A, git diff --cached
@@ -470,20 +535,21 @@ sequenceDiagram
   id, which labels its containers. The key file is read once at start; an unreadable file is a
   startup error with a fixed message that does not quote the path. Wiring is built before the
   database pool, so a bad configuration leaves no connection open.
-- **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`). A manager sees only the types; each
+- **Ports** (`entities/run-ports.ts`, bundled as `RunPorts`; `git-round-port.ts` and
+  `github-conversation-port.ts` are parts of `GitPort` and `GithubPort`). A manager sees only the types; each
   adapter owns its own timeout.
 
-| Port                   | Does                                                                                                                                   | Adapter                                                                                                                                        |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WorkspacePort`        | `<instance id>/run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/` | `workspace-adapter.ts`                                                                                                                         |
-| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                                     | `sandbox-adapter.ts`                                                                                                                           |
-| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates        | `adapters/git/`: `git-adapter.ts`, `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`                 |
-| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review                    | `adapters/github/`: `github-app-adapter.ts`, `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts`        |
-| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                       | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                            |
-| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                            | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                                |
-| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                                  | `adapters/docker/`: `mount-check-adapter.ts`                                                                                                   |
-| `RunLogPort`           | open the redacting run log                                                                                                             | `run-log-adapter.ts`                                                                                                                           |
-| `RunTracingPort`       | a new trace id (null when off), one `ClaimTrace` per claim, a bounded shutdown flush                                                   | `adapters/tracing/`: `langfuse-tracing-adapter.ts`, `otel-run-tracing.ts`, `claim-trace.ts`, `trace-attributes.ts`, or `no-tracing-adapter.ts` |
+| Port                   | Does                                                                                                                                   | Adapter                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `WorkspacePort`        | `<instance id>/run-<id>/` under `FACTORY_WORKSPACES_DIR`: `run.log` and, per claim, `claim-<n>/{base,session,checks,publish,control}/` | `workspace-adapter.ts`                                                                                                                                                               |
+| `SandboxPort`          | `runCheck` (in the check checkout) and `exportPatch` (of the session checkout), one container each                                     | `sandbox-adapter.ts`                                                                                                                                                                 |
+| `GitPort`              | clone, branch, head, local clone, apply a patch to the index, commit a tree, fetch a branch tip, push without force, path gates        | `adapters/git/`: `git-adapter.ts`, `git-round-operations.ts` (merge base, diff), `git-checkout-operations.ts`, `git-remote-operations.ts`, `git-runner.ts`, `git-patch-*.ts`         |
+| `GithubPort`           | installation token, default branch, bot identity, the issue, find, open and update (or reopen) a PR, request review                    | `adapters/github/`: `github-app-adapter.ts`, `github-conversation.ts` (comments, review), `github-pull-requests.ts`, `github-app-jwt.ts`, `github-request.ts`, `github-repo-slug.ts` |
+| `ModelAccessPort`      | open a run's model session (env, secrets, billing); close it for the run's usage                                                       | `adapters/model/`: `model-access-adapter.ts`, over `model-proxy.ts`                                                                                                                  |
+| `ContainerJanitorPort` | list this instance's labelled containers; remove named ones                                                                            | `adapters/docker/`: `docker-janitor-adapter.ts`                                                                                                                                      |
+| `MountCheckPort`       | at start, prove the Docker VM sees `FACTORY_WORKSPACES_DIR` through the agent's mount                                                  | `adapters/docker/`: `mount-check-adapter.ts`                                                                                                                                         |
+| `RunLogPort`           | open the redacting run log                                                                                                             | `run-log-adapter.ts`                                                                                                                                                                 |
+| `RunTracingPort`       | a new trace id (null when off), one `ClaimTrace` per claim, a bounded shutdown flush                                                   | `adapters/tracing/`: `langfuse-tracing-adapter.ts`, `otel-run-tracing.ts`, `claim-trace.ts`, `trace-attributes.ts`, or `no-tracing-adapter.ts`                                       |
 
 Both the agent and the sandbox start containers through `RunContainer`
 (`entities/container-runner.ts`, implemented by `adapters/docker/docker-adapter.ts`), and every container they
@@ -507,6 +573,8 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
      `GIT_CONFIG_KEY_0`, `GIT_CONFIG_VALUE_0`, git 2.31 or later), never its argv, where `ps`
      would show it. The commit `base/` is at is the base commit. Record the branch
      `factory/issue-<n>`: it has no run id, because every run of the issue uses the same branch.
+     Then fetch the comments, and for a review run set up the round
+     ([Request changes](#request-changes)).
   5. Run the session loop (the next bullet). It starts at the number the claim already
      counted. Each session runs the agent in its container, between opening the run's model
      session and saving its usage ([The model-access seam](#the-model-access-seam)), with stream
@@ -571,7 +639,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
 - **Container limits.** Agent, check, export and gate containers run with every capability dropped,
   `no-new-privileges`, a read-only root (writable and executable: the workspace and `/tmp`; writable: `/home/node`), 512
   processes, 4 GiB of memory with no extra swap and 2 CPUs.
-- **The agent container.** `docker run --rm --user 1000:1000 --network <run network>` with the
+- **The agent container.** `docker run --rm --interactive --user 1000:1000 --network <run network>` with the
   session checkout mounted at `/workspace` and the claim's control directory read-only at
   `/run/factory`. PID 1 is
   `agent-watchdog` ([Watchdog and alive counter](#watchdog-and-alive-counter)); under it runs
@@ -583,8 +651,10 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   traffic, and `ANTHROPIC_MODEL` when `FACTORY_AGENT_MODEL` is set. The real model key never enters
   the container. The values reach docker through the CLI's environment; only the names are in the
   arguments. The
-  prompt is the issue title (cut to 500 characters) and body (20,000) between `untrusted_issue`
-  delimiters, and after the first session the session's brief (see the session loop). A session is
+  prompt goes to `claude -p` on stdin (Linux caps one argument at 131,072 bytes); the watchdog
+  passes its stdin on. It is the issue title (cut to 500 characters) and body (20,000) between `untrusted_issue`
+  delimiters, after the first session the session's brief (see the session loop), and the comments
+  ([Request changes](#request-changes)). A session is
   bounded by `AGENT_TIMEOUT_MS` (30 minutes), and in the container by the watchdog's hard limit,
   two minutes past it. `claude-stream-parser.ts` turns
   `Read`, `Glob` and `Grep` calls into `file_inspected` steps and `Edit` and `Write` into
@@ -603,7 +673,7 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   allowed) fails like any other.
 - **The patch and the two gates.** The export container runs
   `git add -A && git diff --cached --binary <base>` in the session checkout and prints the result
-  as base64 (capped at `EXPORT_PATCH_MAX_BYTES`, 32 MiB). An empty patch ends the session "The
+  as base64 (capped at `EXPORT_PATCH_MAX_BYTES`, 32 MiB). An empty patch (on a review run, also the reviewed tree) ends the session "The
   agent changed nothing". Gate 1 (`git.exportPatchPaths`) over-reports paths from the patch text
   and refuses on any `.github/` one, before any check runs; gate 2 (`git.changedPaths`) lists what
   the commit really changed, between the base commit and the commit, before the push. Both end the
@@ -628,11 +698,12 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   fails "Publishing to GitHub failed": a patch that makes another tree would publish code nobody
   tested. Then:
   1. Fetch the branch's tip from GitHub. A branch that is not there has no tip. A tip that no run
-     of this ticket recorded in `runs.pushed_commits` is someone else's: the run ends "The branch
+     of this ticket recorded in `runs.pushed_commits` (on a review run: the reviewed commit, or one
+     pushed for the same review) is someone else's: the run ends "The branch
      has commits the factory didn't make", and nothing is pushed.
   2. Commit the tested tree with `git commit-tree`, as the App's bot identity, subject
      `<issue>: <title>` (72 characters at most). Its parents are the tip and the base commit, or
-     the base commit alone for a new branch. The branch's content is exactly the tested tree, the
+     the base commit alone for a new branch; a review run's commit has the tip alone. The branch's content is exactly the tested tree, the
      push fast-forwards, and the history of earlier runs stays. One case reuses the tip instead of
      making a commit: a tip this run itself recorded, whose tree is already the tested tree. An
      earlier push of this run landed and its answer never came back, so that commit is pushed
@@ -666,29 +737,35 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   of the run's cap. They end the run only when no session is left, as "Gave up after 3 agent
   sessions". The rest end the run at once:
 
-| Message                                                                     | When                                                                                                                  |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `No checks configured for this repo`                                        | the repo has no checks, before any work                                                                               |
-| `Could not clone the repository`                                            | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
-| `The agent hit its time or turn limit`                                      | the container ran out of time or turns                                                                                |
-| `The agent stopped with an error`                                           | the container exited with an error, the agent threw, or the model session could not open                              |
-| `Check "<name>" failed (exit <n>)`                                          | a check exited non-zero                                                                                               |
-| `Check "<name>" timed out`                                                  | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
-| `Check "<name>" could not run`                                              | a check's container could not start, or ended with no exit code                                                       |
-| `The agent changed nothing`                                                 | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
-| `The agent changed files under .github/`                                    | gate 1 or gate 2                                                                                                      |
-| `The agent changed a protected file`                                        | gate 1 or gate 2, on a path listed in `.github/factory-protected-paths`                                               |
-| `Publishing to GitHub failed`                                               | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
-| `Gave up after 3 agent sessions`                                            | the last session ended in a failure with none left, or the sweep found a run with none left                           |
-| `The branch has commits the factory didn't make`                            | the branch's tip is not one a run of this ticket recorded                                                             |
-| `The issue is closed on GitHub`                                             | the issue was closed before the run started a session                                                                 |
-| `The worker stopped before the run finished`                                | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
-| `Stopped by the operator`                                                   | the worker was signalled ([Signals](#signals))                                                                        |
-| `The run reached its $<cap> spending limit`                                 | the last session spent what was left of the run's cap; `<cap>` has two decimals                                       |
-| `Too little of the run's $<cap> spending limit is left for another session` | the reserve found less than a session needs (the cap may not be spent); `<cap>` has two decimals                      |
-| `The repository's monthly budget is used up`                                | the repo's budget could not fund a session, or the proxy refused a call the repo's budget limited                     |
-| `The agent's model has no price, so its cost can't be counted`              | the proxy refused a call to a model the price table does not list                                                     |
-| `The session reached its share of the run's spending limit`                 | the proxy refused a call of a session that was not the last; it ends the session, not the run (it keeps the patch)    |
+| Message                                                                                             | When                                                                                                                  |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `No checks configured for this repo`                                                                | the repo has no checks, before any work                                                                               |
+| `Could not clone the repository`                                                                    | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
+| `The agent hit its time or turn limit`                                                              | the container ran out of time or turns                                                                                |
+| `The agent stopped with an error`                                                                   | the container exited with an error, the agent threw, or the model session could not open                              |
+| `Check "<name>" failed (exit <n>)`                                                                  | a check exited non-zero                                                                                               |
+| `Check "<name>" timed out`                                                                          | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
+| `Check "<name>" could not run`                                                                      | a check's container could not start, or ended with no exit code                                                       |
+| `The agent changed nothing`                                                                         | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
+| `The agent changed files under .github/`                                                            | gate 1 or gate 2                                                                                                      |
+| `The agent changed a protected file`                                                                | gate 1 or gate 2, on a path listed in `.github/factory-protected-paths`                                               |
+| `Publishing to GitHub failed`                                                                       | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
+| `Gave up after 3 agent sessions`                                                                    | the last session ended in a failure with none left, or the sweep found a run with none left                           |
+| `The branch has commits the factory didn't make`                                                    | the branch's tip is not one a run of this ticket recorded                                                             |
+| `The issue is closed on GitHub`                                                                     | the issue was closed before the run started a session                                                                 |
+| `The pull request has a requested-changes round. Close it to start over, or request changes on it.` | a run with no review found a review round's commit on an open pull request                                            |
+| `The branch changed after the review. Request changes again.`                                       | a review run's branch tip is not one it trusts, at prepare or publish                                                 |
+| `The pull request is no longer open`                                                                | a review run's pull request is closed, merged or gone                                                                 |
+| `The pull request already changes a protected file`                                                 | the reviewed commit changes `.github/` or a protected path                                                            |
+| `The pull request diff is too large or not plain text`                                              | the reviewed diff could not be read                                                                                   |
+| `The review is too long to pass to the agent`                                                       | the review body and line comments pass 20,000 characters                                                              |
+| `The worker stopped before the run finished`                                                        | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
+| `Stopped by the operator`                                                                           | the worker was signalled ([Signals](#signals))                                                                        |
+| `The run reached its $<cap> spending limit`                                                         | the last session spent what was left of the run's cap; `<cap>` has two decimals                                       |
+| `Too little of the run's $<cap> spending limit is left for another session`                         | the reserve found less than a session needs (the cap may not be spent); `<cap>` has two decimals                      |
+| `The repository's monthly budget is used up`                                                        | the repo's budget could not fund a session, or the proxy refused a call the repo's budget limited                     |
+| `The agent's model has no price, so its cost can't be counted`                                      | the proxy refused a call to a model the price table does not list                                                     |
+| `The session reached its share of the run's spending limit`                                         | the proxy refused a call of a session that was not the last; it ends the session, not the run (it keeps the patch)    |
 
 A passing check records `Check "<name>" passed`.
 
@@ -724,7 +801,8 @@ refusal wins:
 | `daily_limit`       | 429    | The repo reached its daily run limit                        |
 | `run_active`        | 409    | A run is already active                                     |
 
-A retry queues a new run reserved for `claude-headless`, with its own session count, writes
+A retry queues a new run reserved for `claude-headless`, with its own session count and the latest
+run's review if it had one ([Request changes](#request-changes)), writes
 `run_queued` "Run queued again from the dashboard" (actor `dashboard`, not simulated) and puts the
 ticket back to `queued`. `retryFailedTicket` takes the `source` of the request, `dashboard` (the
 route) or `telegram`, and the source picks the actor and the message ("Run queued again from
@@ -1661,7 +1739,7 @@ answered "This button is no longer available."
 
 ## Trust boundaries
 
-Issue text is written by anyone the repo's allowlist admits and read by an agent that can run shell
+Issue, comment and review text is written by people the repo's allowlist admits and read by an agent that can run shell
 commands, so the design assumes the agent's output is hostile.
 
 - **The agent holds one credential, and it is worthless outside its run.** It gets a per-run
@@ -1726,7 +1804,8 @@ commands, so the design assumes the agent's output is hostile.
   fails it when it has no session left, and does not touch the workspace.
 - **A git timeout reads `git <subcommand> failed: SIGKILL`** in the log, and killing git does not
   kill the processes it started.
-- **A foreign commit on the branch stops the issue.** A run that finds a commit on
+- **A foreign commit on the branch stops the issue**, except the exact commit a review looked at
+  ([Request changes](#request-changes)). A run that finds a commit on
   `factory/issue-<n>` that no run of the ticket recorded ends "The branch has commits the factory
   didn't make" and pushes nothing; nothing in the factory clears that, so the commit has to be
   removed or the branch deleted by hand first.
@@ -1765,6 +1844,7 @@ type CodingAgent = {
   workTicket: (input: {
     ticket;
     brief: SessionBrief; // why this session starts: first, restart, retry or repair
+    conversation: RunConversation; // comments, and the review on a review run
     workspacePath: string | null; // the session checkout
     signal: AbortSignal;
     runId: number;

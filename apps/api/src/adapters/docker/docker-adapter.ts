@@ -24,7 +24,7 @@ const superviseChild = ({
     const { name, env, timeoutMs, signal, onLine } = input;
     const child = spawn(dockerBinary, runArguments(input), {
       env: { ...process.env, ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     const stopped = { timedOut: false, aborted: false };
     const stdout = createLineSplitter({ onLine: ({ line }) => onLine({ stream: 'stdout', line }) });
@@ -80,6 +80,9 @@ const superviseChild = ({
     }, timeoutMs);
 
     signal.addEventListener('abort', onAbort, { once: true });
+    // A docker that exits without reading breaks the pipe; its exit code tells what happened.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(input.stdin);
     child.stdout.on('data', (chunk: Buffer) => {
       if (!settled) {
         stdout.push({ chunk });

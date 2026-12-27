@@ -1,5 +1,6 @@
 import { buildAgentPrompt } from '../../src/adapters/agent-prompt.ts';
 import type { SessionBrief } from '../../src/entities/coding-agent.ts';
+import { EMPTY_CONVERSATION, type RunConversation } from '../../src/entities/run-conversation.ts';
 import type { Ticket } from '../../src/entities/ticket.ts';
 
 export const ticketWith = ({ title, body }: { title: string; body: string | null }): Ticket => ({
@@ -33,12 +34,18 @@ export const promptFor = ({
   title = 'Fix mapLimit',
   body = 'It loses order.',
   brief = sessionBrief(),
-}: { title?: string; body?: string | null; brief?: SessionBrief } = {}): string =>
-  buildAgentPrompt({ ticket: ticketWith({ title, body }), brief });
+  conversation = EMPTY_CONVERSATION,
+}: {
+  title?: string;
+  body?: string | null;
+  brief?: SessionBrief;
+  conversation?: RunConversation;
+} = {}): string => buildAgentPrompt({ ticket: ticketWith({ title, body }), brief, conversation });
 
 // Any spelling a reader could take for a delimiter, whatever the case or the spaces around the
 // slash. Only the template's own pairs may remain in a prompt.
-export const DELIMITER_LOOKALIKE = /<\s*\/?\s*untrusted_(?:issue|check_output)/gi;
+export const DELIMITER_LOOKALIKE =
+  /<\s*\/?\s*untrusted_(?:issue_comments|issue|check_output|review|pull_request_comments)/gi;
 
 export const lookalikesIn = ({ text }: { text: string }): number =>
   [...text.matchAll(DELIMITER_LOOKALIKE)].length;

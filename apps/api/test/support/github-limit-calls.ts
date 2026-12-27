@@ -22,6 +22,9 @@ export const REPLIES = {
   'PATCH /repos/acme/widgets/pulls/3': { body: {} },
   'GET /repos/acme/widgets/issues/3': { body: { title: 'x', body: null, state: 'open' } },
   'GET /repos/acme/widgets/pulls/3': { body: { state: 'open', mergeable: true } },
+  'GET /repos/acme/widgets/issues/3/comments': { body: [] },
+  'GET /repos/acme/widgets/pulls/3/reviews/5': { body: { body: null } },
+  'GET /repos/acme/widgets/pulls/3/comments': { body: [] },
 };
 
 // Every method that takes limits and makes one request, each calling its own route. botIdentity
@@ -75,6 +78,24 @@ export const CALLS: Record<
       token: INSTALLATION_TOKEN,
       repo: REPO,
       number: 3,
+      ...limits,
+    }),
+  fetchIssueComments: ({ app, limits }) =>
+    app.fetchIssueComments({ token: INSTALLATION_TOKEN, repo: REPO, number: 3, ...limits }),
+  fetchReviewBody: ({ app, limits }) =>
+    app.fetchReviewBody({
+      token: INSTALLATION_TOKEN,
+      repo: REPO,
+      number: 3,
+      reviewId: 5,
+      ...limits,
+    }),
+  fetchReviewLineComments: ({ app, limits }) =>
+    app.fetchReviewLineComments({
+      token: INSTALLATION_TOKEN,
+      repo: REPO,
+      number: 3,
+      reviewId: 5,
       ...limits,
     }),
 };

@@ -2,16 +2,25 @@ import { parseProtectedPaths, PROTECTED_PATHS_FILE } from '../../../entities/git
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
-import { halted, proceed, settle, type Prepared, type RunContext, type Step } from './context.ts';
+import { fetchConversation } from './conversation.ts';
+import {
+  halted,
+  proceed,
+  settle,
+  type BaseClone,
+  type Prepared,
+  type RunContext,
+  type Step,
+} from './context.ts';
 import { refreshIssue } from './issue-refresh.ts';
+import { prepareFreshStart } from './prepare-fresh.ts';
+import { prepareReviewRound } from './prepare-review.ts';
 import { couldNotClone } from './records.ts';
 import { cloneUrl, repoSlug } from './repo-address.ts';
 import * as runManager from '../../run-manager.ts';
 
 // What a claim has ready for its sessions, and the ticket as the issue reads now.
 export type PreparedClaim = { prepared: Prepared; ticket: Ticket };
-
-type BaseClone = Pick<Prepared, 'baseCommit' | 'defaultBranch' | 'branch' | 'protectedPaths'>;
 
 // One branch per issue, so a later claim or retry of the same issue publishes to the same one.
 const branchName = ({ ctx }: { ctx: RunContext }): string =>
@@ -74,7 +83,31 @@ const cloneBase = async ({
   });
   const protectedPaths = parseProtectedPaths({ text: protectedList ?? '' });
 
-  return { baseCommit, defaultBranch, branch, protectedPaths };
+  return { baseClonePath, baseCommit, defaultBranch, branch, protectedPaths };
+};
+
+type Start = Pick<Prepared, 'baseCommit' | 'startingPatch' | 'reviewedTree' | 'conversation'>;
+
+// A first run starts from the default branch's head; a review run from the reviewed code.
+const startingPoint = async ({
+  ctx,
+  token,
+  cloned,
+}: {
+  ctx: RunContext;
+  token: string;
+  cloned: BaseClone;
+}): Promise<Step<Start>> => {
+  const conversation = await fetchConversation({ ctx, token });
+
+  if (!conversation.ok) {
+    return conversation;
+  }
+
+  const prepareStart = ctx.claim.run.review ? prepareReviewRound : prepareFreshStart;
+  const round = await prepareStart({ ctx, token, cloned });
+
+  return round.ok ? proceed({ ...round.value, conversation: conversation.value }) : round;
 };
 
 // The run's workspace and branch are recorded under the fence before anything is cloned into
@@ -134,16 +167,22 @@ export const prepareRun = async ({
     return lost();
   }
 
-  const { baseClonePath, checkCheckoutPath, publishPath, controlPath } = workspace;
+  const start = await startingPoint({ ctx, token, cloned: cloned.value });
+
+  if (!start.ok) {
+    return start;
+  }
+
+  const { checkCheckoutPath, publishPath, controlPath } = workspace;
 
   return proceed({
     prepared: {
-      baseClonePath,
       sessionCheckoutPath,
       checkCheckoutPath,
       publishPath,
       controlPath,
       ...cloned.value,
+      ...start.value,
     },
     ticket: refreshed.value,
   });

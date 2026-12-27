@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 
 import { HEADLESS_AGENT_NAME } from '../../src/entities/coding-agent.ts';
+import { EMPTY_CONVERSATION } from '../../src/entities/run-conversation.ts';
 import { NO_CLAIM_TRACE } from '../../src/entities/run-tracing.ts';
 import { NO_GATE } from '../../src/managers/github/run-pipeline/gate-guard.ts';
 import type {
@@ -68,6 +69,9 @@ export const preparedFor = ({ claim }: { claim: ClaimedRun }): Prepared => ({
   defaultBranch: DEFAULT_BRANCH,
   branch: BRANCH,
   protectedPaths: [],
+  startingPatch: null,
+  reviewedTree: null,
+  conversation: EMPTY_CONVERSATION,
 });
 
 // What the pipeline hands the publish step, for a test that calls it without the rest.

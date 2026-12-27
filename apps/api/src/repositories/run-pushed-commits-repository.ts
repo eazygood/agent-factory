@@ -38,3 +38,36 @@ export const findPushedCommitsForTicket = async ({
 
   return rows.flatMap(({ pushed_commits: pushedCommits }) => pushedCommits);
 };
+
+// The runs that answered any review of the ticket.
+export const findPushedCommitsForReviews = async ({
+  db,
+  ticketId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+}): Promise<string[]> => {
+  const rows = await db(DbTables.Runs)
+    .where({ ticket_id: ticketId })
+    .whereNotNull('review_id')
+    .select<{ pushed_commits: string[] }[]>('pushed_commits');
+
+  return rows.flatMap(({ pushed_commits: pushedCommits }) => pushedCommits);
+};
+
+// Only the runs that answered this review, so what was pushed for it is told apart from the rest.
+export const findPushedCommitsForReview = async ({
+  db,
+  ticketId,
+  reviewId,
+}: {
+  db: DbExecutor;
+  ticketId: number;
+  reviewId: number;
+}): Promise<string[]> => {
+  const rows = await db(DbTables.Runs)
+    .where({ ticket_id: ticketId, review_id: reviewId })
+    .select<{ pushed_commits: string[] }[]>('pushed_commits');
+
+  return rows.flatMap(({ pushed_commits: pushedCommits }) => pushedCommits);
+};

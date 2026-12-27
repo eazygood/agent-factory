@@ -23,7 +23,7 @@ export const REDACTED_PLACEHOLDER = '[REDACTED]';
 // Owner-only: the log can still hold fragments of agent output that no secret list recognised.
 export const RUN_LOG_FILE_MODE = 0o600;
 
-export const AGENT_IMAGE = 'agent-factory-agent:2';
+export const AGENT_IMAGE = 'agent-factory-agent:3';
 // A runaway or forking process stops at these, not at the host's own limits.
 export const CONTAINER_PIDS_LIMIT = 512;
 export const CONTAINER_MEMORY = '4g';
@@ -67,3 +67,6 @@ export const GIT_LOCAL_TIMEOUT_MS = 60_000;
 
 export const EXPORT_PATCH_TIMEOUT_MS = 120_000;
 export const EXPORT_PATCH_MAX_BYTES = 33_554_432;
+
+// The most one source of comment text may add to the prompt.
+export const CONVERSATION_SOURCE_MAX_LENGTH = 20_000;

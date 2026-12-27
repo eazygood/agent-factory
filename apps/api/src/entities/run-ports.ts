@@ -1,4 +1,6 @@
 import type { ContainerJanitorPort } from './container-janitor-port.ts';
+import type { GitRoundPort } from './git-round-port.ts';
+import type { GithubConversationPort } from './github-conversation-port.ts';
 import type { SessionClosed } from './model-session.ts';
 import type { ModelUsage } from './model-usage.ts';
 import type { RunLog } from './run-log.ts';
@@ -40,7 +42,7 @@ export type SandboxPort = {
 
 export type CommitAuthor = { name: string; email: string };
 
-export type GitPort = {
+export type GitPort = GitRoundPort & {
   cloneBranch: (
     input: { url: string; branch: string; dir: string; token: string } & CallLimits,
   ) => Promise<void>;
@@ -105,7 +107,7 @@ export type PullRequestMergeStatus = 'conflicting' | 'mergeable' | 'unknown' | '
 
 export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
 
-export type GithubPort = {
+export type GithubPort = GithubConversationPort & {
   mintInstallationToken: (
     input: { installationId: number; repo: string } & CallLimits,
   ) => Promise<string>;

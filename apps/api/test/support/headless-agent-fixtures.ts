@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { onTestFinished, vi } from 'vitest';
 
+import { EMPTY_CONVERSATION, type RunConversation } from '../../src/entities/run-conversation.ts';
 import { createHeadlessAgent } from '../../src/adapters/headless-agent-adapter.ts';
 import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
 import type { AgentStep, SessionBrief } from '../../src/entities/coding-agent.ts';
@@ -111,6 +112,7 @@ type StartInput = {
   signal?: AbortSignal;
   isolation?: RunIsolation;
   brief?: SessionBrief;
+  conversation?: RunConversation;
 };
 
 // Starts the agent and hands back its pending result, for tests that expect it to reject.
@@ -122,6 +124,7 @@ export const startAgent = ({
   signal = new AbortController().signal,
   isolation = { network: AGENT_NETWORK, env: { ANTHROPIC_API_KEY: API_KEY } },
   brief = FIRST_SESSION_BRIEF,
+  conversation = EMPTY_CONVERSATION,
 }: StartInput) => {
   const runContainer = scriptedContainer(container);
   const written: string[] = [];
@@ -131,6 +134,7 @@ export const startAgent = ({
     brief,
     workspacePath,
     signal,
+    conversation,
     runId: RUN_ID,
     isolation,
     controlPath,

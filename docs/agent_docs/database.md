@@ -53,6 +53,8 @@ erDiagram
         varchar agent "set at intake for a reserved run, else at claim"
         varchar branch "nullable"
         int pull_request_number "nullable"
+        bigint review_id "nullable, the review a run answers"
+        text reviewed_commit "nullable, set with review_id"
         text pull_request_url "nullable"
         text workspace_path "nullable"
         text log_path "nullable"
@@ -163,7 +165,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Twelve migrations build the schema:
+Fourteen migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -202,6 +204,9 @@ Twelve migrations build the schema:
   lock on the run, so refusals that arrive together cannot pass the cap.
 - `apps/api/migrations/20261222000003_host_event_types.ts` widens the `events.type` check with
   `host_refused` and `host_decided`. Its `down` refuses while any event of those types exists.
+- `apps/api/migrations/20261226000001_request_changes.ts` adds the nullable `runs.review_id`
+  (`bigint`) and `runs.reviewed_commit` (`text`) for [Request changes](architecture.md#request-changes),
+  with a `CHECK` that both are set or both null. It needs no backfill and adds no event type.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -240,6 +245,7 @@ contract reads it.
 | `repos_currency_supported`, `runs_currency_supported` `CHECK` in `USD`                                                                           | A currency the price table and the formatters do not know would be summed and shown as dollars. Supporting another is a migration that widens these checks, an entry in `PRICE_CURRENCY`'s table and one in the web's `MONEY_FORMATS`; until then the database refuses it. |
 | `runs_budget_reservation_complete` `CHECK`                                                                                                       | The reservation's amount, month and limit are all null or all set, so a half-open reservation, which a settle could not release against the right month, cannot be stored.                                                                                                 |
 | `runs_trace_id_format` `CHECK` on `trace_id`                                                                                                     | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).                                                          |
+| `runs_review_complete` `CHECK`                                                                                                                   | A review run needs both the review and the commit it looked at; half of the pair cannot be stored.                                                                                                                                                                         |
 | `telegram_updates.update_id` primary key                                                                                                         | Telegram can deliver an update twice. The insert's `ON CONFLICT DO NOTHING` says whether this is the first time; no code reads first, so the bot handles an update at most once even if two reads race.                                                                    |
 | `telegram_drafts.status` `CHECK` in `pending`, `creating`, `created`, `cancelled`                                                                | The four states of one draft. Each move is a conditional `UPDATE ... WHERE status = <from>`, so of several presses racing for the same move one gets the row back. See [Telegram tables](#telegram-tables).                                                                |
 | `telegram_drafts.build_started_at`                                                                                                               | Marks that Start build was pressed. One conditional update sets it, so a second press cannot add the label twice; a refused label clears it so the owner can press again.                                                                                                  |

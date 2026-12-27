@@ -9,7 +9,9 @@ import type {
   GithubWebhookOf,
   WebhookOutcome,
 } from '../../entities/github-webhook.ts';
+import type { RunReview } from '../../entities/run.ts';
 import type { Ticket } from '../../entities/ticket.ts';
+import { findCarriedReview } from '../carried-review.ts';
 import * as runManager from '../run-manager.ts';
 import * as ticketManager from '../ticket-manager.ts';
 import * as timelineManager from '../timeline-manager.ts';
@@ -87,8 +89,21 @@ const recordIgnored = async ({
   return 'handled';
 };
 
-const queueRun = ({ trigger, ticketId }: { trigger: Trigger; ticketId: number }) =>
-  runManager.createOneIfNoneActive({ db: trigger.db, ticketId, agent: HEADLESS_AGENT_NAME });
+const queueRun = ({
+  trigger,
+  ticketId,
+  review,
+}: {
+  trigger: Trigger;
+  ticketId: number;
+  review?: RunReview | null;
+}) =>
+  runManager.createOneIfNoneActive({
+    db: trigger.db,
+    ticketId,
+    agent: HEADLESS_AGENT_NAME,
+    review,
+  });
 
 const queueNewTicket = async ({
   trigger,
@@ -140,7 +155,8 @@ const handleExisting = async ({ trigger }: { trigger: Trigger }): Promise<Webhoo
     return recordIgnored({ trigger, ticketId: ticket.id, reason });
   }
 
-  const run = await queueRun({ trigger, ticketId: ticket.id });
+  const review = await findCarriedReview({ db, ticketId: ticket.id });
+  const run = await queueRun({ trigger, ticketId: ticket.id, review });
 
   if (!run) {
     return recordIgnored({ trigger, ticketId: ticket.id, reason: ACTIVE_RUN_REASON });

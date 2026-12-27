@@ -15,6 +15,10 @@ const env = Object.fromEntries(
 
 fs.appendFileSync(stateFile('calls.jsonl'), `${JSON.stringify({ command, args, env })}\n`);
 
+if (config.recordStdin) {
+  fs.writeFileSync(stateFile('stdin'), fs.readFileSync(0));
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const write = ({ stream, text }) => new Promise((resolve) => process[stream].write(text, resolve));
 

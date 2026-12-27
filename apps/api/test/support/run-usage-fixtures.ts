@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 
+import { EMPTY_CONVERSATION } from '../../src/entities/run-conversation.ts';
 import {
   FIRST_SESSION_BRIEF,
   type CodingAgent,
@@ -110,6 +111,9 @@ export const prepared = ({ runId }: { runId: number }): Prepared => {
     defaultBranch: DEFAULT_BRANCH,
     branch: 'factory/issue-12',
     protectedPaths: [],
+    startingPatch: null,
+    reviewedTree: null,
+    conversation: EMPTY_CONVERSATION,
   };
 };
 

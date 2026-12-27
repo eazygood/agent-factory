@@ -1,7 +1,7 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import * as runManager from '../../run-manager.ts';
 import { commitSubject } from './commit.ts';
-import { settle } from './context.ts';
+import { settle, type Prepared, type RunContext } from './context.ts';
 import {
   publishDone,
   publishEnded,
@@ -10,8 +10,19 @@ import {
 } from './publish-attempt.ts';
 import { checkChangedPaths } from './publish-changed-paths.ts';
 import { checkoutPatchedTree, type PublishTarget } from './publish-clone.ts';
+import { findReviewTips } from './prepare-review.ts';
 import { endRun } from './records.ts';
 import type { TestedChange } from './agent-session.ts';
+
+// A review run builds only on the commit its review looked at, or on what was pushed for that
+// review. Any other run builds on anything the factory pushed for the ticket.
+const trustedTips = ({ ctx }: { ctx: RunContext }): Promise<string[]> => {
+  const { review } = ctx.claim.run;
+
+  return review
+    ? findReviewTips({ ctx, review })
+    : runManager.findPushedCommitsForTicket({ db: ctx.db, ticketId: ctx.claim.ticket.id });
+};
 
 // Every commit the factory pushes is recorded first, so a tip that no run of this ticket recorded
 // came from someone else, and the factory never builds on it or pushes over it. The recorded
@@ -40,19 +51,21 @@ const findTrustedBranchTip = async ({
 
   const tip = fetched.value;
 
-  if (tip === null) {
+  const { review } = ctx.claim.run;
+
+  // A review run's branch was there when it started, so a missing one has moved too.
+  if (tip === null && !review) {
     return publishDone(null);
   }
 
-  const recorded = await runManager.findPushedCommitsForTicket({
-    db: ctx.db,
-    ticketId: ctx.claim.ticket.id,
-  });
+  const trusted = await trustedTips({ ctx });
 
-  if (!recorded.includes(tip)) {
-    ctx.runLog.write(`Refused: ${prepared.branch} is at ${tip}, which the factory did not make`);
+  if (tip === null || !trusted.includes(tip)) {
+    const message = review ? RUN_FAILURES.reviewBranchMoved : RUN_FAILURES.foreignCommits;
 
-    return publishEnded(await endRun({ ctx, message: RUN_FAILURES.foreignCommits }));
+    ctx.runLog.write(`Refused: ${prepared.branch} is at ${tip ?? 'no commit'}, not a trusted tip`);
+
+    return publishEnded(await endRun({ ctx, message }));
   }
 
   return publishDone(tip);
@@ -84,8 +97,24 @@ const reusableTip = async ({
   return tree === change.testedTree ? tip : null;
 };
 
-// The tested tree on top of the branch's tip, with the base the tree was tested on as the second
-// parent, so a push of it fast-forwards and the history says what the tree was cut from.
+// The tip first, so a push fast-forwards. A first run adds the base the tree was tested on, so the
+// history says what it was cut from; a review round's commit follows the branch alone.
+const parentsOf = ({
+  ctx,
+  prepared,
+  tip,
+}: {
+  ctx: RunContext;
+  prepared: Prepared;
+  tip: string | null;
+}): string[] => {
+  if (tip === null) {
+    return [prepared.baseCommit];
+  }
+
+  return ctx.claim.run.review ? [tip] : [tip, prepared.baseCommit];
+};
+
 const commitTestedTree = async ({
   ctx,
   prepared,
@@ -95,7 +124,7 @@ const commitTestedTree = async ({
   ctx.ports.git.createCommitFromTree({
     dir: prepared.publishPath,
     tree: change.testedTree,
-    parents: tip === null ? [prepared.baseCommit] : [tip, prepared.baseCommit],
+    parents: parentsOf({ ctx, prepared, tip }),
     message: commitSubject({ ctx }),
     author: await ctx.ports.github.botIdentity(ctx.limits),
     ...ctx.limits,

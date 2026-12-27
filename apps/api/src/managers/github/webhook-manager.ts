@@ -10,6 +10,7 @@ import type { Logger } from '../../types.ts';
 import * as deliveryManager from '../delivery-manager.ts';
 import * as installationManager from './installation-manager.ts';
 import * as outcomeManager from './outcome-manager.ts';
+import * as reviewTriggerManager from './review-trigger-manager.ts';
 import * as triggerManager from './trigger-manager.ts';
 
 // Every line a delivery logs names the delivery, so a refusal can be matched to GitHub's own
@@ -58,6 +59,8 @@ const dispatch = async ({
       });
     case 'pull_request_closed':
       return outcomeManager.recordPullRequestClosed({ db, delivery, webhook });
+    case 'pull_request_review':
+      return reviewTriggerManager.queueReviewRound({ db, log: deliveryLog, delivery, webhook });
     case 'ping':
     case 'ignored':
       return 'ignored';

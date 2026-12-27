@@ -4,7 +4,8 @@ const OWN_REPOSITORY_BY_MANAGER = {
   'apps/api/src/managers/repo-manager.ts': 'repo-(budget-)?repository\\.ts$',
   'apps/api/src/managers/ticket-manager.ts': 'ticket-repository\\.ts$',
   'apps/api/src/managers/run-manager.ts': 'run-(claim-|lease-)?repository\\.ts$',
-  // Four parts of run-manager, split out to keep each file under the line limit.
+  // Five parts of run-manager, split out to keep each file under the line limit.
+  'apps/api/src/managers/run-manager-queue.ts': 'run-repository\\.ts$',
   'apps/api/src/managers/run-manager-usage.ts': 'run-usage-repository\\.ts$',
   'apps/api/src/managers/run-manager-commits.ts': 'run-pushed-commits-repository\\.ts$',
   'apps/api/src/managers/run-manager-budget.ts': 'run-budget-repository\\.ts$',

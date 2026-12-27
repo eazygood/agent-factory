@@ -34,7 +34,7 @@ describe('createHeadlessAgent container call', () => {
       timeoutMs: AGENT_TIMEOUT_MS,
     });
     expect(input?.signal).toBe(controller.signal);
-    expect(AGENT_IMAGE).toBe('agent-factory-agent:2');
+    expect(AGENT_IMAGE).toBe('agent-factory-agent:3');
     expect(AGENT_TIMEOUT_MS).toBe(1_800_000);
   });
 
@@ -73,15 +73,15 @@ describe('createHeadlessAgent container call', () => {
     expect(nameOf({ call: first })).not.toBe(nameOf({ call: second }));
   });
 
-  it('runs claude headless as an argv array with the prompt as one item and the fixed flags', async () => {
+  it('runs claude headless as an argv array of fixed flags, the prompt on stdin', async () => {
     const { runContainer } = await runAgent({ container: {} });
     const command = runContainer.mock.calls[0]?.[0].command ?? [];
     const claude = command.slice(WATCHDOG_PREFIX.length);
 
     expect(claude.slice(0, 2)).toEqual(['claude', '-p']);
-    expect(claude[2]).toContain(ticket.title);
-    expect(claude[2]).toContain(ticket.body);
-    expect(claude.slice(3)).toEqual([
+    expect(runContainer.mock.calls[0]?.[0].stdin).toContain(ticket.title);
+    expect(runContainer.mock.calls[0]?.[0].stdin).toContain(ticket.body);
+    expect(claude.slice(2)).toEqual([
       '--output-format',
       'stream-json',
       '--verbose',

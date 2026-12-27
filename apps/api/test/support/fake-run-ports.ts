@@ -7,6 +7,7 @@ import type { IssueSnapshot, RunPorts } from '../../src/entities/run-ports.ts';
 import { fakeWorkspaceDirs } from './fake-workspace-dirs.ts';
 import { EDIT_PATCH } from './run-patch-fixtures.ts';
 import { fakeGate } from './fake-gate.ts';
+import { wrap } from './wrap-port.ts';
 
 export const BASE_COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 export const TREE_HASH = 'c0ffee0123456789abcdef0123456789abcdef01';
@@ -38,26 +39,6 @@ export type FakeRunPorts = {
   inputsOf: (name: string) => unknown[];
   namesOf: () => string[];
 };
-
-const wrap = <Port extends object>({
-  name,
-  port,
-  calls,
-}: {
-  name: string;
-  port: Port;
-  calls: PortCall[];
-}): Port =>
-  Object.fromEntries(
-    Object.entries(port).map(([method, implementation]) => [
-      method,
-      (input: unknown) => {
-        calls.push({ name: `${name}.${method}`, input });
-
-        return (implementation as (input: unknown) => unknown)(input);
-      },
-    ]),
-  ) as Port;
 
 // In-memory stand-ins that touch no disk, git, Docker or network. The patch parser is the real
 // one, a pure function, so the first `.github/` gate reads real patch text.
@@ -124,6 +105,8 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         createCommitFromTree: () => Promise.resolve(MERGE_COMMIT),
         treeOfCommit: () => Promise.resolve(TREE_HASH),
         pushCommit: () => Promise.resolve(),
+        mergeBase: () => Promise.resolve(BASE_COMMIT),
+        diffPatch: () => Promise.resolve(EDIT_PATCH),
         ...overrides.git,
       },
     }),
@@ -140,6 +123,9 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         fetchPullRequestMergeStatus: () => Promise.resolve('mergeable'),
         updatePullRequest: () => Promise.resolve(),
         fetchIssue: () => Promise.resolve(ISSUE),
+        fetchIssueComments: () => Promise.resolve([]),
+        fetchReviewBody: () => Promise.resolve(''),
+        fetchReviewLineComments: () => Promise.resolve([]),
         ...overrides.github,
       },
     }),
