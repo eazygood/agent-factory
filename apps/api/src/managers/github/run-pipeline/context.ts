@@ -52,6 +52,8 @@ export type Prepared = {
   // first session starts from it, and a session that ends on that tree changed nothing.
   startingPatch: string | null;
   reviewedTree: string | null;
+  // For a conflict run, the branch's tip as this claim merged it, and the paths that conflicted.
+  merge: { tip: string; conflictPaths: string[] } | null;
   conversation: RunConversation;
 };
 

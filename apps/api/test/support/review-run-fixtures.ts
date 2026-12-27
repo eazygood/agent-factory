@@ -73,10 +73,10 @@ export const remoteRepo = ({ sandbox }: { sandbox: GitSandbox }) => {
 
     return commit({ path: OWNER_FILE });
   };
-  const mergeMain = () => {
+  const mergeMain = (...options: string[]) => {
     run('fetch', '--quiet', 'origin');
     run('checkout', '--quiet', '-B', BRANCH, `origin/${BRANCH}`);
-    run('merge', '--quiet', '--no-edit', `origin/${BASE_BRANCH}`);
+    run('merge', '--quiet', '--no-edit', ...options, `origin/${BASE_BRANCH}`);
     run('push', '--quiet', 'origin', BRANCH);
 
     return run('rev-parse', 'HEAD');
@@ -91,7 +91,10 @@ export const remoteRepo = ({ sandbox }: { sandbox: GitSandbox }) => {
       .split('\n')
       .filter(Boolean);
 
-  return { openBranch, commit, mergeMain, deleteBranch, tip, parentsOf, changedPaths };
+  const fileAt = (id: string, path: string) =>
+    git({ cwd: sandbox.remote(), args: ['show', `${id}:${path}`] });
+
+  return { openBranch, commit, mergeMain, deleteBranch, tip, parentsOf, changedPaths, fileAt };
 };
 
 // Real git and workspace directories; the export container's work is done on the host.

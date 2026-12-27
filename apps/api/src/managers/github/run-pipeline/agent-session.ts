@@ -7,9 +7,10 @@ import type {
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { runAgentPhase } from './agent-phase.ts';
 import { runChecks, type CheckReport } from './checks.ts';
+import { findLeftoverMarkers } from './conflict-markers.ts';
 import { halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
 import { ensureGateAlive, withRefusedNote } from './gate-guard.ts';
-import { endRun } from './records.ts';
+import { couldNotClone, endRun } from './records.ts';
 import { prepareCheckCheckout, prepareSessionCheckout } from './session-checkouts.ts';
 import { stageKeptPatch, stagePatch } from './stage-patch.ts';
 
@@ -87,6 +88,17 @@ const checkPatch = async ({
   // The code exactly as reviewed is no change, though its patch on the base is not blank.
   if (tree.value === prepared.reviewedTree) {
     return sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+  }
+
+  const marked = await findLeftoverMarkers({ ctx, prepared, tree: tree.value });
+
+  if (!marked.ok) {
+    return couldNotClone({ ctx });
+  }
+
+  // Checks alone would miss a marker in a file they do not read.
+  if (marked.value) {
+    return sessionFailed({ failure: RUN_FAILURES.conflictMarkersLeft, patch });
   }
 
   const round = await runChecks({ ctx, checkoutPath: prepared.checkCheckoutPath });

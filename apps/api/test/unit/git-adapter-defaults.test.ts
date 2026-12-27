@@ -30,9 +30,11 @@ const optionsOfEveryGitRun = () =>
   vi.mocked(execFile).mock.calls.map((call) => call[2] as unknown as Options);
 
 // A git that succeeds for every call and prints something, so a call that reads the output has
-// output to read.
+// output to read: shaped as merge-tree's, an id and a stage entry, so mergeCommits goes on to grep.
 const succeedingGit = async () => {
-  const { binary } = await stubs.stub({ body: () => 'echo abc' });
+  const { binary } = await stubs.stub({
+    body: () => "printf '%040d\\000100644 0 2\\tpath\\000' 0",
+  });
 
   return createGitAdapter({ gitBinary: binary });
 };

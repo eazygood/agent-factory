@@ -2,7 +2,6 @@ import { parseProtectedPaths, PROTECTED_PATHS_FILE } from '../../../entities/git
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import type { Ticket } from '../../../entities/ticket.ts';
 import type { PreparedWorkspace } from '../../../entities/workspace-port.ts';
-import { fetchConversation } from './conversation.ts';
 import {
   halted,
   proceed,
@@ -13,10 +12,9 @@ import {
   type Step,
 } from './context.ts';
 import { refreshIssue } from './issue-refresh.ts';
-import { prepareFreshStart } from './prepare-fresh.ts';
-import { prepareReviewRound } from './prepare-review.ts';
 import { couldNotClone } from './records.ts';
 import { cloneUrl, repoSlug } from './repo-address.ts';
+import { startingPoint } from './starting-point.ts';
 import * as runManager from '../../run-manager.ts';
 
 // What a claim has ready for its sessions, and the ticket as the issue reads now.
@@ -84,30 +82,6 @@ const cloneBase = async ({
   const protectedPaths = parseProtectedPaths({ text: protectedList ?? '' });
 
   return { baseClonePath, baseCommit, defaultBranch, branch, protectedPaths };
-};
-
-type Start = Pick<Prepared, 'baseCommit' | 'startingPatch' | 'reviewedTree' | 'conversation'>;
-
-// A first run starts from the default branch's head; a review run from the reviewed code.
-const startingPoint = async ({
-  ctx,
-  token,
-  cloned,
-}: {
-  ctx: RunContext;
-  token: string;
-  cloned: BaseClone;
-}): Promise<Step<Start>> => {
-  const conversation = await fetchConversation({ ctx, token });
-
-  if (!conversation.ok) {
-    return conversation;
-  }
-
-  const prepareStart = ctx.claim.run.review ? prepareReviewRound : prepareFreshStart;
-  const round = await prepareStart({ ctx, token, cloned });
-
-  return round.ok ? proceed({ ...round.value, conversation: conversation.value }) : round;
 };
 
 // The run's workspace and branch are recorded under the fence before anything is cloned into

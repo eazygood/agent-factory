@@ -62,6 +62,8 @@ export const TicketCardSchema = z.object({
   // True while the ticket waits in review on a pull request that conflicts with the default
   // branch; the worker sets it and any move to another stage clears it.
   hasMergeConflicts: z.boolean(),
+  // Decided by the server, like retryable: the rule behind "Resolve conflicts".
+  conflictsResolvable: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 
@@ -99,3 +101,7 @@ export type RetryTicketResponse = z.infer<typeof RetryTicketResponseSchema>;
 export const StopTicketResponseSchema = z.object({ runId: z.number().int().positive() });
 
 export type StopTicketResponse = z.infer<typeof StopTicketResponseSchema>;
+
+export const ResolveConflictsResponseSchema = z.object({ runId: z.number().int().positive() });
+
+export type ResolveConflictsResponse = z.infer<typeof ResolveConflictsResponseSchema>;

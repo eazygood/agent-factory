@@ -1,16 +1,15 @@
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
-import { proceed, settle, type BaseClone, type RunContext, type Step } from './context.ts';
+import { proceed, settle, type Step } from './context.ts';
 import { couldNotClone, endRun } from './records.ts';
 import { repoSlug } from './repo-address.ts';
+import type { RoundInput, RoundStart } from './round-start.ts';
 import * as runManager from '../../run-manager.ts';
 
-type FreshInput = { ctx: RunContext; token: string; cloned: BaseClone };
-
 // Publishing builds only on commits the factory pushed, so any other tip is refused now, before a
-// session is paid for. A run without a review also commits the default branch's tree, so on an
-// open pull request whose tip a review round pushed it would drop the owner's changes. A reopen
+// session is paid for. A fresh run also commits the default branch's tree, so on an
+// open pull request whose tip a review or conflict round pushed it would drop changes. A reopen
 // reaches no webhook: ask GitHub.
-const refusalOf = async ({ ctx, token, cloned }: FreshInput): Promise<string | null> => {
+const refusalOf = async ({ ctx, token, cloned }: RoundInput): Promise<string | null> => {
   const { baseClonePath: dir, branch } = cloned;
   const tip = await ctx.ports.git.fetchRemoteBranch({ dir, branch, token, ...ctx.limits });
 
@@ -25,7 +24,7 @@ const refusalOf = async ({ ctx, token, cloned }: FreshInput): Promise<string | n
     return RUN_FAILURES.foreignCommits;
   }
 
-  if (!(await runManager.findPushedCommitsForReviews(ticket)).includes(tip)) {
+  if (!(await runManager.findPushedCommitsForRounds(ticket)).includes(tip)) {
     return null;
   }
 
@@ -40,9 +39,7 @@ const refusalOf = async ({ ctx, token, cloned }: FreshInput): Promise<string | n
   return found?.state === 'open' ? RUN_FAILURES.reviewRoundOnBranch : null;
 };
 
-export const prepareFreshStart = async (
-  input: FreshInput,
-): Promise<Step<{ baseCommit: string; startingPatch: null; reviewedTree: null }>> => {
+export const prepareFreshStart = async (input: RoundInput): Promise<Step<RoundStart>> => {
   const { ctx, cloned } = input;
   const checked = await settle({ ctx, what: 'branch check', action: () => refusalOf(input) });
 
@@ -51,6 +48,11 @@ export const prepareFreshStart = async (
   }
 
   return checked.value === null
-    ? proceed({ baseCommit: cloned.baseCommit, startingPatch: null, reviewedTree: null })
+    ? proceed({
+        baseCommit: cloned.baseCommit,
+        startingPatch: null,
+        reviewedTree: null,
+        merge: null,
+      })
     : endRun({ ctx, message: checked.value });
 };

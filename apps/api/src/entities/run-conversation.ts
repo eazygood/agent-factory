@@ -16,6 +16,12 @@ export interface RunConversation {
     lineComments: ReviewLineComment[];
     pullRequestComments: ConversationComment[];
   } | null;
+  // Null unless the run resolves conflicts; empty when the default branch merged cleanly.
+  mergeConflictPaths: string[] | null;
 }
 
-export const EMPTY_CONVERSATION: RunConversation = { issueComments: [], review: null };
+export const EMPTY_CONVERSATION: RunConversation = {
+  issueComments: [],
+  review: null,
+  mergeConflictPaths: null,
+};

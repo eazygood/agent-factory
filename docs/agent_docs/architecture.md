@@ -135,14 +135,15 @@ boundary, opens it, and hands the executor down.
   [Merge conflicts](#merge-conflicts-on-open-pull-requests)). `run-pipeline/pipeline-manager` is
   the headless run. Its helpers sit beside
   it in `managers/github/run-pipeline/`: `prepare` and `issue-refresh` (before the first
-  session), `prepare-review` and `conversation` (the review round and the comments), `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
+  session), `starting-point`, `prepare-fresh`, `prepare-review`, `prepare-conflict`, `round-start`
+  and `conversation` (where a run starts from, and the comments), `conflict-markers`, `session-loop`, `agent-session`, `session-checkouts`, `session-records`, `stage-patch`,
   `gate-guard`, `host-refusals` and `host-sync` (the gate, see [Asking for a host](#asking-for-a-host)),
   `agent-phase`, `agent-call`, `agent-access` (the proxy session and the usage writes around it),
   `session-budget` (the reserve, the settle and the budget stop), `usage-saver` and `checks` (the
   sessions), `publish` and the
-  `publish-*` files (after the last one), `records`, `records-success`, `commit`, `context`,
+  `publish-*` files (after the last one; `publish-tip` says which branch tips may be built on), `records`, `records-success`, `commit`, `context`,
   `repo-address` and `claim-tracing` (the claim's trace, see [Tracing](#tracing)).
-  `managers/carried-review.ts` is the one rule for the review a retried run takes, shared by
+  `managers/carried-round.ts` is the one rule for the review or conflict round a retried run takes, shared by
   `ticket-retry-manager` and `trigger-queue-manager`.
   `run-lease-manager` keeps the sweep's per-run decision in `run-lease-expiry`. The Telegram ones
   live in `managers/telegram/` and carry no prefix either: `update-router-manager`,
@@ -164,8 +165,8 @@ boundary, opens it, and hands the executor down.
 
 Errors bubble to the one handler in `routes/error-handlers/error-handler.ts`, which maps them to
 the `{ error: { code, message } }` envelope from `packages/contracts/src/errors.ts`. Routes never
-catch. The codes are `invalid_request` (400; 409 for a run conflict or a refused retry; 429 for a
-retry past the repo's daily run limit), `unauthorized` (401), `not_found` and `internal`.
+catch. The codes are `invalid_request` (400; 409 for a run conflict, a refused retry or a refused
+conflict run; 429 for either past the repo's daily run limit), `unauthorized` (401), `not_found` and `internal`.
 
 ---
 
@@ -478,8 +479,64 @@ sequenceDiagram
   branch has commits the factory didn't make", pull request open or closed; deleting the branch is
   the way out. Publish checks the tip again.
 - **A reopened pull request.** A run with no review is refused before any session while the pull
-  request is open and the branch tip is a commit a review round pushed, because publishing from the
-  default branch would drop the owner's changes. This is checked at prepare only.
+  request is open and the branch tip is a commit a review round or a conflict run pushed, because
+  publishing from the default branch would drop the owner's changes. This is checked at prepare only.
+
+## Resolve conflicts
+
+A conflict run merges the default branch into a factory pull request and has the agent resolve what
+git could not. Nothing starts it but `POST /api/tickets/:ticketId/resolve-conflicts` (no body, 202
+`{ runId }`, the same guard as [the retry route](#trust-boundaries)). There is no button yet.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant A as API
+    participant DB as Postgres
+    participant W as Headless worker
+    participant GH as GitHub
+
+    C->>A: POST resolve-conflicts
+    A->>DB: queued run with resolves_conflicts, ticket queued
+    W->>DB: claim
+    W->>GH: issue, comments, clone, pull request, branch tip
+    W->>W: git merge-tree of the default head and the tip
+    alt closed, unmarkable conflict, or guarded file
+        W->>DB: run failed before any agent session
+    else
+        W->>W: sessions start from the merged tree, markers checked before the checks
+        W->>GH: merge commit on the tip, pushed without force
+        W->>DB: ticket review
+    end
+```
+
+- **What queues a run** (`conflict-run-manager`, in this order). A queued or running run refuses
+  ("A run is already active"); then the ticket must be in Review with the conflict flag and a
+  latest run of the headless agent ("There is no conflict to resolve", also the board's
+  `conflictsResolvable`), the repo connected ("The repo is not connected") and under its daily run
+  limit ("The repo reached its daily run limit", 429). The rest answer 409. The unique index on
+  active runs settles two requests at once. It writes `run_queued` with a fixed message.
+- **Where the run starts** (`prepare-conflict`). The pull request must be open. Whatever is at the
+  branch tip is taken, hand-made commits included. `git merge-tree --write-tree` merges the default
+  head and that tip without a working tree; the first session starts from the default head plus the
+  diff to that tree, conflict markers included.
+- **Refused before any session:** the pull request is closed or its branch gone; a conflict markers
+  cannot show (binary, deleted or renamed, or anything but two regular files of one mode); the
+  merged result differs from the default head in `.github/` or a protected path; the diff is too
+  large or not UTF-8. A closed issue stops it as any run.
+- **A clean merge** (the default branch moved since the conflict was seen) still runs one session.
+- **The prompt** says to keep both sides' behaviour and lists the conflicting paths in an untrusted
+  block. The issue's comments are included; no review or pull request comments are.
+- **Markers** (`conflict-markers`). Before the checks, the resulting tree is searched, not the
+  patch (`.gitattributes` can turn a patch into base85). A `<<<<<<<` line naming the default head,
+  or `>>>>>>>` naming the merged tip, fails the session, as does a `=======` line in a conflicting
+  file, unless a parent has that exact line in that file. The next session starts with the patch.
+  Not caught: a separator the parent file already had, and a diff3 `|||||||` section.
+- **Publish.** The tip must still be the one merged, or a commit this run pushed; otherwise nothing
+  is pushed and the run fails. The commit's parents are the tip and the default head the run
+  started on, so a default branch that moved since can conflict again.
+- **A failed run** is repeated by "Try again" or by re-adding the label, as a conflict run, by the
+  same rule that carries a review ([Request changes](#request-changes)).
 
 ## The headless agent
 
@@ -732,40 +789,44 @@ port: `ModelAccessHost` (`start`, `stop`) is the worker's own, and no manager st
   worker that lost its lease or was told to stop does not publish. A push that landed leaves its
   commit on the branch; the next try or the next run builds on it.
 - **Failure messages.** The timeline carries only these (`entities/run-failures.ts`), and a check's
-  `<name>` comes from the repo's own configuration. Six of them end a session: the agent's limit
-  and error, an empty export, a check that failed or timed out, and a session that spent its share
+  `<name>` comes from the repo's own configuration. A conflict run also uses the review rows about a closed pull
+  request, a protected file and an unusable diff. Seven of them end a session: the agent's limit
+  and error, an empty export, leftover conflict markers, a check that failed or timed out, and a session that spent its share
   of the run's cap. They end the run only when no session is left, as "Gave up after 3 agent
   sessions". The rest end the run at once:
 
-| Message                                                                                             | When                                                                                                                  |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `No checks configured for this repo`                                                                | the repo has no checks, before any work                                                                               |
-| `Could not clone the repository`                                                                    | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
-| `The agent hit its time or turn limit`                                                              | the container ran out of time or turns                                                                                |
-| `The agent stopped with an error`                                                                   | the container exited with an error, the agent threw, or the model session could not open                              |
-| `Check "<name>" failed (exit <n>)`                                                                  | a check exited non-zero                                                                                               |
-| `Check "<name>" timed out`                                                                          | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
-| `Check "<name>" could not run`                                                                      | a check's container could not start, or ended with no exit code                                                       |
-| `The agent changed nothing`                                                                         | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
-| `The agent changed files under .github/`                                                            | gate 1 or gate 2                                                                                                      |
-| `The agent changed a protected file`                                                                | gate 1 or gate 2, on a path listed in `.github/factory-protected-paths`                                               |
-| `Publishing to GitHub failed`                                                                       | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
-| `Gave up after 3 agent sessions`                                                                    | the last session ended in a failure with none left, or the sweep found a run with none left                           |
-| `The branch has commits the factory didn't make`                                                    | the branch's tip is not one a run of this ticket recorded                                                             |
-| `The issue is closed on GitHub`                                                                     | the issue was closed before the run started a session                                                                 |
-| `The pull request has a requested-changes round. Close it to start over, or request changes on it.` | a run with no review found a review round's commit on an open pull request                                            |
-| `The branch changed after the review. Request changes again.`                                       | a review run's branch tip is not one it trusts, at prepare or publish                                                 |
-| `The pull request is no longer open`                                                                | a review run's pull request is closed, merged or gone                                                                 |
-| `The pull request already changes a protected file`                                                 | the reviewed commit changes `.github/` or a protected path                                                            |
-| `The pull request diff is too large or not plain text`                                              | the reviewed diff could not be read                                                                                   |
-| `The review is too long to pass to the agent`                                                       | the review body and line comments pass 20,000 characters                                                              |
-| `The worker stopped before the run finished`                                                        | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
-| `Stopped by the operator`                                                                           | the worker was signalled ([Signals](#signals))                                                                        |
-| `The run reached its $<cap> spending limit`                                                         | the last session spent what was left of the run's cap; `<cap>` has two decimals                                       |
-| `Too little of the run's $<cap> spending limit is left for another session`                         | the reserve found less than a session needs (the cap may not be spent); `<cap>` has two decimals                      |
-| `The repository's monthly budget is used up`                                                        | the repo's budget could not fund a session, or the proxy refused a call the repo's budget limited                     |
-| `The agent's model has no price, so its cost can't be counted`                                      | the proxy refused a call to a model the price table does not list                                                     |
-| `The session reached its share of the run's spending limit`                                         | the proxy refused a call of a session that was not the last; it ends the session, not the run (it keeps the patch)    |
+| Message                                                                                                         | When                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `No checks configured for this repo`                                                                            | the repo has no checks, before any work                                                                               |
+| `Could not clone the repository`                                                                                | workspace, token, issue fetch, default branch, clone or branch cut failed                                             |
+| `The agent hit its time or turn limit`                                                                          | the container ran out of time or turns                                                                                |
+| `The agent stopped with an error`                                                                               | the container exited with an error, the agent threw, or the model session could not open                              |
+| `Check "<name>" failed (exit <n>)`                                                                              | a check exited non-zero                                                                                               |
+| `Check "<name>" timed out`                                                                                      | a check passed `CHECK_TIMEOUT_MS`                                                                                     |
+| `Check "<name>" could not run`                                                                                  | a check's container could not start, or ended with no exit code                                                       |
+| `The agent changed nothing`                                                                                     | the exported patch is empty (ends a session), or the commit changes no path (ends the run)                            |
+| `The agent changed files under .github/`                                                                        | gate 1 or gate 2                                                                                                      |
+| `The agent changed a protected file`                                                                            | gate 1 or gate 2, on a path listed in `.github/factory-protected-paths`                                               |
+| `Publishing to GitHub failed`                                                                                   | the export failed, or the publish failed on every try (clone, tree check, commit, push, pull request, review request) |
+| `Gave up after 3 agent sessions`                                                                                | the last session ended in a failure with none left, or the sweep found a run with none left                           |
+| `The branch has commits the factory didn't make`                                                                | the branch's tip is not one a run of this ticket recorded                                                             |
+| `The issue is closed on GitHub`                                                                                 | the issue was closed before the run started a session                                                                 |
+| `The pull request has a requested-changes or conflict round. Close it to start over, or request changes on it.` | a run with no review found a round's commit on an open pull request                                                   |
+| `The branch changed after the review. Request changes again.`                                                   | a review run's branch tip is not one it trusts, at prepare or publish                                                 |
+| `The pull request is no longer open`                                                                            | a review run's pull request is closed, merged or gone                                                                 |
+| `The pull request already changes a protected file`                                                             | the reviewed commit changes `.github/` or a protected path                                                            |
+| `The pull request diff is too large or not plain text`                                                          | the reviewed diff could not be read                                                                                   |
+| `The review is too long to pass to the agent`                                                                   | the review body and line comments pass 20,000 characters                                                              |
+| `A conflict is in a binary, deleted or renamed file. Resolve it by hand.`                                       | a conflict run's merge has a conflict markers cannot show                                                             |
+| `Conflict markers were left in the code`                                                                        | a marker of the run's merge is left in the tree (ends a session)                                                      |
+| `The branch changed while conflicts were being resolved. Try again.`                                            | a conflict run's branch tip is not one it trusts, at publish                                                          |
+| `The worker stopped before the run finished`                                                                    | why a session ended, when the lease sweep found its worker gone ([Lease and sweep](#lease-and-sweep))                 |
+| `Stopped by the operator`                                                                                       | the worker was signalled ([Signals](#signals))                                                                        |
+| `The run reached its $<cap> spending limit`                                                                     | the last session spent what was left of the run's cap; `<cap>` has two decimals                                       |
+| `Too little of the run's $<cap> spending limit is left for another session`                                     | the reserve found less than a session needs (the cap may not be spent); `<cap>` has two decimals                      |
+| `The repository's monthly budget is used up`                                                                    | the repo's budget could not fund a session, or the proxy refused a call the repo's budget limited                     |
+| `The agent's model has no price, so its cost can't be counted`                                                  | the proxy refused a call to a model the price table does not list                                                     |
+| `The session reached its share of the run's spending limit`                                                     | the proxy refused a call of a session that was not the last; it ends the session, not the run (it keeps the patch)    |
 
 A passing check records `Check "<name>" passed`.
 
@@ -913,8 +974,8 @@ log was removed still offers "View log", which then answers 404.
 The factory never merges a pull request, so one it opened can fall behind `master` and start to
 conflict. The dashboard shows it: a ticket in Review whose open pull request conflicts with the
 default branch carries a **Merge conflicts** badge on its card, its table row and its ticket
-page, and the card's status line reads "The pull request has merge conflicts". It only shows
-the fact. Nothing resolves the conflict, queues a run or changes "Try again".
+page, and the card's status line reads "The pull request has merge conflicts". The check only
+shows the fact: it queues nothing. Resolving is asked for ([Resolve conflicts](#resolve-conflicts)).
 
 - **Who looks.** Only a headless worker. Its maintenance timer (`worker/headless-maintenance.ts`)
   runs `refreshMergeConflicts` every `RUN_LEASE_SWEEP_INTERVAL_MS` (60 s) and once at start, so

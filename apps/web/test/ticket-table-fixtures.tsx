@@ -22,6 +22,7 @@ const buildCard = (overrides: Partial<TicketCard>): TicketCard => ({
   retryable: false,
   stoppable: false,
   hasMergeConflicts: false,
+  conflictsResolvable: false,
   updatedAt: minutesAgo({ minutes: 1 }),
   ...overrides,
 });

@@ -71,6 +71,7 @@ export const preparedFor = ({ claim }: { claim: ClaimedRun }): Prepared => ({
   protectedPaths: [],
   startingPatch: null,
   reviewedTree: null,
+  merge: null,
   conversation: EMPTY_CONVERSATION,
 });
 
