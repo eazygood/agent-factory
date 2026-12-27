@@ -7,50 +7,11 @@ import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
-import { buildEvent, buildRun } from './run-fixtures.ts';
+import { buildRun } from './run-fixtures.ts';
+import { TICKET_ID, TIMELINE } from './timeline-fixtures.ts';
 
-const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
 const AGEING_MS = 5 * 60 * 1000;
-
-const TIMELINE: TicketTimeline = {
-  ticket: {
-    id: TICKET_ID,
-    repo: { id: 1, owner: 'demo', name: 'async-utils' },
-    issueNumber: 12,
-    title: 'Preserve input order in mapLimit',
-    stage: 'in_progress',
-    currentRun: buildRun({ workerId: 'worker-a1f3', agent: 'simulated', simulated: true }),
-    usageTotal: null,
-    retryable: false,
-    stoppable: false,
-    hasMergeConflicts: false,
-    updatedAt: '2026-11-30T07:31:06.000Z',
-  },
-  events: [
-    buildEvent({ id: 1, message: 'Ticket created from demo/async-utils#12' }),
-    buildEvent({ id: 2, type: 'run_queued', message: 'Run queued' }),
-    buildEvent({
-      id: 3,
-      type: 'duplicate_ignored',
-      message: 'Duplicate submission of demo/async-utils#12 ignored',
-    }),
-    buildEvent({
-      id: 4,
-      type: 'run_claimed',
-      actor: 'worker-a1f3',
-      message: 'Claimed by worker-a1f3',
-    }),
-    buildEvent({
-      id: 5,
-      type: 'file_inspected',
-      actor: 'worker-a1f3',
-      message: 'Inspected src/map-limit.ts',
-      simulated: true,
-    }),
-  ],
-  runs: [],
-};
 
 const TICKET_PATH = `GET /api/tickets/${TICKET_ID}`;
 
@@ -161,6 +122,32 @@ describe('TimelineScreen', () => {
     renderTimeline();
 
     expect(await screen.findByRole('alert')).toBeVisible();
+  });
+
+  it('puts the issue number and title in the tab title, and restores it on leaving', async () => {
+    document.title = 'Agent Factory';
+    stubApi({ [TICKET_PATH]: respondOk({ body: TIMELINE }) });
+    const { unmount } = renderTimeline();
+
+    await screen.findByRole('list', { name: 'Timeline' });
+    expect(document.title).toBe('#12 Preserve input order in mapLimit · Agent Factory');
+
+    unmount();
+    expect(document.title).toBe('Agent Factory');
+  });
+
+  it('keeps the plain tab title when the ticket is not found', async () => {
+    document.title = 'Agent Factory';
+    stubApi({
+      [TICKET_PATH]: respondWith({
+        status: 404,
+        body: { error: { code: 'not_found', message: 'No such ticket' } },
+      }),
+    });
+    renderTimeline();
+
+    await screen.findByRole('heading', { level: 1, name: 'Ticket not found' });
+    expect(document.title).toBe('Agent Factory');
   });
 
   it('shows when the data was updated and lets it age while polling fails', async () => {
