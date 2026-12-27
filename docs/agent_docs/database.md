@@ -40,8 +40,9 @@ erDiagram
         varchar title
         text body "nullable"
         text_array labels
-        varchar stage "queued | in_progress | review | done | failed"
+        varchar stage "queued | in_progress | review | done | failed | closed"
         boolean has_merge_conflicts "default false, true only while in review"
+        boolean issue_closed "default false, not written yet"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -166,7 +167,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Fifteen migrations build the schema:
+Sixteen migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -208,6 +209,11 @@ Fifteen migrations build the schema:
 - `apps/api/migrations/20261226000001_request_changes.ts` adds the nullable `runs.review_id`
   (`bigint`) and `runs.reviewed_commit` (`text`) for [Request changes](architecture.md#request-changes),
   with a `CHECK` that both are set or both null. It needs no backfill and adds no event type.
+- `apps/api/migrations/20261227000001_close_ticket.ts` adds `tickets.issue_closed` (`NOT NULL`,
+  default `false`, so no backfill), and widens the `tickets.stage` check with `closed` and the
+  `events.type` check with `ticket_closed` and `ticket_reopened`. No code writes any of them yet, so
+  the lists in `workflow.ts` do not have the new values. Its `down` refuses, naming the counts, while
+  a ticket is closed or an event of those types exists.
 - `apps/api/migrations/20261227000002_resolve_conflicts.ts` adds `runs.resolves_conflicts`
   (`boolean`, default `false`), with a `CHECK` that a conflict run answers no review.
 
