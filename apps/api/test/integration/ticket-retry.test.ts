@@ -14,7 +14,7 @@ import {
   readTicketStage,
   seedRetryableTicket,
 } from '../support/ticket-retry-fixtures.ts';
-import { retryTwiceAfterBothReadTheTicket } from '../support/ticket-retry-race.ts';
+import { retryTwiceWhileBothAreInFlight } from '../support/ticket-retry-race.ts';
 
 const UNKNOWN_TICKET_ID = 99_999;
 const REVIEW = { id: 2_500_000_000, commit: 'a'.repeat(40) };
@@ -128,10 +128,10 @@ describe('retryFailedTicket', () => {
   it('two retries at once queue one run', async () => {
     const { ticketId } = await seedRetryableTicket({ db });
 
-    const results = await retryTwiceAfterBothReadTheTicket({ db, ticketId });
+    const results = await retryTwiceWhileBothAreInFlight({ db, ticketId });
 
     expect(results.filter((result) => result.queued)).toHaveLength(1);
-    expect(results).toContainEqual({ queued: false, refusal: 'run_active' });
+    expect(results).toContainEqual({ queued: false, refusal: 'not_failed' });
     expect(await readRunRows({ db })).toHaveLength(2);
     expect(await countEvents({ db, type: 'run_queued' })).toBe(2);
   });

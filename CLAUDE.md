@@ -8,7 +8,7 @@ GitHub intake is in: a signed webhook turns a `factory` label into a queued tick
 `AGENT=claude-headless` a worker takes that ticket, runs Claude Code in a Docker container (its
 model calls go through the worker's own proxy, which holds the key and meters usage), runs the
 repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket to
-Done or Failed. A failed check or a failed agent session starts another agent session, up to 3 per
+Done or Failed. Closing a failed ticket's GitHub issue moves it to Closed, off the board. A failed check or a failed agent session starts another agent session, up to 3 per
 run across claims. An issue keeps one branch and one pull request, and "Try again" on the dashboard
 queues a failed ticket onto them. Submitting a review with "Request changes" on that pull request
 sends the ticket back to the agent, which builds on the pull request's current code and also reads the

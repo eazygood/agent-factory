@@ -115,7 +115,7 @@ describe('workClaimedHeadlessRun: preparing a claim', () => {
 
       expect(run?.status).toBe('failed');
       expect(finishedMessages({ events })).toEqual([RUN_FAILURES.issueClosed]);
-      expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('failed');
+      expect(await readStage({ db, ticketId: claim.ticket.id })).toBe('closed');
       expect(workTicket).not.toHaveBeenCalled();
       expect(fake.namesOf()).not.toContain('modelAccess.open');
       expect(fake.namesOf()).not.toContain('git.cloneBranch');

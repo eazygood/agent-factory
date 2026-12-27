@@ -7,13 +7,11 @@ const POLL_INTERVAL_MS = 10;
 const BLOCKED_TIMEOUT_MS = 5_000;
 const CONCURRENT_RETRIES = 2;
 
-// Counts the run inserts waiting on a lock; the insert is `createOneIfNoneActive` in
-// run-repository.ts.
-const countBlockedRunInserts = async ({ db }: { db: Knex }): Promise<number> => {
+// Counts the queries of this database that are waiting on a lock.
+const countBlockedQueries = async ({ db }: { db: Knex }): Promise<number> => {
   const result = await db.raw<{ rows: { blocked: number }[] }>(
     `SELECT count(*)::int AS blocked FROM pg_stat_activity
-     WHERE datname = current_database() AND wait_event_type = 'Lock'
-       AND query ILIKE '%INSERT INTO runs%'`,
+     WHERE datname = current_database() AND wait_event_type = 'Lock'`,
   );
 
   return result.rows[0]?.blocked ?? 0;
@@ -22,18 +20,18 @@ const countBlockedRunInserts = async ({ db }: { db: Knex }): Promise<number> => 
 const waitUntilBothBlocked = async ({ db }: { db: Knex }): Promise<void> => {
   const deadline = Date.now() + BLOCKED_TIMEOUT_MS;
 
-  while ((await countBlockedRunInserts({ db })) < CONCURRENT_RETRIES) {
+  while ((await countBlockedQueries({ db })) < CONCURRENT_RETRIES) {
     if (Date.now() > deadline) {
-      throw new Error('The retries never both reached the run insert');
+      throw new Error('The retries never both blocked');
     }
 
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
 };
 
-// Two retries that have both read the ticket as failed before either inserts a run: the table
-// lock holds their inserts back until both wait on it, so the unique index alone decides the loser.
-export const retryTwiceAfterBothReadTheTicket = async ({
+// Two retries in flight together: the table lock holds the first one's run insert back until the
+// second waits on the ticket row the first has locked.
+export const retryTwiceWhileBothAreInFlight = async ({
   db,
   ticketId,
 }: {

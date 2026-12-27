@@ -15,6 +15,7 @@ type NewTicketRow = {
 export type TicketRow = NewTicketRow & {
   id: number;
   has_merge_conflicts: boolean;
+  issue_closed: boolean;
   created_at: Date;
   updated_at: Date;
 };
@@ -37,6 +38,7 @@ export const reverseTransform = ({ row }: { row: TicketRow }): Ticket => ({
   labels: row.labels,
   stage: TicketStageSchema.parse(row.stage),
   hasMergeConflicts: row.has_merge_conflicts,
+  issueClosed: row.issue_closed,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
