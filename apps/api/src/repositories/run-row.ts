@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { BUDGET_LIMITS } from '../entities/budget.ts';
 import type { SessionReservation } from '../entities/budget.ts';
 import { RUN_BILLING_MODES } from '../entities/run.ts';
-import type { Run, RunBudget, RunUsageFacts } from '../entities/run.ts';
+import type { Run, RunBudget, RunReview, RunUsageFacts } from '../entities/run.ts';
 
 const BillingSchema = z.enum(RUN_BILLING_MODES);
 const BudgetLimitSchema = z.enum(BUDGET_LIMITS);
@@ -55,6 +55,9 @@ export type RunRow = {
   agent_started_at: Date | null;
   usage_updated_at: Date | null;
   usage_final_at: Date | null;
+  // int8, so a string; both null or both set, which a check keeps.
+  review_id: number | string | null;
+  reviewed_commit: string | null;
   created_at: Date;
 };
 
@@ -109,6 +112,12 @@ const budgetOf = ({ row }: { row: RunRow }): RunBudget => ({
   reservation: reservationOf({ row }),
 });
 
+// Parsing the commit throws on a null, as for a reservation.
+const reviewOf = ({ row }: { row: RunRow }): RunReview | null =>
+  row.review_id === null
+    ? null
+    : { id: Number(row.review_id), commit: z.string().parse(row.reviewed_commit) };
+
 export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   id: row.id,
   ticketId: row.ticket_id,
@@ -131,5 +140,6 @@ export const reverseTransform = ({ row }: { row: RunRow }): Run => ({
   usage: usageOf({ row }),
   budget: budgetOf({ row }),
   currency: CurrencySchema.parse(row.currency),
+  review: reviewOf({ row }),
   createdAt: row.created_at,
 });

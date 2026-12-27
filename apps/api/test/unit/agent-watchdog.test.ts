@@ -46,6 +46,15 @@ describe('agent-watchdog', { timeout: TEST_TIMEOUT_MS }, () => {
     expect(run.elapsedMs).toBeGreaterThanOrEqual(3 * MS_PER_SECOND);
   });
 
+  it('passes its own stdin on to the command', async () => {
+    harness.bumpEvery500Ms();
+
+    const run = await harness.watchdog({ command: ['sh', '-c', 'cat >&2'], stdin: 'the prompt' });
+
+    expect(run.stderr).toContain('the prompt');
+    expect(run.exitCode).toBe(0);
+  });
+
   it('kills at the hard limit even while the counter changes', async () => {
     const hardLimitSeconds = 3;
 

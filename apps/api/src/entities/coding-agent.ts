@@ -1,3 +1,4 @@
+import { EMPTY_CONVERSATION, type RunConversation } from './run-conversation.ts';
 import type { RunFailureText } from './run-failures.ts';
 import { NO_NETWORK_ISOLATION, type RunIsolation } from './run-isolation.ts';
 import type { Ticket } from './ticket.ts';
@@ -34,6 +35,7 @@ export const FIRST_SESSION_BRIEF: SessionBrief = {
 // first session, so it gets inert stand-ins.
 export const SIMULATED_AGENT_INPUT = {
   brief: FIRST_SESSION_BRIEF,
+  conversation: EMPTY_CONVERSATION,
   workspacePath: null,
   signal: new AbortController().signal,
   isolation: NO_NETWORK_ISOLATION,
@@ -47,6 +49,8 @@ export type CodingAgent = {
   workTicket: (input: {
     ticket: Ticket;
     brief: SessionBrief;
+    // Comment text from GitHub, untrusted.
+    conversation: RunConversation;
     // Null for an agent that works without a checkout (the simulated one).
     workspacePath: string | null;
     signal: AbortSignal;

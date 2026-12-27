@@ -2,7 +2,9 @@ import { MAX_AGENT_SESSIONS } from '@agent-factory/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { TicketNotFoundError } from '../../src/errors/errors.ts';
+import * as runManager from '../../src/managers/run-manager.ts';
 import { retryFailedTicket } from '../../src/managers/ticket-retry-manager.ts';
+import * as timelineManager from '../../src/managers/timeline-manager.ts';
 import { DbTables } from '../../src/repositories/db-tables.ts';
 import { countEvents, countRows } from '../support/db-reads.ts';
 import { useMigratedDatabase } from '../support/integration-db.ts';
@@ -15,9 +17,71 @@ import {
 import { retryTwiceAfterBothReadTheTicket } from '../support/ticket-retry-race.ts';
 
 const UNKNOWN_TICKET_ID = 99_999;
+const REVIEW = { id: 2_500_000_000, commit: 'a'.repeat(40) };
 
 describe('retryFailedTicket', () => {
   const db = useMigratedDatabase();
+
+  const seedFailedRound = async () => {
+    const { ticketId } = await seedRetryableTicket({ db });
+
+    await db(DbTables.Runs)
+      .where({ ticket_id: ticketId })
+      .update({ review_id: REVIEW.id, reviewed_commit: REVIEW.commit });
+
+    return { ticketId };
+  };
+
+  const retriedReview = async ({ ticketId }: { ticketId: number }) => {
+    const result = await retryFailedTicket({ db, ticketId, source: 'dashboard' });
+    const run = await runManager.findOne({ db, runId: result.queued ? result.runId : 0 });
+
+    return run?.review;
+  };
+
+  it('try again after a failed round keeps the review', async () => {
+    const { ticketId } = await seedFailedRound();
+
+    expect(await retriedReview({ ticketId })).toEqual(REVIEW);
+  });
+
+  const recordClosed = ({ ticketId }: { ticketId: number }) =>
+    timelineManager.recordEvent({
+      db,
+      event: {
+        ticketId,
+        runId: null,
+        type: 'pull_request_closed',
+        actor: 'github',
+        message: 'Pull request closed',
+        simulated: false,
+        payload: null,
+      },
+    });
+
+  it('try again after the pull request was closed starts fresh', async () => {
+    const { ticketId } = await seedFailedRound();
+
+    await recordClosed({ ticketId });
+
+    expect(await retriedReview({ ticketId })).toBeNull();
+  });
+
+  // A reopen writes no event, so a round requested after it is newer than the close.
+  it('try again keeps a review requested after the close', async () => {
+    const { ticketId } = await seedRetryableTicket({ db });
+
+    await recordClosed({ ticketId });
+    await db(DbTables.Runs).insert({
+      ticket_id: ticketId,
+      agent: 'claude-headless',
+      status: 'failed',
+      review_id: REVIEW.id,
+      reviewed_commit: REVIEW.commit,
+    });
+
+    expect(await retriedReview({ ticketId })).toEqual(REVIEW);
+  });
 
   it('queues a headless run with a fresh session budget for a failed ticket', async () => {
     const { ticketId } = await seedRetryableTicket({ db });

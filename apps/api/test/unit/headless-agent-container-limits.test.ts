@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { EMPTY_CONVERSATION } from '../../src/entities/run-conversation.ts';
 import { FIRST_SESSION_BRIEF } from '../../src/entities/coding-agent.ts';
 import { NO_NETWORK_ISOLATION } from '../../src/entities/run-isolation.ts';
 import { CONTAINER_OWNER } from '../support/container-fixtures.ts';
@@ -36,6 +37,7 @@ describe('createHeadlessAgent hard limit for the watchdog', () => {
       workspacePath: WORKSPACE,
       controlPath: makeControlDir(),
       signal: new AbortController().signal,
+      conversation: EMPTY_CONVERSATION,
       runId: 1,
       isolation: NO_NETWORK_ISOLATION,
       writeLog: () => undefined,

@@ -28,6 +28,13 @@ export const RUN_FAILURES = {
   gaveUp: `Gave up after ${MAX_AGENT_SESSIONS} agent sessions`,
   foreignCommits: "The branch has commits the factory didn't make",
   issueClosed: 'The issue is closed on GitHub',
+  reviewRoundOnBranch:
+    'The pull request has a requested-changes round. Close it to start over, or request changes on it.',
+  reviewBranchMoved: 'The branch changed after the review. Request changes again.',
+  reviewPullRequestClosed: 'The pull request is no longer open',
+  reviewProtectedPath: 'The pull request already changes a protected file',
+  reviewDiffUnusable: 'The pull request diff is too large or not plain text',
+  reviewTooLong: 'The review is too long to pass to the agent',
   workerStopped: WORKER_STOPPED_MESSAGE,
   stoppedByOperator: 'Stopped by the operator',
   runCapReached: ({ cap }: { cap: number }): `The run reached its $${string} spending limit` =>

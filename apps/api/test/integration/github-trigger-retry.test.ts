@@ -88,6 +88,36 @@ describe('github factory label on a ticket that already exists', () => {
     expect(runs[0]).toMatchObject({ status: 'failed', sessions_started: MAX_AGENT_SESSIONS });
   });
 
+  it.each([
+    { name: 'carries the review of the failed round', events: [], carried: true },
+    {
+      name: 'drops the review once the pull request closed',
+      events: ['pull_request_closed'],
+      carried: false,
+    },
+  ])('a relabel retry $name', async ({ events, carried }) => {
+    await setStates({ ticket: 'failed', run: 'failed' });
+    const ticketId = await onlyTicketId();
+    const review = { review_id: '900', reviewed_commit: 'a'.repeat(40) };
+
+    await db()(DbTables.Runs).where({ ticket_id: ticketId }).update(review);
+
+    for (const type of events) {
+      await db()(DbTables.Events).insert({
+        ticket_id: ticketId,
+        type,
+        actor: 'test',
+        message: type,
+        simulated: false,
+      });
+    }
+
+    await label({ deliveryId: RETRY_DELIVERY_ID });
+    const [, queued] = await readRows({ db: db(), table: DbTables.Runs });
+
+    expect(queued).toMatchObject(carried ? review : { review_id: null, reviewed_commit: null });
+  });
+
   it('ignores a relabel from review and keeps the snapshot', async () => {
     await setStates({ ticket: 'review', run: 'succeeded' });
 

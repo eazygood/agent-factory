@@ -26,6 +26,12 @@ export type RunBudget = {
   reservation: SessionReservation | null;
 };
 
+// The "Request changes" review a run answers, and the commit it reviewed.
+export interface RunReview {
+  id: number;
+  commit: string;
+}
+
 export type Run = {
   id: number;
   ticketId: number;
@@ -57,6 +63,8 @@ export type Run = {
   // Of the cap, the charges and the usage cost. Copied from the repo when the cap is stamped, so a
   // change to the repo's currency never re-denominates a run.
   currency: Currency;
+  // Null for a run that answers no review.
+  review: RunReview | null;
   createdAt: Date;
 };
 

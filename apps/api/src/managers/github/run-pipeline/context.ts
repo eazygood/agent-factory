@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 
+import type { RunConversation } from '../../../entities/run-conversation.ts';
 import type { RunLog } from '../../../entities/run-log.ts';
 import type { CallLimits, RunPorts } from '../../../entities/run-ports.ts';
 import type { Repo } from '../../../entities/repo.ts';
@@ -45,9 +46,21 @@ export type Prepared = {
   baseCommit: string;
   defaultBranch: string;
   branch: string;
-  // From the base commit, so no patch can shorten the list it is checked against.
+  // Read at the default branch's head, so no patch can shorten the list it is checked against.
   protectedPaths: string[];
+  // For a review run, the reviewed code as a patch on `baseCommit` and the tree it makes: the
+  // first session starts from it, and a session that ends on that tree changed nothing.
+  startingPatch: string | null;
+  reviewedTree: string | null;
+  conversation: RunConversation;
 };
+
+// What the host's clone of the repository yields. `baseCommit` is the default branch's head until
+// a review round moves it back to where the branch left it.
+export type BaseClone = Pick<
+  Prepared,
+  'baseClonePath' | 'baseCommit' | 'defaultBranch' | 'branch' | 'protectedPaths'
+>;
 
 // A failed step carries the run's final result: the failed run, or null when the lease was lost
 // and nothing more may be written.

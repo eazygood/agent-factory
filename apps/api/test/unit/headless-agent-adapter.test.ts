@@ -6,6 +6,7 @@ import {
   HEADLESS_AGENT_NAME,
   type SessionBrief,
 } from '../../src/entities/coding-agent.ts';
+import { EMPTY_CONVERSATION } from '../../src/entities/run-conversation.ts';
 import { runAgent, stdout, ticket } from '../support/headless-agent-fixtures.ts';
 
 const FINISHED = { status: 'succeeded', message: 'The agent finished' };
@@ -120,21 +121,53 @@ describe('createHeadlessAgent session brief', () => {
     failedCheck: { name: 'test', redactedOutputTail: 'FAIL src/map-limit.test.ts' },
   };
 
-  const promptGiven = ({ command }: { command: string[] }) => command[command.indexOf('-p') + 1];
-
   it('builds the prompt it gives claude from the brief', async () => {
     const { runContainer } = await runAgent({ container: {}, brief: repairBrief });
-    const command = runContainer.mock.calls[0]?.[0].command ?? [];
+    const prompt = runContainer.mock.calls[0]?.[0].stdin;
 
-    expect(promptGiven({ command })).toBe(buildAgentPrompt({ ticket, brief: repairBrief }));
-    expect(promptGiven({ command })).toContain('FAIL src/map-limit.test.ts');
+    expect(prompt).toBe(
+      buildAgentPrompt({ ticket, brief: repairBrief, conversation: EMPTY_CONVERSATION }),
+    );
+    expect(prompt).toContain('FAIL src/map-limit.test.ts');
   });
 
   it('gives a first session the prompt built for the first session brief', async () => {
     const { runContainer } = await runAgent({ container: {} });
-    const command = runContainer.mock.calls[0]?.[0].command ?? [];
+    const prompt = runContainer.mock.calls[0]?.[0].stdin;
 
-    expect(promptGiven({ command })).toBe(buildAgentPrompt({ ticket, brief: FIRST_SESSION_BRIEF }));
-    expect(promptGiven({ command })).not.toContain('previous session');
+    expect(prompt).toBe(
+      buildAgentPrompt({ ticket, brief: FIRST_SESSION_BRIEF, conversation: EMPTY_CONVERSATION }),
+    );
+    expect(prompt).not.toContain('previous session');
+  });
+
+  it('puts the conversation in the prompt it gives claude', async () => {
+    const conversation = {
+      issueComments: [{ author: 'owner', body: 'Keep the order stable.' }],
+      review: null,
+    };
+    const { runContainer } = await runAgent({ container: {}, conversation });
+    const prompt = runContainer.mock.calls[0]?.[0].stdin;
+
+    expect(prompt).toContain('Keep the order stable.');
+  });
+});
+
+describe('createHeadlessAgent large prompt', () => {
+  // Linux refuses a single argument over this many bytes (E2BIG).
+  const ARGUMENT_MAX_BYTES = 131_072;
+
+  it('gives a prompt over 131,072 bytes whole on stdin, not as an argument', async () => {
+    const review = { body: 'ы'.repeat(70_000), lineComments: [], pullRequestComments: [] };
+    const conversation = { issueComments: [], review };
+    const { runContainer } = await runAgent({ container: {}, conversation });
+    const input = runContainer.mock.calls[0]?.[0];
+
+    expect(Buffer.byteLength(input?.stdin ?? '')).toBeGreaterThan(ARGUMENT_MAX_BYTES);
+    expect(input?.stdin).toBe(
+      buildAgentPrompt({ ticket, brief: FIRST_SESSION_BRIEF, conversation }),
+    );
+    expect(input?.command.join(' ')).not.toContain('ы');
+    expect(input?.command.join(' ')).not.toContain(ticket.title);
   });
 });

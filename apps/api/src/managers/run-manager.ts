@@ -6,10 +6,11 @@ import type { ClaimNextQueuedInput } from '../repositories/run-claim-repository.
 import * as runLeaseRepository from '../repositories/run-lease-repository.ts';
 import * as runRepository from '../repositories/run-repository.ts';
 
-// The usage, pushed-commit, session-count and budget reads and writes live in their own files to
-// keep each one short; they are re-exported here, so callers still reach every one as runManager.<name>.
+// The queueing, usage, pushed-commit, session-count and budget reads and writes live in their own
+// files to keep each one short; they are re-exported here, so callers still reach every one as runManager.<name>.
 export * from './run-manager-budget.ts';
 export * from './run-manager-commits.ts';
+export * from './run-manager-queue.ts';
 export * from './run-manager-session-count.ts';
 export * from './run-manager-usage.ts';
 
@@ -87,16 +88,6 @@ export const findManyByTicketId = ({
   db: Knex;
   ticketId: number;
 }): Promise<Run[]> => runRepository.findManyByTicketId({ db, ticketId });
-
-export const createOneIfNoneActive = ({
-  db,
-  ticketId,
-  agent,
-}: {
-  db: Knex;
-  ticketId: number;
-  agent: string;
-}): Promise<Run | null> => runRepository.createOneIfNoneActive({ db, ticketId, agent });
 
 export const countCreatedInLastDayForRepo = ({
   db,

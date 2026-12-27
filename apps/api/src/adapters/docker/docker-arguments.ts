@@ -113,6 +113,7 @@ export const runArguments = ({
   network,
   extraNetworks = [],
   addHosts = [],
+  stdin,
 }: Pick<
   RunContainerInput,
   | 'name'
@@ -125,9 +126,11 @@ export const runArguments = ({
   | 'network'
   | 'extraNetworks'
   | 'addHosts'
+  | 'stdin'
 >): string[] => [
   'run',
   '--rm',
+  ...(stdin === undefined ? [] : ['--interactive']),
   '--name',
   name,
   ...labelArguments({ labels }),
