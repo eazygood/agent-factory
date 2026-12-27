@@ -3,6 +3,7 @@ import { NOW_TICK_MS } from '../../api/poll-intervals.ts';
 import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
 import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
+import { ResolveConflictsButton } from '../../shared/ResolveConflictsButton.tsx';
 import { StopButton } from '../../shared/StopButton.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
@@ -47,6 +48,7 @@ export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
       <RunList runs={timeline.data.runs} />
       {timeline.data.ticket.stoppable && <StopButton ticketId={ticketId} />}
       {timeline.data.ticket.retryable && <TryAgainButton ticketId={ticketId} />}
+      {timeline.data.ticket.conflictsResolvable && <ResolveConflictsButton ticketId={ticketId} />}
       <ol aria-label="Timeline" className={styles.events}>
         {timeline.data.events.map((event) => (
           <TimelineEvent key={event.id} event={event} />

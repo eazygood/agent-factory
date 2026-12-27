@@ -1,4 +1,8 @@
-import { RetryTicketResponseSchema, StopTicketResponseSchema } from '@agent-factory/contracts';
+import {
+  ResolveConflictsResponseSchema,
+  RetryTicketResponseSchema,
+  StopTicketResponseSchema,
+} from '@agent-factory/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { ALL_BOARDS_QUERY_KEY } from './board-queries.ts';
@@ -39,6 +43,25 @@ export const useStopTicket = () => {
         schema: StopTicketResponseSchema,
       }),
     onSuccess: (_stopped, { ticketId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),
+      ]),
+  });
+};
+
+export const useResolveConflicts = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: ({ ticketId }: { ticketId: number }) =>
+      postJson({
+        path: apiPaths.resolveConflicts({ ticketId }),
+        body: {},
+        schema: ResolveConflictsResponseSchema,
+      }),
+    onSuccess: (_queued, { ticketId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),
