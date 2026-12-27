@@ -34,6 +34,7 @@ export const ticket: Ticket = {
   createdAt: new Date(),
   updatedAt: new Date(),
   hasMergeConflicts: false,
+  issueClosed: false,
 };
 
 export const EXITED_CLEANLY: RunContainerResult = { exitCode: 0, timedOut: false, aborted: false };

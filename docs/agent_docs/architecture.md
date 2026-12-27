@@ -780,6 +780,10 @@ A passing check records `Check "<name>" passed`.
 - **Outcome.** The run ends at `review`, not `done`. The ticket reaches Done or Failed when
   `pull_request.closed` arrives (see [The outcome](#github-intake)).
 
+### Closed tickets
+
+`issues.closed` and `issues.reopened` go to `issue-state-manager`, which needs a connected repo and no sender check, since neither can start a run. `tickets.issue_closed` records the close whatever the stage. `ticket-repository.updateOneIssueClosed` sets it and moves `failed` to `closed` (or back on reopen) in one `UPDATE`; `updateOne` turns any move to `failed` into `closed` while the flag is set, and `timeline-manager` then records `ticket_closed`. A run that finds its issue closed sets the flag before it fails. Retry and a relabel lock the ticket row, so a close racing them waits and sees the queued stage. A closed ticket is left off the ticket list, cannot be retried and ignores a Request changes review; a merged pull request still moves it to Done.
+
 ### Retry from the dashboard
 
 A ticket that is `failed` and whose latest run was the headless agent's can be tried again from the

@@ -19,9 +19,9 @@ import * as timelineManager from '../timeline-manager.ts';
 const WEBHOOK_SOURCE = 'webhook';
 const ACTIVE_RUN_REASON = 'a run is already active';
 
-// Why a relabel of a ticket that is not failed starts nothing. Failed is the one stage that
-// retries, so it has no entry.
-const IGNORED_REASON_BY_STAGE: Record<Exclude<TicketStage, 'failed'>, string> = {
+// Why a relabel of a ticket that is not failed starts nothing. Failed and closed are the stages
+// that retry, so they have no entry.
+const IGNORED_REASON_BY_STAGE: Record<Exclude<TicketStage, 'failed' | 'closed'>, string> = {
   queued: ACTIVE_RUN_REASON,
   in_progress: ACTIVE_RUN_REASON,
   review: 'the ticket is in review',
@@ -139,17 +139,24 @@ const queueNewTicket = async ({
 // word, so a failed ticket whose run another delivery just queued is still refused.
 const handleExisting = async ({ trigger }: { trigger: Trigger }): Promise<WebhookOutcome> => {
   const { db, repoId, webhook } = trigger;
-  const ticket = await ticketManager.findOneByIssue({
+  const found = await ticketManager.findOneByIssue({
     db,
     repoId,
     issueNumber: webhook.issue.number,
   });
 
+  if (!found) {
+    throw new Error(`Ticket for ${issueReference(trigger)} vanished during a label trigger`);
+  }
+
+  // Locked and read again, so a close arriving with this label waits and finds the ticket queued.
+  const ticket = await ticketManager.findOne({ db, ticketId: found.id, forUpdate: true });
+
   if (!ticket) {
     throw new Error(`Ticket for ${issueReference(trigger)} vanished during a label trigger`);
   }
 
-  if (ticket.stage !== 'failed') {
+  if (ticket.stage !== 'failed' && ticket.stage !== 'closed') {
     const reason = IGNORED_REASON_BY_STAGE[ticket.stage];
 
     return recordIgnored({ trigger, ticketId: ticket.id, reason });

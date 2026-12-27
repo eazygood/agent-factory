@@ -8,6 +8,7 @@ import type {
   WebhookOutcome,
 } from '../../entities/github-webhook.ts';
 import * as runManager from '../run-manager.ts';
+import * as ticketManager from '../ticket-manager.ts';
 import * as timelineManager from '../timeline-manager.ts';
 
 const WEBHOOK_SOURCE = 'webhook';
@@ -49,6 +50,9 @@ export const recordPullRequestClosed = async ({
   }
 
   const outcome = merged ? OUTCOMES.merged : OUTCOMES.closed;
+  const ticket = await ticketManager.findOne({ db, ticketId: run.ticketId });
+  // A closed ticket stays closed: the event is recorded and the stage left alone.
+  const stage = ticket?.stage === 'closed' && !merged ? undefined : outcome.stage;
 
   await timelineManager.recordEvent({
     db,
@@ -61,7 +65,7 @@ export const recordPullRequestClosed = async ({
       simulated: false,
       payload: { source: WEBHOOK_SOURCE, deliveryId: delivery.deliveryId },
     },
-    stage: outcome.stage,
+    stage,
   });
 
   return 'handled';

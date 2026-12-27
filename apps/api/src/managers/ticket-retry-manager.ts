@@ -39,7 +39,8 @@ const retryInTransaction = async ({
   ticketId: number;
   source: RetrySource;
 }): Promise<RetryResult> => {
-  const ticket = await ticketManager.findOne({ db, ticketId });
+  // Locked, so a close arriving with this retry waits, and then finds the ticket queued.
+  const ticket = await ticketManager.findOne({ db, ticketId, forUpdate: true });
 
   if (!ticket) {
     throw new TicketNotFoundError({ ticketId });

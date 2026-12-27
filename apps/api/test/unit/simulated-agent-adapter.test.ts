@@ -23,6 +23,7 @@ const ticketWith = ({ labels }: { labels: string[] }): Ticket => ({
   createdAt: new Date(),
   updatedAt: new Date(),
   hasMergeConflicts: false,
+  issueClosed: false,
 });
 
 const work = async ({

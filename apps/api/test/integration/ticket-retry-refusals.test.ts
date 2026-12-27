@@ -16,6 +16,7 @@ const RUN_STATUS_OF_STAGE: Record<Exclude<TicketStage, 'failed'>, RunStatus> = {
   in_progress: 'running',
   review: 'succeeded',
   done: 'succeeded',
+  closed: 'failed',
 };
 
 describe('retryFailedTicket refusals', () => {

@@ -6,6 +6,9 @@ import { DbTables } from './db-tables.ts';
 import { reverseTransform, transform } from './ticket-row.ts';
 import type { TicketRow } from './ticket-row.ts';
 
+// Split off to keep this file under the line limit.
+export { updateOneIssueClosed, type IssueClosedChange } from './ticket-issue-closed.ts';
+
 const WAITING_FOR_REVIEW: TicketStage = 'review';
 
 // Null means the unique (repo_id, issue_number) already holds a ticket: the constraint
@@ -26,14 +29,19 @@ export const createOne = async ({
   return row ? reverseTransform({ row }) : null;
 };
 
+// With `forUpdate` the row stays locked to the end of the transaction, so a close arriving
+// meanwhile waits and then sees the stage this caller moved the ticket to.
 export const findOne = async ({
   db,
   ticketId,
+  forUpdate = false,
 }: {
   db: DbExecutor;
   ticketId: number;
+  forUpdate?: boolean;
 }): Promise<Ticket | null> => {
-  const row = await db<TicketRow>(DbTables.Tickets).where({ id: ticketId }).first();
+  const query = db<TicketRow>(DbTables.Tickets).where({ id: ticketId });
+  const row = await (forUpdate ? query.forUpdate() : query).first();
 
   return row ? reverseTransform({ row }) : null;
 };
@@ -69,11 +77,18 @@ const stageChange = ({
     return {};
   }
 
+  // The one place a failure becomes a close: the same UPDATE that moves the stage reads the flag,
+  // so a webhook racing a failing run is settled by the row lock.
+  const target =
+    stage === 'failed'
+      ? db.raw("CASE WHEN issue_closed THEN 'closed' ELSE 'failed' END")
+      : db.raw('?', [stage]);
+
   if (!onlyFromStage) {
-    return { stage };
+    return { stage: target };
   }
 
-  return { stage: db.raw('CASE WHEN stage = ? THEN ? ELSE stage END', [onlyFromStage, stage]) };
+  return { stage: db.raw('CASE WHEN stage = ? THEN ? ELSE stage END', [onlyFromStage, target]) };
 };
 
 // Conflicts are a fact about the pull request the ticket was in review with, so every move into
@@ -117,8 +132,8 @@ export const updateOne = async ({
   stage?: TicketStage;
   onlyFromStage?: TicketStage;
   snapshot?: TicketSnapshot;
-}): Promise<void> => {
-  await db(DbTables.Tickets)
+}): Promise<TicketStage | null> => {
+  const [row] = await db(DbTables.Tickets)
     .where({ id: ticketId })
     .update({
       ...stageChange({ db, stage, onlyFromStage }),
@@ -126,7 +141,10 @@ export const updateOne = async ({
       ...(snapshot && { title: snapshot.title, body: snapshot.body }),
       ...(snapshot?.labels && { labels: snapshot.labels }),
       updated_at: db.raw('clock_timestamp()'),
-    });
+    })
+    .returning<{ stage: TicketStage }[]>('stage');
+
+  return row?.stage ?? null;
 };
 
 export const findMany = async ({
@@ -136,10 +154,13 @@ export const findMany = async ({
   db: DbExecutor;
   repoId: number | null;
 }): Promise<Ticket[]> => {
-  const query = db<TicketRow>(DbTables.Tickets).orderBy([
-    { column: 'updated_at', order: 'desc' },
-    { column: 'id', order: 'desc' },
-  ]);
+  // A closed ticket has left the board; its page still opens by id.
+  const query = db<TicketRow>(DbTables.Tickets)
+    .whereNot({ stage: 'closed' satisfies TicketStage })
+    .orderBy([
+      { column: 'updated_at', order: 'desc' },
+      { column: 'id', order: 'desc' },
+    ]);
   const rows = await (repoId === null ? query : query.where({ repo_id: repoId }));
 
   return rows.map((row) => reverseTransform({ row }));

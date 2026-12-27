@@ -40,7 +40,7 @@ erDiagram
         varchar title
         text body "nullable"
         text_array labels
-        varchar stage "queued | in_progress | review | done | failed"
+        varchar stage "queued | in_progress | review | done | failed | closed"
         boolean has_merge_conflicts "default false, true only while in review"
         timestamptz created_at
         timestamptz updated_at

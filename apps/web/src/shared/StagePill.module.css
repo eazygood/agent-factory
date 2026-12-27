@@ -32,3 +32,9 @@
   background: #ffebe9;
   border-color: #ffebe9;
 }
+
+.pill[data-stage='closed'] {
+  color: var(--color-muted, #57606a);
+  background: #eaeef2;
+  border-color: #eaeef2;
+}

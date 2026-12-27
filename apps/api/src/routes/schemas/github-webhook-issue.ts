@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   ISSUE_BODY_SNAPSHOT_MAX_LENGTH,
+  ISSUE_CLOSE_REASONS,
   type GithubWebhookOf,
 } from '../../entities/github-webhook.ts';
 import {
@@ -62,3 +63,29 @@ export const IssueLabeledSchema = z
     sender: sender.login,
     issue,
   })) satisfies z.ZodType<GithubWebhookOf<'issue_labeled'>>;
+
+const IssueStateChangeSchema = z.object({
+  repository: z.object({ id: GithubIdSchema }),
+  issue: z.object({
+    number: GithubIdSchema.max(INT4_MAX),
+    state_reason: z.string().nullish(),
+  }),
+});
+
+// An unknown or missing reason is not an error: the timeline then gets the general message.
+export const IssueClosedSchema = IssueStateChangeSchema.transform(
+  ({ repository, issue }): GithubWebhookOf<'issue_closed'> => ({
+    kind: 'issue_closed',
+    repoGithubId: repository.id,
+    issueNumber: issue.number,
+    reason: ISSUE_CLOSE_REASONS.find((reason) => reason === issue.state_reason) ?? null,
+  }),
+) satisfies z.ZodType<GithubWebhookOf<'issue_closed'>>;
+
+export const IssueReopenedSchema = IssueStateChangeSchema.transform(
+  ({ repository, issue }): GithubWebhookOf<'issue_reopened'> => ({
+    kind: 'issue_reopened',
+    repoGithubId: repository.id,
+    issueNumber: issue.number,
+  }),
+) satisfies z.ZodType<GithubWebhookOf<'issue_reopened'>>;

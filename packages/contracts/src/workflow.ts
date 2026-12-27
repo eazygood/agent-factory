@@ -5,7 +5,14 @@ export const RepoStatusSchema = z.enum(['connected', 'disconnected']);
 
 export type RepoStatus = z.infer<typeof RepoStatusSchema>;
 
-export const TicketStageSchema = z.enum(['queued', 'in_progress', 'review', 'done', 'failed']);
+export const TicketStageSchema = z.enum([
+  'queued',
+  'in_progress',
+  'review',
+  'done',
+  'failed',
+  'closed',
+]);
 
 export type TicketStage = z.infer<typeof TicketStageSchema>;
 
@@ -34,6 +41,8 @@ export const EventTypeSchema = z.enum([
   'pull_request_conflicts_cleared',
   'host_refused',
   'host_decided',
+  'ticket_closed',
+  'ticket_reopened',
 ]);
 
 export type EventType = z.infer<typeof EventTypeSchema>;

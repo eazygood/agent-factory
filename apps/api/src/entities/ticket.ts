@@ -11,11 +11,17 @@ export type Ticket = {
   // Set by the worker while the ticket waits in review on a pull request that conflicts with the
   // default branch. A new ticket never has it.
   hasMergeConflicts: boolean;
+  // The GitHub issue is closed. Kept apart from the stage: a working ticket keeps its stage, and
+  // any later move to failed becomes closed.
+  issueClosed: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
 
-export type NewTicket = Omit<Ticket, 'id' | 'createdAt' | 'updatedAt' | 'hasMergeConflicts'>;
+export type NewTicket = Omit<
+  Ticket,
+  'id' | 'createdAt' | 'updatedAt' | 'hasMergeConflicts' | 'issueClosed'
+>;
 
 // The issue text a ticket is refreshed from. A fetched issue carries no labels, so a snapshot
 // without them leaves the stored ones, which a webhook may have changed since the claim.

@@ -22,6 +22,7 @@ const IGNORED_REASONS = {
   senderNotAllowed: 'sender_not_allowed',
   unknownPullRequest: 'unknown_pull_request',
   ticketDone: 'ticket_done',
+  ticketClosed: 'ticket_closed',
 } as const;
 
 const NOT_STARTED_REASONS = {
@@ -145,6 +146,10 @@ export const queueReviewRound = async ({
 
   if (ticket?.stage === 'done') {
     return ignore({ reason: IGNORED_REASONS.ticketDone });
+  }
+
+  if (ticket?.stage === 'closed') {
+    return ignore({ reason: IGNORED_REASONS.ticketClosed });
   }
 
   const round = { db, delivery, webhook };

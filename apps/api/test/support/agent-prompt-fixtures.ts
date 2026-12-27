@@ -14,6 +14,7 @@ export const ticketWith = ({ title, body }: { title: string; body: string | null
   createdAt: new Date(),
   updatedAt: new Date(),
   hasMergeConflicts: false,
+  issueClosed: false,
 });
 
 type LooseBrief = {

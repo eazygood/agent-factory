@@ -8,6 +8,7 @@ import type {
 } from '../../entities/github-webhook.ts';
 import type { Logger } from '../../types.ts';
 import * as deliveryManager from '../delivery-manager.ts';
+import * as issueStateManager from './issue-state-manager.ts';
 import * as installationManager from './installation-manager.ts';
 import * as outcomeManager from './outcome-manager.ts';
 import * as reviewTriggerManager from './review-trigger-manager.ts';
@@ -57,6 +58,10 @@ const dispatch = async ({
         webhook,
         appBotLogin,
       });
+    case 'issue_closed':
+      return issueStateManager.closeTicket({ db, delivery, webhook });
+    case 'issue_reopened':
+      return issueStateManager.reopenTicket({ db, delivery, webhook });
     case 'pull_request_closed':
       return outcomeManager.recordPullRequestClosed({ db, delivery, webhook });
     case 'pull_request_review':

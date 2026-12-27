@@ -21,6 +21,10 @@ export type GithubDelivery = { deliveryId: string; event: string; action: string
 
 export type WebhookOutcome = 'handled' | 'ignored' | 'duplicate';
 
+// GitHub's own reasons for closing an issue. Anything else parses to null.
+export const ISSUE_CLOSE_REASONS = ['completed', 'not_planned', 'duplicate'] as const;
+export type IssueCloseReason = (typeof ISSUE_CLOSE_REASONS)[number];
+
 export type GithubWebhook =
   | { kind: 'ping' }
   | { kind: 'ignored' }
@@ -39,6 +43,13 @@ export type GithubWebhook =
       sender: string;
       issue: IssueSnapshot;
     }
+  | {
+      kind: 'issue_closed';
+      repoGithubId: number;
+      issueNumber: number;
+      reason: IssueCloseReason | null;
+    }
+  | { kind: 'issue_reopened'; repoGithubId: number; issueNumber: number }
   // headRef is only the filter at the boundary; the outcome matches by repo and number.
   | {
       kind: 'pull_request_closed';

@@ -35,6 +35,13 @@ export const refreshIssue = async ({
   const { title, body, state } = fetched.value;
 
   if (state === 'closed') {
+    // A missed webhook: remember the close, so the failure below ends the ticket in closed.
+    await ticketManager.updateOneIssueClosed({
+      db: ctx.db,
+      ticketId: ticket.id,
+      issueClosed: true,
+    });
+
     return endRun({ ctx, message: RUN_FAILURES.issueClosed });
   }
 

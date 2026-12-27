@@ -6,4 +6,5 @@ export const STAGE_LABELS = {
   review: 'Review',
   done: 'Done',
   failed: 'Failed',
+  closed: 'Closed',
 } satisfies Record<TicketStage, string>;
