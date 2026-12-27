@@ -47,6 +47,9 @@ export type GitRun = {
   // Aborting or timing out kills git; the rejection is the same fixed text as any other failure.
   signal?: AbortSignal | undefined;
   timeoutMs?: number | undefined;
+  maxOutputBytes?: number;
+  // 'latin1' keeps every byte of stdout, for a caller that must not lose any to decoding.
+  encoding?: 'utf8' | 'latin1';
 };
 
 export type GitRunner = (run: GitRun) => Promise<string>;
@@ -86,6 +89,8 @@ export const runGit = ({
   env = {},
   signal,
   timeoutMs,
+  maxOutputBytes = GIT_MAX_BUFFER_BYTES,
+  encoding = 'utf8',
 }: GitRun & { gitBinary: string }): Promise<string> =>
   new Promise((resolve, reject) => {
     // Node would still spawn the process for a signal that is already aborted, then kill it.
@@ -104,8 +109,8 @@ export const runGit = ({
       argv,
       {
         cwd,
-        encoding: 'utf8',
-        maxBuffer: GIT_MAX_BUFFER_BYTES,
+        encoding,
+        maxBuffer: maxOutputBytes,
         env: gitEnvironment({ env }),
         signal,
         timeout: timeoutMs,

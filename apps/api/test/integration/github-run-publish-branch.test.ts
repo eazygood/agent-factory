@@ -72,11 +72,22 @@ describe('workClaimedHeadlessRun: one branch per issue, never forced', () => {
     expect(await pushedBy({ runId: second.run.id })).toEqual([secondTip]);
   });
 
-  it('refuses a branch with commits the factory did not make', async () => {
+  it('refuses a branch that got commits the factory did not make during the run', async () => {
     const remote = fakeBranchRemote();
-    const foreign = remote.land({ parents: [BASE_COMMIT], tree: OTHER_TREE });
+    let foreign = '';
     const claim = await claimConfiguredRun({ db });
-    const { run, events, fake } = await publishClaim({ db, claim, remote });
+    const { run, events, fake } = await publishClaim({
+      db,
+      claim,
+      remote,
+      git: {
+        applyPatch: () => {
+          foreign ||= remote.land({ parents: [BASE_COMMIT], tree: OTHER_TREE });
+
+          return Promise.resolve(TESTED_TREE);
+        },
+      },
+    });
 
     expect(run?.status).toBe('failed');
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.foreignCommits]);

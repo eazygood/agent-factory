@@ -91,7 +91,7 @@ describe('workClaimedHeadlessRun: publish failures', () => {
     ['exporting the patch', { sandbox: { exportPatch: rejecting } }],
     ['minting the publish token', { github: { mintInstallationToken: rejectsSecondMint() } }],
     ['applying the patch', { git: { applyPatch: rejectsSecondApply() } }],
-    ['fetching the branch', { git: { fetchRemoteBranch: rejecting } }],
+    ['fetching the branch', { git: { fetchRemoteBranch: rejectsSecondFetch() } }],
     ['committing the tree', { git: { createCommitFromTree: rejecting } }],
     ['listing the committed paths', { git: { changedPaths: rejecting } }],
   ])('fails with the publish message when %s throws', async (_name, ports) => {
@@ -133,5 +133,16 @@ function rejectsSecondMint() {
     minted += 1;
 
     return minted === 1 ? Promise.resolve('ghs_clone_token') : rejecting();
+  };
+}
+
+// The first fetch is the start's branch check, the second is publishing's.
+function rejectsSecondFetch() {
+  let fetched = 0;
+
+  return () => {
+    fetched += 1;
+
+    return fetched === 1 ? Promise.resolve(null) : rejecting();
   };
 }

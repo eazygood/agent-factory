@@ -9,6 +9,7 @@ import {
 import { createCheckoutOperations } from './git-checkout-operations.ts';
 import { exportPatchPaths } from './git-patch-paths.ts';
 import { createRemoteOperations } from './git-remote-operations.ts';
+import { createRoundOperations } from './git-round-operations.ts';
 import { runGit, type GitRunner } from './git-runner.ts';
 
 const NUL = '\0';
@@ -104,5 +105,6 @@ export const createGitAdapter = ({
     },
     ...createCheckoutOperations({ git }),
     ...createRemoteOperations({ git }),
+    ...createRoundOperations({ git }),
   };
 };

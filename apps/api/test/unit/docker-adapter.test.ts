@@ -56,6 +56,18 @@ describe('createRunContainer argv and environment', () => {
     ]);
   });
 
+  it('sends stdin whole and keeps the container stdin open for it', async () => {
+    await fake.configure({ config: { recordStdin: true } });
+    const stdin = 'ы'.repeat(100_000);
+
+    await runContainer()(containerInput({ stdin }).input);
+
+    const [call] = await fake.calls();
+
+    expect(await fake.stdin()).toBe(stdin);
+    expect(call?.args).toContain('--interactive');
+  });
+
   it('passes env values through the child environment and never through argv', async () => {
     await fake.configure({ config: { recordEnv: ['ANTHROPIC_API_KEY', 'OTHER_NAME'] } });
     const { input } = containerInput({

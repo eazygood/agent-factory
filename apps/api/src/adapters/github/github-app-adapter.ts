@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { CallLimits, GithubPort } from '../../entities/run-ports.ts';
 import { createAppJwt } from './github-app-jwt.ts';
+import { createConversationCalls } from './github-conversation.ts';
 import { createPullRequestCalls } from './github-pull-requests.ts';
 import { splitRepoSlug } from './github-repo-slug.ts';
 import { createGithubRequester } from './github-request.ts';
@@ -117,5 +118,6 @@ export const createGithubApp = ({
       return { title, body, state };
     },
     ...createPullRequestCalls({ requester }),
+    ...createConversationCalls({ requester }),
   };
 };

@@ -19,6 +19,8 @@ export type FakeDockerConfig = {
   ignoreKill?: boolean;
   // Names of environment variables whose values the fake records for the test to read.
   recordEnv?: string[];
+  // Keeps what `docker run` was sent on stdin, read to its end.
+  recordStdin?: boolean;
   // `docker run` exits 0 when the host file its `-v` maps the last argument to is non-empty, else 1.
   emulateMounts?: boolean;
 };
@@ -67,6 +69,7 @@ export const useFakeDocker = () => {
         .filter((line) => line !== '')
         .map((line) => JSON.parse(line) as FakeDockerCall);
     },
+    stdin: () => readIfPresent({ path: join(directory, 'stdin') }),
     killedContainer: () => readIfPresent({ path: join(directory, 'killed') }),
   };
 };

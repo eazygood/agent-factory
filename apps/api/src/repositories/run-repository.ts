@@ -1,7 +1,7 @@
 import { RunStatusSchema } from '@agent-factory/contracts';
 
 import type { DbExecutor } from '../adapters/postgres-adapter.ts';
-import type { Run, RunLiveness } from '../entities/run.ts';
+import type { Run, RunLiveness, RunReview } from '../entities/run.ts';
 import { DbTables } from './db-tables.ts';
 import { reverseTransform } from './run-row.ts';
 import type { RunRow } from './run-row.ts';
@@ -142,7 +142,8 @@ export const findManyByTicketId = async ({
 // Null means the ticket already has a queued or running run: the partial unique index
 // runs_one_active_per_ticket decides, so no caller checks first and inserts second.
 const CREATE_ONE_IF_NONE_ACTIVE_SQL = `
-  INSERT INTO runs (ticket_id, status, agent) VALUES (?, 'queued', ?)
+  INSERT INTO runs (ticket_id, status, agent, review_id, reviewed_commit)
+  VALUES (?, 'queued', ?, ?, ?)
   ON CONFLICT (ticket_id) WHERE status IN ('queued','running') DO NOTHING
   RETURNING *`;
 
@@ -150,12 +151,19 @@ export const createOneIfNoneActive = async ({
   db,
   ticketId,
   agent,
+  review,
 }: {
   db: DbExecutor;
   ticketId: number;
   agent: string;
+  review?: RunReview | null | undefined;
 }): Promise<Run | null> => {
-  const result = await db.raw<{ rows: RunRow[] }>(CREATE_ONE_IF_NONE_ACTIVE_SQL, [ticketId, agent]);
+  const result = await db.raw<{ rows: RunRow[] }>(CREATE_ONE_IF_NONE_ACTIVE_SQL, [
+    ticketId,
+    agent,
+    review?.id ?? null,
+    review?.commit ?? null,
+  ]);
   const [row] = result.rows;
 
   return row ? reverseTransform({ row }) : null;

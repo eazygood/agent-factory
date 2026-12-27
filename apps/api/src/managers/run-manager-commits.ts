@@ -25,3 +25,22 @@ export const findPushedCommitsForTicket = ({
   db: Knex;
   ticketId: number;
 }): Promise<string[]> => runPushedCommitsRepository.findPushedCommitsForTicket({ db, ticketId });
+
+export const findPushedCommitsForReviews = ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<string[]> => runPushedCommitsRepository.findPushedCommitsForReviews({ db, ticketId });
+
+export const findPushedCommitsForReview = ({
+  db,
+  ticketId,
+  reviewId,
+}: {
+  db: Knex;
+  ticketId: number;
+  reviewId: number;
+}): Promise<string[]> =>
+  runPushedCommitsRepository.findPushedCommitsForReview({ db, ticketId, reviewId });

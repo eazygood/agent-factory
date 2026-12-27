@@ -84,6 +84,7 @@ describe('workClaimedHeadlessRun: publish', () => {
       'git.cloneBranch',
       'git.headCommit',
       'git.readFileAtCommit',
+      'git.fetchRemoteBranch',
       'git.cloneLocal',
       'git.exportPatchPaths',
       'git.cloneLocal',

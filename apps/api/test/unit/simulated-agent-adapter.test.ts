@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMPTY_CONVERSATION } from '../../src/entities/run-conversation.ts';
 import { createSimulatedAgent } from '../../src/adapters/simulated-agent-adapter.ts';
 import {
   FIRST_SESSION_BRIEF,
@@ -43,6 +44,7 @@ const work = async ({
     brief,
     workspacePath,
     signal,
+    conversation: EMPTY_CONVERSATION,
     runId: 1,
     isolation: NO_NETWORK_ISOLATION,
     controlPath: null,

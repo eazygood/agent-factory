@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { RUN_FAILURES } from '../../src/entities/run-failures.ts';
-import { fakeBranchRemote } from '../support/fake-branch-remote.ts';
+import { fakeBranchRemote, TESTED_TREE } from '../support/fake-branch-remote.ts';
 import { fakePullRequests } from '../support/fake-pull-requests.ts';
 import { recordingWaits } from '../support/fake-waits.ts';
 import {
@@ -119,18 +119,25 @@ describe('workClaimedHeadlessRun: publish retries', () => {
     const waits = recordingWaits();
     const remote = fakeBranchRemote();
 
-    remote.land({ parents: [], tree: 'cafe'.repeat(10) });
-
     const claim = await claimConfiguredRun({ db });
     const { events, fake } = await publishClaim({
       db,
       claim,
       remote,
+      // Lands during the run, after the start was checked, so publish is what finds it.
+      git: {
+        applyPatch: () => {
+          remote.land({ parents: [], tree: 'cafe'.repeat(10) });
+
+          return Promise.resolve(TESTED_TREE);
+        },
+      },
       waitBeforeNextAttempt: waits.waitBeforeNextAttempt,
     });
 
     expect(finishedMessages({ events })).toEqual([RUN_FAILURES.foreignCommits]);
     expect(waits.delays).toEqual([]);
-    expect(fake.inputsOf('git.fetchRemoteBranch')).toHaveLength(1);
+    // One at prepare, one at publish: the refusal is not tried again.
+    expect(fake.inputsOf('git.fetchRemoteBranch')).toHaveLength(2);
   });
 });

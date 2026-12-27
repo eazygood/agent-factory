@@ -45,7 +45,8 @@ const STOPPED_WITH_ERROR: AgentOutcome = {
   message: 'The agent stopped with an error',
 };
 
-const agentCommand = ({ prompt }: { prompt: string }): string[] => [
+// The prompt is not here: Linux caps one argument at 128 KiB, so `claude -p` reads it from stdin.
+const AGENT_COMMAND = [
   WATCHDOG_COMMAND,
   String(WATCHDOG_STALE_SECONDS),
   String(WATCHDOG_HARD_LIMIT_SECONDS),
@@ -53,7 +54,6 @@ const agentCommand = ({ prompt }: { prompt: string }): string[] => [
   '--',
   'claude',
   '-p',
-  prompt,
   '--output-format',
   'stream-json',
   '--verbose',
@@ -129,8 +129,8 @@ export const createHeadlessAgent = ({
   name: HEADLESS_AGENT_NAME,
   simulated: false,
   workTicket: async (input) => {
-    const { runId, ticket, brief, workspacePath, controlPath, signal, writeLog, reportStep } =
-      input;
+    const { runId, ticket, brief, conversation, workspacePath, controlPath } = input;
+    const { signal, writeLog, reportStep } = input;
 
     if (workspacePath === null) {
       throw new Error('The headless agent needs a workspace');
@@ -177,7 +177,8 @@ export const createHeadlessAgent = ({
         mounts: [{ hostPath: controlPath, containerPath: AGENT_CONTROL_MOUNT, readOnly: true }],
         network: input.isolation.network,
         env: input.isolation.env,
-        command: agentCommand({ prompt: buildAgentPrompt({ ticket, brief }) }),
+        command: AGENT_COMMAND,
+        stdin: buildAgentPrompt({ ticket, brief, conversation }),
         timeoutMs: AGENT_TIMEOUT_MS,
         signal,
         onLine,

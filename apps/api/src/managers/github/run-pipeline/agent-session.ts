@@ -84,6 +84,11 @@ const checkPatch = async ({
     return tree;
   }
 
+  // The code exactly as reviewed is no change, though its patch on the base is not blank.
+  if (tree.value === prepared.reviewedTree) {
+    return sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+  }
+
   const round = await runChecks({ ctx, checkoutPath: prepared.checkCheckoutPath });
 
   if (!round.ok) {

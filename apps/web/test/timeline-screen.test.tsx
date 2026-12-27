@@ -7,49 +7,11 @@ import { TIMELINE_POLL_INTERVAL_MS } from '../src/api/poll-intervals.ts';
 import { TimelineScreen } from '../src/features/timeline/TimelineScreen.tsx';
 import { respondOk, respondWith, stubApi } from './fetch-stub.ts';
 import { renderInRouter } from './render.tsx';
-import { buildEvent, buildRun } from './run-fixtures.ts';
+import { buildRun } from './run-fixtures.ts';
+import { TICKET_ID, TIMELINE } from './timeline-fixtures.ts';
 
-const TICKET_ID = 7;
 const POLL_INTERVALS_WAITED = 3;
-
-const TIMELINE: TicketTimeline = {
-  ticket: {
-    id: TICKET_ID,
-    repo: { id: 1, owner: 'demo', name: 'async-utils' },
-    issueNumber: 12,
-    title: 'Preserve input order in mapLimit',
-    stage: 'in_progress',
-    currentRun: buildRun({ workerId: 'worker-a1f3', agent: 'simulated', simulated: true }),
-    usageTotal: null,
-    retryable: false,
-    stoppable: false,
-    hasMergeConflicts: false,
-    updatedAt: '2026-11-30T07:31:06.000Z',
-  },
-  events: [
-    buildEvent({ id: 1, message: 'Ticket created from demo/async-utils#12' }),
-    buildEvent({ id: 2, type: 'run_queued', message: 'Run queued' }),
-    buildEvent({
-      id: 3,
-      type: 'duplicate_ignored',
-      message: 'Duplicate submission of demo/async-utils#12 ignored',
-    }),
-    buildEvent({
-      id: 4,
-      type: 'run_claimed',
-      actor: 'worker-a1f3',
-      message: 'Claimed by worker-a1f3',
-    }),
-    buildEvent({
-      id: 5,
-      type: 'file_inspected',
-      actor: 'worker-a1f3',
-      message: 'Inspected src/map-limit.ts',
-      simulated: true,
-    }),
-  ],
-  runs: [],
-};
+const AGEING_MS = 5 * 60 * 1000;
 
 const TICKET_PATH = `GET /api/tickets/${TICKET_ID}`;
 
@@ -186,6 +148,31 @@ describe('TimelineScreen', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Ticket not found' });
     expect(document.title).toBe('Agent Factory');
+  });
+
+  it('shows when the data was updated and lets it age while polling fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      let healthy = true;
+      const failure = { error: { code: 'internal', message: 'boom' } };
+
+      stubApi({
+        [TICKET_PATH]: () =>
+          healthy ? respondOk({ body: TIMELINE })() : respondWith({ status: 500, body: failure })(),
+      });
+
+      renderTimeline();
+      const first = (await screen.findByText(/^Updated /)).textContent;
+
+      healthy = false;
+      await vi.advanceTimersByTimeAsync(AGEING_MS);
+
+      expect(screen.getByText(/^Updated /).textContent).not.toBe(first);
+      expect(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a loading status before the timeline arrives', async () => {

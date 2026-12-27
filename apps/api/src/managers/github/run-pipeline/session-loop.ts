@@ -105,6 +105,6 @@ export const runSessionLoop = ({
     next: {
       sessionNumber: ctx.claim.run.sessionsStarted,
       brief: firstBrief({ ctx }),
-      previousPatch: null,
+      previousPatch: prepared.startingPatch,
     },
   });

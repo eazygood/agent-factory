@@ -10,7 +10,9 @@ model calls go through the worker's own proxy, which holds the key and meters us
 repo's checks there, pushes a branch and opens a pull request; closing the PR moves the ticket to
 Done or Failed. A failed check or a failed agent session starts another agent session, up to 3 per
 run across claims. An issue keeps one branch and one pull request, and "Try again" on the dashboard
-queues a failed ticket onto them. A headless worker also checks the open pull request of each
+queues a failed ticket onto them. Submitting a review with "Request changes" on that pull request
+sends the ticket back to the agent, which builds on the pull request's current code and also reads the
+issue's comments. A headless worker also checks the open pull request of each
 ticket in Review, and the dashboard badges one that conflicts with the default branch. Each agent
 session reserves its share of the run's cap (default $2) and the repo's monthly budget (default $25)
 before it starts, and the proxy refuses its calls once that allowance is spent; the dashboard shows
@@ -36,7 +38,7 @@ docker compose up -d --wait postgres   # Postgres on 127.0.0.1 (dev and test dat
 pnpm db:migrate                        # apps/api/src/migrate.ts: knex latest
 pnpm dev                               # api on :3000 + web on :5173 (Vite proxies /api)
 pnpm worker                            # one worker; run it in a second terminal for two
-pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:2)
+pnpm agent:image                       # build the headless agent's Docker image (agent-factory-agent:3)
 AGENT=claude-headless pnpm worker      # the headless worker; needs the variables in .env.example
 pnpm telegram                          # the Telegram bot; run one; needs the variables in .env.example
 pnpm tracing:up                        # opt-in: Langfuse on 127.0.0.1:3100 (needs ~4 GB in Colima; README, Tracing)
@@ -78,7 +80,7 @@ works through (`entities/run-ports.ts`). Either replaces the other without touch
 **Entity managers own one table; orchestrating managers own none.** `repo-`, `ticket-`, `run-`,
 `event-`, `delivery-`, `telegram-update-`, `telegram-draft-`, `telegram-state-` and `network-request-manager` each call only
 their own repository. `intake-`, `worker-`, `external-run-`, `board-`, `ticket-retry-`, `budget-` and
-`run-lease-manager` compose them, and so do the seven in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `outcome-`,
+`run-lease-manager` compose them, and so do the eight in `managers/github/`: `webhook-`, `installation-`, `trigger-`, `trigger-queue-`, `review-trigger-`, `outcome-`,
 `merge-conflict-manager` and `run-pipeline/pipeline-manager`, and the seven in `managers/telegram/`
 (`telegramManager`). `timeline-manager` is the only way to write an event: it also bumps the ticket.
 

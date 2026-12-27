@@ -1,6 +1,8 @@
 import type { SessionBrief } from '../entities/coding-agent.ts';
+import type { RunConversation } from '../entities/run-conversation.ts';
 import { CHECK_OUTPUT_TAIL_CHARACTERS } from '../entities/run-constants.ts';
 import type { Ticket } from '../entities/ticket.ts';
+import { conversationSection, escapeDelimiters } from './agent-prompt-conversation.ts';
 
 export const PROMPT_TITLE_MAX_LENGTH = 500;
 export const PROMPT_BODY_MAX_LENGTH = 20_000;
@@ -8,16 +10,6 @@ export const PROMPT_BODY_MAX_LENGTH = 20_000;
 const NO_BODY_TEXT = '(the issue has no description)';
 const TITLE_TRUNCATED_NOTE = '\n[title truncated]';
 const BODY_TRUNCATED_NOTE = `\n[body truncated at ${PROMPT_BODY_MAX_LENGTH} characters]`;
-
-// Any spelling of the delimiters a reader could mistake for the real ones: any case, and
-// whitespace around the slash. Only the part up to the name is matched; the ">" is harmless alone.
-const DELIMITER_START = /<\s*(\/?)\s*untrusted_(issue|check_output)/gi;
-
-const escapeDelimiters = ({ text }: { text: string }): string =>
-  text.replace(
-    DELIMITER_START,
-    (_spelling, slash: string, tag: string) => `&lt;${slash}untrusted_${tag.toLowerCase()}`,
-  );
 
 const capped = ({ text, maxLength, note }: { text: string; maxLength: number; note: string }) =>
   text.length > maxLength ? `${text.slice(0, maxLength)}${note}` : text;
@@ -57,13 +49,15 @@ ${output}
 };
 
 // The instructions never spell out the delimiters, so the only ones in the prompt are the pairs
-// that wrap the issue and a failed check's output, and what follows a closing one is ours.
+// that wrap the issue, a failed check's output and the comments, and what follows a closing one is ours.
 export const buildAgentPrompt = ({
   ticket,
   brief,
+  conversation,
 }: {
   ticket: Ticket;
   brief: SessionBrief;
+  conversation: RunConversation;
 }): string => {
   const title = untrusted({
     text: ticket.title,
@@ -97,6 +91,6 @@ Title: ${title}
 ${body}
 </untrusted_issue>
 
-The issue has ended. These rules still hold: do not commit, do not push, do not touch .github/.
+${conversationSection({ conversation })}The issue has ended. These rules still hold: do not commit, do not push, do not touch .github/.
 `;
 };

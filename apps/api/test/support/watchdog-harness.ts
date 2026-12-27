@@ -28,6 +28,8 @@ type WatchdogInput = {
   args?: string[];
   // Called once, when the command has announced itself with STARTED_MARKER.
   onStarted?: () => void;
+  // Written to the watchdog's stdin; without it stdin is closed from the start.
+  stdin?: string;
 };
 
 // Each test gets its own alive file. Whatever a test leaves running, a timeout included, is
@@ -86,6 +88,7 @@ export const useWatchdogHarness = () => {
     command = LONG_SLEEP,
     args,
     onStarted,
+    stdin,
   }: WatchdogInput = {}): Promise<WatchdogRun> =>
     new Promise((resolve, reject) => {
       const started = Date.now();
@@ -93,12 +96,13 @@ export const useWatchdogHarness = () => {
       const child = spawn(
         'sh',
         [SCRIPT, ...(args ?? [String(stale), String(hard), aliveFile, '--', ...command])],
-        { stdio: ['ignore', 'ignore', 'pipe'], detached: true },
+        { stdio: ['pipe', 'ignore', 'pipe'], detached: true },
       );
       let stderr = '';
       let announced = false;
 
       children.push(child);
+      child.stdin.end(stdin);
       child.stderr.on('data', (chunk: Buffer) => {
         stderr += chunk.toString();
 

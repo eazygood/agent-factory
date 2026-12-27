@@ -3,7 +3,10 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
+import { createRunContainer } from '../../src/adapters/docker/docker-adapter.ts';
+import { NO_NETWORK_ISOLATION } from '../../src/entities/run-isolation.ts';
 import {
+  agentContainerInput,
   describeIfDocker,
   makeTestDirectory,
   onBridge,
@@ -15,6 +18,7 @@ import {
 const MANIFEST = JSON.stringify({ name: 'fixture', dependencies: { 'is-number': '7.0.0' } });
 const NO_DEPENDENCIES = JSON.stringify({ name: 'fixture', scripts: { test: 'true' } });
 // One attempt, so a refused registry fails in seconds instead of after pnpm's back-off.
+const STDIN_TIMEOUT_MS = 30_000;
 const INSTALL = ['pnpm', 'install', '--config.fetch-retries=0'];
 
 // Without the gate at all: a network that intercepts TLS or blocks the registry (with a redirect to
@@ -57,6 +61,24 @@ describeIfDocker('the agent image with a read-only root', () => {
     });
 
     expect(exitCode, output).toBe(0);
+  });
+
+  it('hands stdin through the watchdog to the command', async () => {
+    const lines: string[] = [];
+    const script = 'echo 1 > /tmp/alive; agent-watchdog 30 60 /tmp/alive -- wc -c';
+
+    const { exitCode } = await createRunContainer()({
+      ...agentContainerInput({
+        isolation: NO_NETWORK_ISOLATION,
+        command: ['sh', '-c', script],
+        onLine: ({ line }) => lines.push(line.trim()),
+      }),
+      stdin: 'x'.repeat(200_000),
+      timeoutMs: STDIN_TIMEOUT_MS,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(lines).toContain('200000');
   });
 
   // Either one asking for the registry would put a host question to the owner on every run.

@@ -143,3 +143,37 @@ export const deliverUnreadablePullRequestClosed = ({ app }: { app: FastifyInstan
     payload: { ...payload, pull_request: { ...payload.pull_request, merged: 'yes' } },
   });
 };
+
+export const REVIEW_ID = 2_500_000_000;
+export const REVIEWED_COMMIT = 'a'.repeat(40);
+
+export const requestChanges = ({
+  app,
+  deliveryId,
+  sender = TEST_OWNER,
+  number = PULL_NUMBER,
+  state = 'open',
+}: {
+  app: FastifyInstance;
+  deliveryId?: string;
+  sender?: string;
+  number?: number;
+  state?: 'open' | 'closed';
+}) =>
+  deliver({
+    app,
+    event: 'pull_request_review',
+    deliveryId,
+    payload: {
+      action: 'submitted',
+      review: {
+        id: REVIEW_ID,
+        state: 'changes_requested',
+        commit_id: REVIEWED_COMMIT,
+        body: 'Secret review text',
+      },
+      pull_request: { number, state, head: { ref: FACTORY_HEAD_REF } },
+      repository: { id: TRIGGER_REPO.id },
+      sender: { login: sender },
+    },
+  });
