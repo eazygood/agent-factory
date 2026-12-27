@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 
 const APP_TITLE = 'Agent Factory';
 
-// The tab title is not React state, so an effect is the only way to set it and restore it.
 export const useTicketTitle = ({
   ticket,
 }: {
