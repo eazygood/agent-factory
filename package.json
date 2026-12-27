@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "worker": "pnpm --filter @agent-factory/api worker",
     "telegram": "pnpm --filter @agent-factory/api telegram",
     "intake:sample": "pnpm --filter @agent-factory/api intake:sample",
