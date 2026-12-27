@@ -1,9 +1,12 @@
 import { isApiError } from '../../api/api-error.ts';
+import { NOW_TICK_MS } from '../../api/poll-intervals.ts';
 import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
 import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
 import { StopButton } from '../../shared/StopButton.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
+import { formatRelativeTime } from '../../shared/format.ts';
+import { useNow } from '../../shared/use-now.ts';
 import { RunList } from './RunList.tsx';
 import { TimelineEvent } from './TimelineEvent.tsx';
 import { TimelineHeader } from './TimelineHeader.tsx';
@@ -11,6 +14,7 @@ import styles from './TimelineScreen.module.css';
 
 export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
   const timeline = useTicketTimeline({ ticketId });
+  const now = useNow({ intervalMs: NOW_TICK_MS });
 
   if (timeline.isPending) {
     return <p role="status">Loading ticket…</p>;
@@ -34,6 +38,9 @@ export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
   return (
     <div className={styles.timeline}>
       <TimelineHeader ticket={timeline.data.ticket} />
+      <span className={styles.updated}>
+        {`Updated ${formatRelativeTime({ from: new Date(timeline.dataUpdatedAt).toISOString(), now })}`}
+      </span>
       <RunList runs={timeline.data.runs} />
       {timeline.data.ticket.stoppable && <StopButton ticketId={ticketId} />}
       {timeline.data.ticket.retryable && <TryAgainButton ticketId={ticketId} />}
