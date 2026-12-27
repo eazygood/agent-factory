@@ -65,6 +65,8 @@ export type Run = {
   currency: Currency;
   // Null for a run that answers no review.
   review: RunReview | null;
+  // True for a run that merges the default branch into the pull request. Never set with a review.
+  resolvesConflicts: boolean;
   createdAt: Date;
 };
 

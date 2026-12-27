@@ -46,7 +46,7 @@ export const promptFor = ({
 // Any spelling a reader could take for a delimiter, whatever the case or the spaces around the
 // slash. Only the template's own pairs may remain in a prompt.
 export const DELIMITER_LOOKALIKE =
-  /<\s*\/?\s*untrusted_(?:issue_comments|issue|check_output|review|pull_request_comments)/gi;
+  /<\s*\/?\s*untrusted_(?:issue_comments|issue|check_output|review|pull_request_comments|conflicting_paths)/gi;
 
 export const lookalikesIn = ({ text }: { text: string }): number =>
   [...text.matchAll(DELIMITER_LOOKALIKE)].length;

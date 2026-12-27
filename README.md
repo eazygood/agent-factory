@@ -12,7 +12,8 @@ Before changing code, read [`CLAUDE.md`](CLAUDE.md) and [`docs/agent_docs/archit
 - pnpm 12.4.2: `npm install --global pnpm@12.4.2` (Node 26 no longer ships corepack)
 - Docker for Postgres. On macOS, Colima: `colima start`. The headless worker needs Docker Engine 28
   or later: older ones leave the host reachable from a run's internal network
-- git 2.31 or later for the headless worker: it hands git the GitHub token through the environment
+- git 2.38 or later for the headless worker: it merges with `git merge-tree --write-tree`, and hands
+  git the GitHub token through the environment
 
 ```bash
 pnpm install
@@ -230,10 +231,27 @@ Submit a review with **Request changes** on a factory pull request and the ticke
 
 - A failed round is retried by "Try again" or by adding the label again.
 - To start over, close the pull request: the next run starts from the default branch, so your commits stay only in the branch's history. If the branch's last commit is your own, that run is refused before it spends anything; delete the branch to get past it.
-- A run with no review is refused before it spends anything while an open pull request carries a review round's commit, for example after you close and reopen it.
+- A run with no review is refused before it spends anything while the tip of an open pull request was pushed by a review round or a conflict run, for example after you close and reopen it.
 - If the branch moved after your review, request changes again.
 - A review that asks to undo every change counts as the agent changing nothing.
 - A review on a closed pull request is ignored.
+
+### Resolve conflicts
+
+A ticket in Review whose pull request conflicts with the default branch (the **Merge conflicts** badge) can be sent back to the agent. There is no button yet, on the dashboard or in Telegram, so call the API:
+
+```bash
+curl -X POST -H "Authorization: Bearer $FACTORY_API_TOKEN" \
+  http://127.0.0.1:3000/api/tickets/<ticket id>/resolve-conflicts
+```
+
+The ticket goes to Queued. The worker merges the default branch into the pull request's code as it is, your own commits included, the agent resolves the conflict markers, and after the usual checks the worker pushes one merge commit to the same pull request. It is a new run with its own run cap, and it calls the model even if the merge turns out clean.
+
+- Refused at once: no conflict to resolve (or the ticket is not in Review, or its last run was not the headless agent's), a run already active, the repo not connected, or the daily run limit reached.
+- The run fails before any agent starts when the pull request is closed, a conflict is in a binary, deleted or renamed file, or the merged result touches `.github/` or a protected path. Resolve those by hand.
+- A conflict marker left in the code fails that agent session. If the branch moves while the run works, nothing is pushed.
+- "Try again" on a failed conflict run repeats it. If the pull request was closed or merged meanwhile, it starts fresh.
+- The agent can drop one side and still pass the checks, so review the result before merging.
 
 ### What it costs
 

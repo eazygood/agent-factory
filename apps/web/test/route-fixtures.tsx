@@ -23,6 +23,7 @@ export const BILLING_CARD: TicketCard = {
   retryable: false,
   stoppable: false,
   hasMergeConflicts: false,
+  conflictsResolvable: false,
   updatedAt: new Date().toISOString(),
 };
 

@@ -53,6 +53,7 @@ export const CARD = {
   retryable: false,
   stoppable: false,
   hasMergeConflicts: false,
+  conflictsResolvable: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
 };
 

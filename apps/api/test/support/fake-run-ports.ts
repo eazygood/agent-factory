@@ -107,6 +107,9 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         pushCommit: () => Promise.resolve(),
         mergeBase: () => Promise.resolve(BASE_COMMIT),
         diffPatch: () => Promise.resolve(EDIT_PATCH),
+        matchingLines: () => Promise.resolve([]),
+        mergeCommits: () =>
+          Promise.resolve({ tree: TREE_HASH, conflictPaths: [], needsHandResolution: false }),
         ...overrides.git,
       },
     }),

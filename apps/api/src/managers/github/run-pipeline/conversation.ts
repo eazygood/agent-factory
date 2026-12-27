@@ -95,6 +95,7 @@ export const fetchConversation = async ({
     action: async (): Promise<RunConversation> => ({
       issueComments: await commentsOn({ ctx, token, number: ctx.claim.ticket.issueNumber }),
       review: review ? await reviewOf({ ctx, token, review }) : null,
+      mergeConflictPaths: null,
     }),
   });
 

@@ -145,6 +145,7 @@ describe('createHeadlessAgent session brief', () => {
     const conversation = {
       issueComments: [{ author: 'owner', body: 'Keep the order stable.' }],
       review: null,
+      mergeConflictPaths: null,
     };
     const { runContainer } = await runAgent({ container: {}, conversation });
     const prompt = runContainer.mock.calls[0]?.[0].stdin;
@@ -159,7 +160,7 @@ describe('createHeadlessAgent large prompt', () => {
 
   it('gives a prompt over 131,072 bytes whole on stdin, not as an argument', async () => {
     const review = { body: 'ы'.repeat(70_000), lineComments: [], pullRequestComments: [] };
-    const conversation = { issueComments: [], review };
+    const conversation = { issueComments: [], review, mergeConflictPaths: null };
     const { runContainer } = await runAgent({ container: {}, conversation });
     const input = runContainer.mock.calls[0]?.[0];
 

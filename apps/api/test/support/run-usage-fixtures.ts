@@ -113,6 +113,7 @@ export const prepared = ({ runId }: { runId: number }): Prepared => {
     protectedPaths: [],
     startingPatch: null,
     reviewedTree: null,
+    merge: null,
     conversation: EMPTY_CONVERSATION,
   };
 };

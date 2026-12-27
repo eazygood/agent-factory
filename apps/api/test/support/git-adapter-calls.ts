@@ -46,6 +46,10 @@ export const gitCalls = ({ dir }: { dir: string }) => ({
     adapter.treeOfCommit({ dir, commit: BASE, ...limits }),
   pushCommit: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
     adapter.pushCommit({ dir, commit: BASE, branch: 'factory/af-9', token: TOKEN, ...limits }),
+  matchingLines: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
+    adapter.matchingLines({ dir, treeish: TREE, pattern: 'x', ...limits }),
+  mergeCommits: ({ adapter, limits }: { adapter: GitAdapter; limits: CallLimits }) =>
+    adapter.mergeCommits({ dir, ours: BASE, theirs: TREE, ...limits }),
 });
 
 export const GIT_CALL_NAMES = [
@@ -60,4 +64,6 @@ export const GIT_CALL_NAMES = [
   'createCommitFromTree',
   'treeOfCommit',
   'pushCommit',
+  'matchingLines',
+  'mergeCommits',
 ] as const;

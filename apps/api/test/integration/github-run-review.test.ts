@@ -158,7 +158,8 @@ describe(
       await workReview({ db, claim, fake, agent });
 
       expect(claim.run.review).toBeNull();
-      expect(sessions[0]?.conversation).toEqual({ issueComments: [comments[1]], review: null });
+      expect(sessions[0]?.conversation.issueComments).toEqual([comments[1]]);
+      expect(sessions[0]?.conversation.review).toBeNull();
     });
 
     it('gives a review run the review, and keeps its text off the timeline and log', async () => {
@@ -176,12 +177,12 @@ describe(
       });
 
       await db('repos').update({ allowed_senders: [OWNER] });
-
       const { run, events } = await workReview({ db, claim, fake, agent });
 
       expect(run?.status).toBe('succeeded');
-      expect(sessions[0]?.conversation).toEqual({
+      expect(sessions[0]?.conversation).toMatchObject({
         issueComments: [said],
+        mergeConflictPaths: null,
         review: { body: MARKER, lineComments: [line], pullRequestComments: [said] },
       });
       expect(fake.inputsOf('github.fetchReviewBody')[0]).toMatchObject({

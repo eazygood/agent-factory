@@ -24,6 +24,12 @@ Integration covers:
   conditional flip (`ticket-merge-conflicts`), the check and its one event per flip
   (`merge-conflict-manager`), the worker's timer (`headless-worker-merge-conflicts`) and the board
   and timeline output (`board-merge-conflicts`);
+- conflict runs: the route and its refusals (`conflict-run-routes`), the round a retry carries
+  (`conflict-run-carry`), the start and publish (`github-run-conflict-*`), the merge on real git
+  (`git-merge-*`), the marker check (`conflict-markers`) and the prompt (`agent-prompt-merge`);
+- conflict runs: the route and its refusals (`conflict-run-routes`), the round a retry carries
+  (`conflict-run-carry`), the start and publish (`github-run-conflict-*`), the merge on real git
+  (`git-merge-*`), the marker check (`conflict-markers`) and the prompt (`agent-prompt-merge`);
 - the recorded pushed commits, the pull request outcome (`github-outcome`) and the run log route;
 - the usage writes and the board's usage totals, orphan-container cleanup and the worker's model
   proxy;
@@ -1316,6 +1322,16 @@ take a small ticket that is in Review:
 4. **A moved branch is refused.** With the worker stopped, request changes, push another commit and
    start the worker. The run fails "The branch changed after the review. Request changes again."
    with no agent session.
+
+### Resolve conflicts
+
+Not run for real yet. Run `pnpm db:migrate`, then with the API and a headless worker on
+`claude-sonnet-5-5` and the repo's run cap at $2, take a ticket in Review that shows **Merge
+conflicts** (a text conflict) and `POST /api/tickets/<id>/resolve-conflicts` with the API token.
+Expect: the ticket goes to Queued with "Conflict resolution requested from the dashboard"; the
+same pull request gains one merge commit that keeps both sides and no marker; GitHub no longer
+reports a conflict; the ticket returns to Review and the badge clears within about a minute. A
+second request while the run is queued answers 409 "A run is already active".
 
 ### Merge conflict badge
 

@@ -10,66 +10,9 @@ import {
 } from './publish-attempt.ts';
 import { checkChangedPaths } from './publish-changed-paths.ts';
 import { checkoutPatchedTree, type PublishTarget } from './publish-clone.ts';
-import { findReviewTips } from './prepare-review.ts';
+import { findTrustedBranchTip } from './publish-tip.ts';
 import { endRun } from './records.ts';
 import type { TestedChange } from './agent-session.ts';
-
-// A review run builds only on the commit its review looked at, or on what was pushed for that
-// review. Any other run builds on anything the factory pushed for the ticket.
-const trustedTips = ({ ctx }: { ctx: RunContext }): Promise<string[]> => {
-  const { review } = ctx.claim.run;
-
-  return review
-    ? findReviewTips({ ctx, review })
-    : runManager.findPushedCommitsForTicket({ db: ctx.db, ticketId: ctx.claim.ticket.id });
-};
-
-// Every commit the factory pushes is recorded first, so a tip that no run of this ticket recorded
-// came from someone else, and the factory never builds on it or pushes over it. The recorded
-// commits are read after the fetch because a commit is recorded before it is pushed: whatever
-// the fetch returned is already recorded, while a list read earlier could miss it.
-const findTrustedBranchTip = async ({
-  ctx,
-  prepared,
-  token,
-}: PublishTarget & { token: string }): Promise<PublishAttemptResult<string | null>> => {
-  const fetched = await settle({
-    ctx,
-    what: 'branch fetch',
-    action: () =>
-      ctx.ports.git.fetchRemoteBranch({
-        dir: prepared.publishPath,
-        branch: prepared.branch,
-        token,
-        ...ctx.limits,
-      }),
-  });
-
-  if (!fetched.ok) {
-    return publishRetryable;
-  }
-
-  const tip = fetched.value;
-
-  const { review } = ctx.claim.run;
-
-  // A review run's branch was there when it started, so a missing one has moved too.
-  if (tip === null && !review) {
-    return publishDone(null);
-  }
-
-  const trusted = await trustedTips({ ctx });
-
-  if (tip === null || !trusted.includes(tip)) {
-    const message = review ? RUN_FAILURES.reviewBranchMoved : RUN_FAILURES.foreignCommits;
-
-    ctx.runLog.write(`Refused: ${prepared.branch} is at ${tip ?? 'no commit'}, not a trusted tip`);
-
-    return publishEnded(await endRun({ ctx, message }));
-  }
-
-  return publishDone(tip);
-};
 
 // A retry after a push whose answer never came back finds this run's own commit at the tip, with
 // the tested tree. That commit is pushed again as it is: a second one would only stack on it.

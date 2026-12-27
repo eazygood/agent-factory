@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { AppConfig } from '../config/index.ts';
 import * as boardMediator from '../mediators/board-mediator.ts';
+import * as conflictRunMediator from '../mediators/conflict-run-mediator.ts';
 import * as ticketRetryMediator from '../mediators/ticket-retry-mediator.ts';
 import * as ticketStopMediator from '../mediators/ticket-stop-mediator.ts';
 import { requireSameOriginOrApiToken } from './same-origin-or-token.ts';
@@ -48,6 +49,22 @@ export const registerTicketRoutes = (
       });
 
       return reply.status(HTTP_ACCEPTED).send(retried);
+    },
+  );
+
+  app.post<{ Params: TicketParams }>(
+    '/tickets/:ticketId/resolve-conflicts',
+    {
+      preValidation: requireSameOriginOrApiToken({ token: apiToken }),
+      schema: { params: TicketParamsSchema },
+    },
+    async ({ params }, reply) => {
+      const requested = await conflictRunMediator.resolveConflicts({
+        db: app.db,
+        ticketId: params.ticketId,
+      });
+
+      return reply.status(HTTP_ACCEPTED).send(requested);
     },
   );
 

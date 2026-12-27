@@ -49,7 +49,7 @@ ${output}
 };
 
 // The instructions never spell out the delimiters, so the only ones in the prompt are the pairs
-// that wrap the issue, a failed check's output and the comments, and what follows a closing one is ours.
+// that wrap the issue, a failed check's output, the conflicting paths and the comments, and what follows a closing one is ours.
 export const buildAgentPrompt = ({
   ticket,
   brief,

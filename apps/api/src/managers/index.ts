@@ -2,6 +2,7 @@
 // it imports its siblings by path, or this file would loop back through itself.
 export * as boardManager from './board-manager.ts';
 export * as budgetManager from './budget-manager.ts';
+export * as conflictRunManager from './conflict-run-manager.ts';
 export * as deliveryManager from './delivery-manager.ts';
 export * as eventManager from './event-manager.ts';
 export * as externalRunManager from './external-run-manager.ts';
