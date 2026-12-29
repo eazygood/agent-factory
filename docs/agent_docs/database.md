@@ -42,6 +42,7 @@ erDiagram
         text_array labels
         varchar stage "queued | in_progress | review | done | failed | closed"
         boolean has_merge_conflicts "default false, true only while in review"
+        boolean has_failed_checks "default false, not written yet"
         boolean issue_closed "default false, not written yet"
         timestamptz created_at
         timestamptz updated_at
@@ -57,6 +58,8 @@ erDiagram
         bigint review_id "nullable, the review a run answers"
         text reviewed_commit "nullable, set with review_id"
         boolean resolves_conflicts "a conflict run, never with review_id"
+        boolean fixes_checks "a check fix run, not written yet"
+        text check_findings "nullable, only with fixes_checks, not written yet"
         text pull_request_url "nullable"
         text workspace_path "nullable"
         text log_path "nullable"
@@ -167,7 +170,7 @@ say whether this caller flipped it, which is what lets exactly one worker write 
 other write that sets a stage clears it, so a ticket that leaves review never keeps a stale flag
 (see [Merge conflicts](architecture.md#merge-conflicts-on-open-pull-requests)).
 
-Sixteen migrations build the schema:
+Seventeen migrations build the schema:
 
 - `apps/api/migrations/20261130000001_create_core_tables.ts` builds `repos`, `tickets`, `runs`
   and `events`.
@@ -216,6 +219,12 @@ Sixteen migrations build the schema:
   a ticket is closed or an event of those types exists.
 - `apps/api/migrations/20261227000002_resolve_conflicts.ts` adds `runs.resolves_conflicts`
   (`boolean`, default `false`), with a `CHECK` that a conflict run answers no review.
+- `apps/api/migrations/20261229000001_failed_checks.ts` adds `tickets.has_failed_checks` and
+  `runs.fixes_checks` (both `NOT NULL`, default `false`, so no backfill) and the nullable
+  `runs.check_findings`, the agent's redacted explanation of the failure. It widens
+  `runs_one_round_kind` to the third kind of round and the `events.type` check with
+  `pull_request_checks_failed` and `pull_request_checks_passed`. No code writes any of them yet, so
+  `workflow.ts` does not have the new types. Its `down` refuses while an event of those types exists.
 
 Enumerated columns are `varchar` with a `CHECK ... IN (...)`, not Postgres enums, so a new value is
 a constraint change rather than a type change. The GitHub intake migration widens
@@ -255,7 +264,8 @@ contract reads it.
 | `runs_budget_reservation_complete` `CHECK`                                                                                                       | The reservation's amount, month and limit are all null or all set, so a half-open reservation, which a settle could not release against the right month, cannot be stored.                                                                                                 |
 | `runs_trace_id_format` `CHECK` on `trace_id`                                                                                                     | An OpenTelemetry trace id is 32 lowercase hex digits; a bug that wrote another shape fails at the claim instead of building a link that opens nothing. Null passes it: see [Trace id on runs](#trace-id-on-runs).                                                          |
 | `runs_review_complete` `CHECK`                                                                                                                   | A review run needs both the review and the commit it looked at; half of the pair cannot be stored.                                                                                                                                                                         |
-| `runs_one_round_kind` `CHECK`                                                                                                                    | A run is a review round or a conflict run, never both.                                                                                                                                                                                                                     |
+| `runs_one_round_kind` `CHECK`                                                                                                                    | A run is a review round, a conflict run or a check fix, never two of them.                                                                                                                                                                                                 |
+| `runs_check_findings_owner` `CHECK`                                                                                                              | Only a check fix run explains a failed check, so findings on any other run are a bug.                                                                                                                                                                                      |
 | `telegram_updates.update_id` primary key                                                                                                         | Telegram can deliver an update twice. The insert's `ON CONFLICT DO NOTHING` says whether this is the first time; no code reads first, so the bot handles an update at most once even if two reads race.                                                                    |
 | `telegram_drafts.status` `CHECK` in `pending`, `creating`, `created`, `cancelled`                                                                | The four states of one draft. Each move is a conditional `UPDATE ... WHERE status = <from>`, so of several presses racing for the same move one gets the row back. See [Telegram tables](#telegram-tables).                                                                |
 | `telegram_drafts.build_started_at`                                                                                                               | Marks that Start build was pressed. One conditional update sets it, so a second press cannot add the label twice; a refused label clears it so the owner can press again.                                                                                                  |
