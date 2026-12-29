@@ -14,7 +14,9 @@ import * as networkRequestManager from '../network-request-manager.ts';
 import * as repoManager from '../repo-manager.ts';
 import * as runManager from '../run-manager.ts';
 import * as ticketManager from '../ticket-manager.ts';
+import { isConflictResolvable } from '../conflict-run-manager.ts';
 import { isTicketRetryable } from '../ticket-retry-manager.ts';
+import { conflictButtons } from './conflict-button-manager.ts';
 import { hostButtons } from './host-decision-manager.ts';
 import { repoSlugOf } from './repo-lookup.ts';
 import { retryButtons } from './ticket-retry-button-manager.ts';
@@ -69,6 +71,27 @@ const isTryAgainOffered = async ({
   );
 };
 
+// Checked as the message is built, as Try again is: the conflict may be gone by now.
+const isResolveOffered = async ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<boolean> => {
+  const ticket = await ticketManager.findOne({ db, ticketId });
+  const [latestRun] = await runManager.findLatestByTicketIds({ db, ticketIds: [ticketId] });
+
+  return (
+    ticket !== null &&
+    isConflictResolvable({
+      stage: ticket.stage,
+      hasMergeConflicts: ticket.hasMergeConflicts,
+      latestRunAgent: latestRun?.agent ?? null,
+    })
+  );
+};
+
 // Null once the request is answered, or for a name that could put other text in the message.
 const hostAskOf = async ({
   db,
@@ -116,6 +139,13 @@ export const buildNotification = async ({
   const pullRequestText = pullRequestNotificationText({ facts, type: event.type });
 
   if (pullRequestText !== null) {
+    if (
+      event.type === 'pull_request_conflicted' &&
+      (await isResolveOffered({ db, ticketId: facts.ticketId }))
+    ) {
+      return { text: pullRequestText, buttons: conflictButtons({ ticketId: facts.ticketId }) };
+    }
+
     return { text: pullRequestText };
   }
 

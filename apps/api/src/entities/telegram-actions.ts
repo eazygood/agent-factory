@@ -4,7 +4,7 @@ import { TELEGRAM_CALLBACK_DATA_MAX_BYTES } from './telegram.ts';
 // servers and returns it as typed, so the bot looks everything else up again.
 export type TelegramAction =
   | { kind: 'create_issue' | 'cancel_draft' | 'start_build'; draftId: number }
-  | { kind: 'retry_ticket'; ticketId: number }
+  | { kind: 'retry_ticket' | 'resolve_conflicts'; ticketId: number }
   | { kind: 'select_repo'; repoId: number }
   | { kind: 'allow_host' | 'deny_host'; requestId: number };
 
@@ -13,6 +13,7 @@ const PREFIX_BY_KIND = {
   cancel_draft: 'cancel',
   start_build: 'build',
   retry_ticket: 'retry',
+  resolve_conflicts: 'resolve',
   select_repo: 'repo',
   allow_host: 'allow',
   deny_host: 'deny',
@@ -24,7 +25,7 @@ type ActionPrefix = (typeof PREFIX_BY_KIND)[TelegramAction['kind']];
 const ACTION_DATA_PATTERN = /^([a-z]+):([1-9]\d*)$/;
 
 const idOf = ({ action }: { action: TelegramAction }): number => {
-  if (action.kind === 'retry_ticket') {
+  if ('ticketId' in action) {
     return action.ticketId;
   }
 
@@ -45,6 +46,10 @@ export const encodeAction = ({ action }: { action: TelegramAction }): string =>
 const actionOf = ({ prefix, id }: { prefix: ActionPrefix; id: number }): TelegramAction => {
   if (prefix === 'retry') {
     return { kind: 'retry_ticket', ticketId: id };
+  }
+
+  if (prefix === 'resolve') {
+    return { kind: 'resolve_conflicts', ticketId: id };
   }
 
   if (prefix === 'repo') {
