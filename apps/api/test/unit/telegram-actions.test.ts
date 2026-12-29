@@ -15,6 +15,7 @@ describe('telegram button actions', () => {
       { action: { kind: 'cancel_draft', draftId: DRAFT_ID }, data: 'cancel:12' },
       { action: { kind: 'start_build', draftId: DRAFT_ID }, data: 'build:12' },
       { action: { kind: 'retry_ticket', ticketId: TICKET_ID }, data: 'retry:7' },
+      { action: { kind: 'resolve_conflicts', ticketId: TICKET_ID }, data: 'resolve:7' },
       { action: { kind: 'select_repo', repoId: REPO_ID }, data: 'repo:3' },
       { action: { kind: 'allow_host', requestId: 5 }, data: 'allow:5' },
       { action: { kind: 'deny_host', requestId: 5 }, data: 'deny:5' },

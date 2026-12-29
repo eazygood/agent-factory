@@ -12,6 +12,7 @@ import { TELEGRAM_REPLIES } from '../../entities/telegram-messages.ts';
 import * as telegramUpdateManager from '../telegram-update-manager.ts';
 import { startBuild } from './build-start-manager.ts';
 import { isCommand, runCommand, selectRepo, sendHelp } from './command-manager.ts';
+import { resolveConflicts } from './conflict-button-manager.ts';
 import { errorDetailsOf, errorNameOf } from './error-name.ts';
 import { decideHost } from './host-decision-manager.ts';
 import { cancelDraft, createIssue, startDraft } from './issue-draft-manager.ts';
@@ -79,6 +80,10 @@ const routePress = async ({
 
   if (action?.kind === 'retry_ticket') {
     return retryTicket({ db, ctx, chatId, messageId, ticketId: action.ticketId });
+  }
+
+  if (action?.kind === 'resolve_conflicts') {
+    return resolveConflicts({ db, ctx, chatId, messageId, ticketId: action.ticketId });
   }
 
   if (action?.kind === 'allow_host' || action?.kind === 'deny_host') {

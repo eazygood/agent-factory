@@ -4,5 +4,6 @@
 // error helpers so the bot's process logs a failure as the handlers do.
 export { errorDetailsOf, errorNameOf } from './error-name.ts';
 export * as notificationManager from './notification-manager.ts';
+export * as conflictButtonManager from './conflict-button-manager.ts';
 export * as ticketRetryButtonManager from './ticket-retry-button-manager.ts';
 export * as updateRouterManager from './update-router-manager.ts';

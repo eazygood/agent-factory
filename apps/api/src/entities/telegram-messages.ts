@@ -6,6 +6,7 @@ import {
   ISSUE_TITLE_MAX_LENGTH,
   STATUS_TICKETS_SHOWN_MAX,
 } from './telegram.ts';
+import type { ConflictRunRefusal } from './conflict-run.ts';
 import type { RetryRefusal } from './ticket-retry.ts';
 
 // Every word the bot sends. Telegram keeps bot chats on its servers, so a message carries only
@@ -37,6 +38,7 @@ export const TELEGRAM_REPLIES = {
     'Could not add the label. Check that the App may write issues, then press Start build again.',
   labelMaybeAdded: 'Not sure the label was added. Check the issue on GitHub.',
   queuedAgain: 'Queued again',
+  conflictQueued: 'Queued: the agent will resolve the merge conflicts.',
   ticketNotFound: 'Ticket not found',
   hostAllowed: 'Allowed for this ticket.',
   hostDenied: 'Denied.',
@@ -52,11 +54,19 @@ export const RETRY_REFUSAL_REPLIES = {
   run_active: 'A run is already queued or running for this ticket.',
 } as const satisfies Record<RetryRefusal, string>;
 
+export const CONFLICT_REFUSAL_REPLIES = {
+  no_conflict: 'This pull request has no merge conflicts the agent can resolve.',
+  repo_disconnected: 'The repository is no longer connected to the factory.',
+  daily_limit: 'The repository reached its limit of runs for the day. Try again later.',
+  run_active: 'A run is already queued or running for this ticket.',
+} as const satisfies Record<ConflictRunRefusal, string>;
+
 export const BUTTON_LABELS = {
   createIssue: 'Create issue',
   cancel: 'Cancel',
   startBuild: 'Start build',
   tryAgain: 'Try again',
+  resolveConflicts: 'Resolve conflicts',
   allowHost: 'Allow',
   denyHost: 'Deny',
 } as const;
