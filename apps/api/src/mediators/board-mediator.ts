@@ -118,6 +118,7 @@ const toTimelineTicket = ({
   usageTotal: entry.usageTotal && toUsageTotal({ total: entry.usageTotal }),
   retryable: entry.retryable,
   stoppable: entry.stoppable,
+  closable: entry.closable,
   hasMergeConflicts: entry.ticket.hasMergeConflicts,
   conflictsResolvable: entry.conflictsResolvable,
   updatedAt: entry.ticket.updatedAt.toISOString(),

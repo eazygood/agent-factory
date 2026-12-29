@@ -1,4 +1,6 @@
 import {
+  CloseTicketResponseSchema,
+  type CloseReason,
   ResolveConflictsResponseSchema,
   RetryTicketResponseSchema,
   StopTicketResponseSchema,
@@ -62,6 +64,25 @@ export const useResolveConflicts = () => {
         schema: ResolveConflictsResponseSchema,
       }),
     onSuccess: (_queued, { ticketId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),
+      ]),
+  });
+};
+
+export const useCloseTicket = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: ({ ticketId, reason }: { ticketId: number; reason: CloseReason }) =>
+      postJson({
+        path: apiPaths.closeTicket({ ticketId }),
+        body: { reason },
+        schema: CloseTicketResponseSchema,
+      }),
+    onSuccess: (_closed, { ticketId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ALL_BOARDS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ticketTimelineQueryKey({ ticketId }) }),

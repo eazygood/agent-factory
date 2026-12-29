@@ -1,8 +1,10 @@
+import { CloseTicketRequestSchema, type CloseTicketRequest } from '@agent-factory/contracts';
 import type { FastifyInstance } from 'fastify';
 
 import type { AppConfig } from '../config/index.ts';
 import * as boardMediator from '../mediators/board-mediator.ts';
 import * as conflictRunMediator from '../mediators/conflict-run-mediator.ts';
+import * as ticketCloseMediator from '../mediators/ticket-close-mediator.ts';
 import * as ticketRetryMediator from '../mediators/ticket-retry-mediator.ts';
 import * as ticketStopMediator from '../mediators/ticket-stop-mediator.ts';
 import { requireSameOriginOrApiToken } from './same-origin-or-token.ts';
@@ -81,6 +83,23 @@ export const registerTicketRoutes = (
       });
 
       return reply.status(HTTP_ACCEPTED).send(stopped);
+    },
+  );
+
+  app.post<{ Params: TicketParams; Body: CloseTicketRequest }>(
+    '/tickets/:ticketId/close',
+    {
+      preValidation: requireSameOriginOrApiToken({ token: apiToken }),
+      schema: { params: TicketParamsSchema, body: CloseTicketRequestSchema },
+    },
+    async ({ params, body }, reply) => {
+      const closed = await ticketCloseMediator.closeTicket({
+        db: app.db,
+        ticketId: params.ticketId,
+        reason: body.reason,
+      });
+
+      return reply.status(HTTP_ACCEPTED).send(closed);
     },
   );
 };

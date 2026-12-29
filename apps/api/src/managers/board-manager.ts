@@ -11,6 +11,7 @@ import * as repoManager from './repo-manager.ts';
 import * as runManager from './run-manager.ts';
 import * as ticketManager from './ticket-manager.ts';
 import { isTicketRetryable } from './ticket-retry-manager.ts';
+import { isTicketClosable } from './ticket-close-manager.ts';
 import { isRunStoppable } from './ticket-stop-manager.ts';
 
 export type BoardEntry = {
@@ -22,6 +23,7 @@ export type BoardEntry = {
   usageTotal: TicketUsageTotal | null;
   retryable: boolean;
   stoppable: boolean;
+  closable: boolean;
   conflictsResolvable: boolean;
 };
 
@@ -62,6 +64,7 @@ const toEntries = async ({
       latestEvent: eventByTicket.get(ticket.id) ?? null,
       usageTotal: usageByTicket.get(ticket.id) ?? null,
       stoppable: isRunStoppable({ run: currentRun }),
+      closable: isTicketClosable({ stage: ticket.stage }),
       retryable: isTicketRetryable({
         stage: ticket.stage,
         latestRunAgent: currentRun?.agent ?? null,

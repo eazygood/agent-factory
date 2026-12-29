@@ -59,6 +59,8 @@ export const TicketCardSchema = z.object({
   retryable: z.boolean(),
   // Decided by the server too: the latest run is a headless one, queued or running.
   stoppable: z.boolean(),
+  // Decided by the server too: the ticket is failed, so "Close" applies.
+  closable: z.boolean(),
   // True while the ticket waits in review on a pull request that conflicts with the default
   // branch; the worker sets it and any move to another stage clears it.
   hasMergeConflicts: z.boolean(),
@@ -105,3 +107,23 @@ export type StopTicketResponse = z.infer<typeof StopTicketResponseSchema>;
 export const ResolveConflictsResponseSchema = z.object({ runId: z.number().int().positive() });
 
 export type ResolveConflictsResponse = z.infer<typeof ResolveConflictsResponseSchema>;
+
+// A fixed list, not free text: the timeline only carries fixed messages.
+export const CLOSE_REASONS = [
+  'solved_elsewhere',
+  'not_needed',
+  'duplicate',
+  'not_suitable',
+] as const;
+
+export const CloseReasonSchema = z.enum(CLOSE_REASONS);
+
+export type CloseReason = z.infer<typeof CloseReasonSchema>;
+
+export const CloseTicketRequestSchema = z.object({ reason: CloseReasonSchema });
+
+export type CloseTicketRequest = z.infer<typeof CloseTicketRequestSchema>;
+
+export const CloseTicketResponseSchema = z.object({ ticketId: TicketIdSchema });
+
+export type CloseTicketResponse = z.infer<typeof CloseTicketResponseSchema>;

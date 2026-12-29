@@ -104,6 +104,7 @@ const timelineOf = ({ hasMergeConflicts }: { hasMergeConflicts: boolean }): Tick
       usageTotal,
       retryable,
       stoppable,
+      closable: false,
       hasMergeConflicts,
       conflictsResolvable: false,
       updatedAt,

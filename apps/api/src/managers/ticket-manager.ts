@@ -82,3 +82,11 @@ export const findManyByStage = ({
   db: Knex;
   stage: TicketStage;
 }): Promise<Ticket[]> => ticketRepository.findManyByStage({ db, stage });
+
+export const updateOneClosedFromFailed = ({
+  db,
+  ticketId,
+}: {
+  db: Knex;
+  ticketId: number;
+}): Promise<boolean> => ticketRepository.updateOneClosedFromFailed({ db, ticketId });
