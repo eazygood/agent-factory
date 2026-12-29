@@ -83,7 +83,7 @@ describe('POST /api/tickets/:ticketId/close', () => {
 
     const refused = await close({ ticketId, headers: { origin: 'https://evil.example' } });
 
-    expect(refused.statusCode).toBe(401);
+    expect(refused.statusCode).toBe(403);
     expect(await readTicket(ticketId)).toMatchObject({ stage: 'failed' });
     expect((await close({ ticketId, headers: TOKEN_HEADERS })).statusCode).toBe(202);
   });
