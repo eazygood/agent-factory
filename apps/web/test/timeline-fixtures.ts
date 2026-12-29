@@ -15,6 +15,7 @@ export const TIMELINE: TicketTimeline = {
     usageTotal: null,
     retryable: false,
     stoppable: false,
+    closable: false,
     hasMergeConflicts: false,
     conflictsResolvable: false,
     updatedAt: '2026-11-30T07:31:06.000Z',

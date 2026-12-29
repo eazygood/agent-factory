@@ -5,9 +5,9 @@ import type { NewTicket, Ticket, TicketSnapshot } from '../entities/ticket.ts';
 import { DbTables } from './db-tables.ts';
 import { reverseTransform, transform } from './ticket-row.ts';
 import type { TicketRow } from './ticket-row.ts';
-
 // Split off to keep this file under the line limit.
 export { updateOneIssueClosed, type IssueClosedChange } from './ticket-issue-closed.ts';
+export { updateOneClosedFromFailed } from './ticket-close.ts';
 
 const WAITING_FOR_REVIEW: TicketStage = 'review';
 

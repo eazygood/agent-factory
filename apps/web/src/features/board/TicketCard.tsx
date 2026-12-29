@@ -6,6 +6,7 @@ import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { RunCapMeter } from '../../shared/RunCapMeter.tsx';
 import { SessionsLine } from '../../shared/SessionsLine.tsx';
+import { CloseButton } from '../../shared/CloseButton.tsx';
 import { StopButton } from '../../shared/StopButton.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { UsageLine } from '../../shared/UsageLine.tsx';
@@ -65,6 +66,7 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
       </Link>
       {pullRequestUrl && <PullRequestLink url={pullRequestUrl} />}
       {card.stoppable && <StopButton ticketId={card.id} />}
+      {card.closable && <CloseButton ticketId={card.id} />}
       {card.stage === 'failed' && card.retryable && <TryAgainButton ticketId={card.id} />}
     </div>
   );

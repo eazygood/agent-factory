@@ -4,6 +4,7 @@ import { useTicketTimeline } from '../../api/ticket-queries.ts';
 import { ErrorNotice } from '../../shared/ErrorNotice.tsx';
 import { NotFoundScreen } from '../../shared/RouteFallbacks.tsx';
 import { ResolveConflictsButton } from '../../shared/ResolveConflictsButton.tsx';
+import { CloseButton } from '../../shared/CloseButton.tsx';
 import { StopButton } from '../../shared/StopButton.tsx';
 import { TryAgainButton } from '../../shared/TryAgainButton.tsx';
 import { formatRelativeTime } from '../../shared/format.ts';
@@ -47,6 +48,7 @@ export const TimelineScreen = ({ ticketId }: { ticketId: number }) => {
       </span>
       <RunList runs={timeline.data.runs} />
       {timeline.data.ticket.stoppable && <StopButton ticketId={ticketId} />}
+      {timeline.data.ticket.closable && <CloseButton ticketId={ticketId} />}
       {timeline.data.ticket.retryable && <TryAgainButton ticketId={ticketId} />}
       {timeline.data.ticket.conflictsResolvable && <ResolveConflictsButton ticketId={ticketId} />}
       <ol aria-label="Timeline" className={styles.events}>

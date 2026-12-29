@@ -17,6 +17,7 @@ export * as telegramManager from './telegram/index.ts';
 export * as telegramStateManager from './telegram-state-manager.ts';
 export * as telegramUpdateManager from './telegram-update-manager.ts';
 export * as ticketManager from './ticket-manager.ts';
+export * as ticketCloseManager from './ticket-close-manager.ts';
 export * as ticketRetryManager from './ticket-retry-manager.ts';
 export * as ticketStopManager from './ticket-stop-manager.ts';
 export * as timelineManager from './timeline-manager.ts';

@@ -878,6 +878,25 @@ Telegram", actor `telegram`); the rules and the refusals are the same for both. 
 the tip, the closed pull request reopened, and the earlier history kept. A refusal is a 4xx with the code `invalid_request`
 (`RetryRefusedError`), and the button shows the message under itself and changes nothing else.
 
+### Close from the dashboard
+
+A failed ticket can be closed by hand from the board card or the ticket page, with one reason from a
+fixed list (`solved_elsewhere`, `not_needed`, `duplicate`, `not_suitable`; `CloseReasonSchema` in
+`packages/contracts`). `isTicketClosable` (`ticket-close-manager`) is the one rule, and
+`board-manager` stamps it as `closable`. A running ticket is stopped first.
+
+`POST /api/tickets/:ticketId/close` takes `{ reason }` and answers 202 `{ ticketId }`; a missing or
+unknown reason is a 400, an unknown ticket a 404 and a ticket that is not failed a 409.
+`ticket-close-manager.closeFailedTicket` moves the stage with one `UPDATE … WHERE stage = 'failed'`,
+never a read then a write, so Close and Try again at the same moment have one winner (Try again
+locks the row, and a Close that waits on it matches nothing). Only the winner writes
+`ticket_closed`: actor `dashboard`, not simulated, the reason's fixed text, payload
+`{ source, reason }`. The GitHub issue, branch and pull request are untouched.
+
+The two closes are told apart by `tickets.issue_closed`: a button close leaves it false, so
+reopening the issue (`updateOneIssueClosed`) does not move the ticket, while a close that came from
+the issue (flag true) is undone by a reopen. A new `factory` label queues a closed ticket either way.
+
 ### Stop from the dashboard
 
 A ticket whose latest run is `claude-headless`'s and `queued` or `running` can be stopped from the
