@@ -1,5 +1,6 @@
 import { fetchConversation } from './conversation.ts';
 import { proceed, type Prepared, type RunContext, type Step } from './context.ts';
+import { prepareCheckFixRound } from './prepare-check-fix.ts';
 import { prepareConflictRound } from './prepare-conflict.ts';
 import { prepareFreshStart } from './prepare-fresh.ts';
 import { prepareReviewRound } from './prepare-review.ts';
@@ -8,7 +9,11 @@ import type { RoundInput, RoundStart } from './round-start.ts';
 type Start = RoundStart & Pick<Prepared, 'conversation'>;
 
 const roundOf = ({ ctx }: { ctx: RunContext }) => {
-  const { review, resolvesConflicts } = ctx.claim.run;
+  const { review, resolvesConflicts, fixesChecks } = ctx.claim.run;
+
+  if (fixesChecks) {
+    return prepareCheckFixRound;
+  }
 
   if (resolvesConflicts) {
     return prepareConflictRound;

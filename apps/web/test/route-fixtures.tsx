@@ -26,6 +26,7 @@ export const BILLING_CARD: TicketCard = {
   hasMergeConflicts: false,
   hasFailedChecks: false,
   conflictsResolvable: false,
+  checksFixable: false,
   updatedAt: new Date().toISOString(),
 };
 

@@ -54,6 +54,8 @@ export type Prepared = {
   reviewedTree: string | null;
   // For a conflict run, the branch's tip as this claim merged it, and the paths that conflicted.
   merge: { tip: string; conflictPaths: string[] } | null;
+  // For a check fix run, the branch's tip it started from: the owner's commits on it are accepted.
+  checkFixTip?: string;
   conversation: RunConversation;
 };
 

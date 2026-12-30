@@ -109,6 +109,14 @@ export const renewLease = ({
 }: Lease & { timeoutMs?: number | undefined }): Promise<Run | null> =>
   runLeaseRepository.renewLease({ db, runId, workerId, timeoutMs });
 
+export const recordCheckFindings = ({
+  db,
+  runId,
+  workerId,
+  findings,
+}: Lease & { findings: string }): Promise<Run | null> =>
+  runLeaseRepository.recordCheckFindings({ db, runId, workerId, findings });
+
 export const confirmLease = ({ db, runId, workerId }: Lease): Promise<Run | null> =>
   runLeaseRepository.confirmLease({ db, runId, workerId });
 

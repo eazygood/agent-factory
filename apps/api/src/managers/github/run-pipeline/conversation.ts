@@ -7,6 +7,7 @@ import {
 import { RUN_FAILURES } from '../../../entities/run-failures.ts';
 import type { RunReview } from '../../../entities/run.ts';
 import { proceed, settle, type RunContext, type Step } from './context.ts';
+import { failedChecksOf } from './conversation-check-fix.ts';
 import { couldNotClone, endRun } from './records.ts';
 import { repoSlug } from './repo-address.ts';
 
@@ -96,11 +97,16 @@ export const fetchConversation = async ({
       issueComments: await commentsOn({ ctx, token, number: ctx.claim.ticket.issueNumber }),
       review: review ? await reviewOf({ ctx, token, review }) : null,
       mergeConflictPaths: null,
+      failedChecks: ctx.claim.run.fixesChecks ? await failedChecksOf({ ctx, token }) : null,
     }),
   });
 
   if (!fetched.ok) {
     return couldNotClone({ ctx });
+  }
+
+  if (ctx.claim.run.fixesChecks && !fetched.value.failedChecks) {
+    return endRun({ ctx, message: RUN_FAILURES.reviewPullRequestClosed });
   }
 
   if (review && !fetched.value.review) {

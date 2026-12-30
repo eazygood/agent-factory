@@ -33,7 +33,7 @@ describe('createHeadlessAgent outcome', () => {
       container: { result: { exitCode: 0, timedOut: false, aborted: false } },
     });
 
-    expect(outcome).toEqual(FINISHED);
+    expect(outcome).toMatchObject(FINISHED);
   });
 
   it('fails with the limit message when the container timed out', async () => {

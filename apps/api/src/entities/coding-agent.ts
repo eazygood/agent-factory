@@ -13,7 +13,12 @@ export type AgentStep = {
   payload: Record<string, unknown> | null;
 };
 
-export type AgentOutcome = { status: 'succeeded' | 'failed'; message: string };
+// `explanation` is the agent's own final message: untrusted, only for a check fix run, and never for the timeline.
+export type AgentOutcome = {
+  status: 'succeeded' | 'failed';
+  message: string;
+  explanation?: string | null;
+};
 
 // `redactedOutputTail` is the check's `rawOutputTail`, redacted by the pipeline before it is put here.
 export type FailedCheck = { name: string; redactedOutputTail: string };

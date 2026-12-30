@@ -1,6 +1,7 @@
 import type { FailedCheck, SessionBrief } from '../../../entities/coding-agent.ts';
 import { FIRST_CLAIM_NUMBER } from '../../../entities/run-constants.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
+import { finishUnchanged } from './check-findings.ts';
 import { halted, proceed, type RunContext, type Step } from './context.ts';
 import { withRefusedNote } from './gate-guard.ts';
 import { endRun } from './records.ts';
@@ -54,6 +55,12 @@ const runSessionsFrom = async ({
 
   if (!session.ok) {
     return session;
+  }
+
+  if (session.value.kind === 'explained') {
+    ctx.trace.endSession({ failure: null });
+
+    return finishUnchanged({ ctx });
   }
 
   if (session.value.kind === 'tested') {

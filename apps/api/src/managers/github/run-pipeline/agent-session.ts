@@ -6,6 +6,7 @@ import type {
 } from '../../../entities/coding-agent.ts';
 import { RUN_FAILURES, type RunFailureText } from '../../../entities/run-failures.ts';
 import { runAgentPhase } from './agent-phase.ts';
+import { recordFindings } from './check-findings.ts';
 import { runChecks, type CheckReport } from './checks.ts';
 import { findLeftoverMarkers } from './conflict-markers.ts';
 import { halted, proceed, type Prepared, type RunContext, type Step } from './context.ts';
@@ -16,11 +17,11 @@ import { stageKeptPatch, stagePatch } from './stage-patch.ts';
 
 // The patch the checks passed on, the tree it makes on the base commit, and the check reports.
 export type TestedChange = { patch: string; testedTree: string; reports: CheckReport[] };
-
-// How one session ended when it did not end the run: with a change the checks passed on, or with
+// How one session ended short of ending the run: a tested change, or a failure with its patch, if any.
 // a failure, a failed check among them. `patch` is what it exported, if anything.
 export type SessionResult =
   | { kind: 'tested'; change: TestedChange }
+  | { kind: 'explained' } // only a check fix run may find nothing to change
   | {
       kind: 'failed';
       failure: RunFailureText;
@@ -68,6 +69,11 @@ const keepPatchForRetry = async ({
   return sessionFailed({ failure, patch: kept.value });
 };
 
+const unchanged = ({ ctx }: { ctx: RunContext }): Step<SessionResult> =>
+  ctx.claim.run.fixesChecks
+    ? proceed({ kind: 'explained' })
+    : sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+
 // An aborted agent or container reports an ordinary error, which would hide the operator's stop.
 export const stopped = ({ ctx }: { ctx: RunContext }) =>
   endRun({ ctx, message: RUN_FAILURES.stoppedByOperator });
@@ -87,7 +93,7 @@ const checkPatch = async ({
 
   // The code exactly as reviewed is no change, though its patch on the base is not blank.
   if (tree.value === prepared.reviewedTree) {
-    return sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+    return unchanged({ ctx });
   }
 
   const marked = await findLeftoverMarkers({ ctx, prepared, tree: tree.value });
@@ -176,6 +182,10 @@ export const runSession = async ({
       : sessionFailed({ failure });
   }
 
+  if (ctx.claim.run.fixesChecks && !(await recordFindings({ ctx, outcome }))) {
+    return halted({ run: null });
+  }
+
   const staged = await stagePatch({ ctx, prepared });
 
   if (!staged.ok) {
@@ -183,7 +193,7 @@ export const runSession = async ({
   }
 
   if (staged.value.kind === 'nothing-changed') {
-    return sessionFailed({ failure: RUN_FAILURES.nothingChanged });
+    return unchanged({ ctx });
   }
 
   return checkPatch({ ctx, agent, prepared, patch: staged.value.patch });

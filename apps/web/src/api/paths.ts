@@ -10,5 +10,6 @@ export const apiPaths = {
   stopTicket: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}/stop`,
   resolveConflicts: ({ ticketId }: { ticketId: number }) =>
     `${API_ROOT}/tickets/${ticketId}/resolve-conflicts`,
+  fixChecks: ({ ticketId }: { ticketId: number }) => `${API_ROOT}/tickets/${ticketId}/fix-checks`,
   runLog: ({ runId }: { runId: number }) => `${API_ROOT}/runs/${runId}/log`,
 };

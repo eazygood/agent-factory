@@ -14,7 +14,10 @@ import { repoSlug } from './repo-address.ts';
 // What review rounds and conflict runs share, and what every kind of run starts its sessions from.
 export type RoundInput = { ctx: RunContext; token: string; cloned: BaseClone };
 
-export type RoundStart = Pick<Prepared, 'baseCommit' | 'startingPatch' | 'reviewedTree' | 'merge'>;
+export type RoundStart = Pick<
+  Prepared,
+  'baseCommit' | 'startingPatch' | 'reviewedTree' | 'merge' | 'checkFixTip'
+>;
 
 // Null when the branch has no open pull request. A pull request that cannot be looked up, or a
 // branch that cannot be fetched, throws.

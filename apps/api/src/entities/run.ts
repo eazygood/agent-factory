@@ -67,6 +67,11 @@ export type Run = {
   review: RunReview | null;
   // True for a run that merges the default branch into the pull request. Never set with a review.
   resolvesConflicts: boolean;
+  // True for a run that fixes the pull request's failed checks. Never set with a review or
+  // resolvesConflicts.
+  fixesChecks: boolean;
+  // A check fix run's explanation, redacted and capped. Untrusted: never on the timeline.
+  checkFindings: string | null;
   createdAt: Date;
 };
 

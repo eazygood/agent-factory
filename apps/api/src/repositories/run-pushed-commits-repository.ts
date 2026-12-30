@@ -39,7 +39,7 @@ export const findPushedCommitsForTicket = async ({
   return rows.flatMap(({ pushed_commits: pushedCommits }) => pushedCommits);
 };
 
-// The ticket's review and conflict rounds.
+// The ticket's review, conflict and check fix rounds.
 export const findPushedCommitsForRounds = async ({
   db,
   ticketId,
@@ -49,7 +49,7 @@ export const findPushedCommitsForRounds = async ({
 }): Promise<string[]> => {
   const rows = await db(DbTables.Runs)
     .where({ ticket_id: ticketId })
-    .whereRaw('(review_id IS NOT NULL OR resolves_conflicts)')
+    .whereRaw('(review_id IS NOT NULL OR resolves_conflicts OR fixes_checks)')
     .select<{ pushed_commits: string[] }[]>('pushed_commits');
 
   return rows.flatMap(({ pushed_commits: pushedCommits }) => pushedCommits);
