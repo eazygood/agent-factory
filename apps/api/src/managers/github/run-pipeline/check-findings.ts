@@ -3,6 +3,7 @@ import {
   CHECK_FINDINGS_MAX_LENGTH,
   FINDINGS_COMMENT_LEAD,
   FINDINGS_TRUNCATED_NOTE,
+  NOTHING_CHANGED_MESSAGE,
   NO_EXPLANATION_TEXT,
 } from '../../../entities/check-fix.ts';
 import type { AgentOutcome } from '../../../entities/coding-agent.ts';
@@ -16,9 +17,6 @@ import { repoSlug } from './repo-address.ts';
 import { FACTORY_BRANCH_PREFIX } from '../../../entities/github-webhook.ts';
 import * as runManager from '../../run-manager.ts';
 import * as timelineManager from '../../timeline-manager.ts';
-
-// Fixed text: the explanation itself is the agent's and never goes on the timeline.
-const NOTHING_CHANGED_MESSAGE = 'The agent looked at the failed checks and changed nothing';
 
 const cappedFindings = ({ ctx, text }: { ctx: RunContext; text: string | null | undefined }) => {
   const redacted = ctx.runLog.redact((text ?? '').trim());

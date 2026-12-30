@@ -6,6 +6,7 @@ import {
   ISSUE_TITLE_MAX_LENGTH,
   STATUS_TICKETS_SHOWN_MAX,
 } from './telegram.ts';
+import type { CheckFixRefusal } from './check-fix.ts';
 import type { ConflictRunRefusal } from './conflict-run.ts';
 import type { RetryRefusal } from './ticket-retry.ts';
 
@@ -39,6 +40,7 @@ export const TELEGRAM_REPLIES = {
   labelMaybeAdded: 'Not sure the label was added. Check the issue on GitHub.',
   queuedAgain: 'Queued again',
   conflictQueued: 'Queued: the agent will resolve the merge conflicts.',
+  checkFixQueued: 'Queued: the agent will check the failed tests and fix them.',
   ticketNotFound: 'Ticket not found',
   hostAllowed: 'Allowed for this ticket.',
   hostDenied: 'Denied.',
@@ -61,12 +63,20 @@ export const CONFLICT_REFUSAL_REPLIES = {
   run_active: 'A run is already queued or running for this ticket.',
 } as const satisfies Record<ConflictRunRefusal, string>;
 
+export const CHECK_FIX_REFUSAL_REPLIES = {
+  no_failed_checks: 'This pull request has no failed checks the agent can fix.',
+  repo_disconnected: 'The repository is no longer connected to the factory.',
+  daily_limit: 'The repository reached its limit of runs for the day. Try again later.',
+  run_active: 'A run is already queued or running for this ticket.',
+} as const satisfies Record<CheckFixRefusal, string>;
+
 export const BUTTON_LABELS = {
   createIssue: 'Create issue',
   cancel: 'Cancel',
   startBuild: 'Start build',
   tryAgain: 'Try again',
   resolveConflicts: 'Resolve conflicts',
+  fixChecks: 'Check and fix tests',
   allowHost: 'Allow',
   denyHost: 'Deny',
 } as const;

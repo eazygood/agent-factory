@@ -11,6 +11,8 @@ export const TELEGRAM_CALLBACK_DATA_MAX_BYTES = 64;
 export const DRAFT_PREVIEW_BODY_MAX_LENGTH = 300;
 // A /status reply stays far under Telegram's 4096-character message limit.
 export const STATUS_TICKETS_SHOWN_MAX = 30;
+// Telegram's cap on a message's text.
+export const TELEGRAM_MESSAGE_MAX_LENGTH = 4_096;
 // GitHub's limits on an issue's title and body.
 export const ISSUE_TITLE_MAX_LENGTH = 256;
 export const ISSUE_BODY_MAX_LENGTH = 60_000;
