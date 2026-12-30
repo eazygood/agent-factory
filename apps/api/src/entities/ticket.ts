@@ -11,6 +11,8 @@ export type Ticket = {
   // Set by the worker while the ticket waits in review on a pull request that conflicts with the
   // default branch. A new ticket never has it.
   hasMergeConflicts: boolean;
+  // Set by the worker while the ticket waits in review on a pull request whose checks failed.
+  hasFailedChecks: boolean;
   // The GitHub issue is closed. Kept apart from the stage: a working ticket keeps its stage, and
   // any later move to failed becomes closed.
   issueClosed: boolean;
@@ -20,7 +22,7 @@ export type Ticket = {
 
 export type NewTicket = Omit<
   Ticket,
-  'id' | 'createdAt' | 'updatedAt' | 'hasMergeConflicts' | 'issueClosed'
+  'id' | 'createdAt' | 'updatedAt' | 'hasMergeConflicts' | 'hasFailedChecks' | 'issueClosed'
 >;
 
 // The issue text a ticket is refreshed from. A fetched issue carries no labels, so a snapshot

@@ -120,6 +120,7 @@ const toTimelineTicket = ({
   stoppable: entry.stoppable,
   closable: entry.closable,
   hasMergeConflicts: entry.ticket.hasMergeConflicts,
+  hasFailedChecks: entry.ticket.hasFailedChecks,
   conflictsResolvable: entry.conflictsResolvable,
   updatedAt: entry.ticket.updatedAt.toISOString(),
 });

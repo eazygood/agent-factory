@@ -46,7 +46,13 @@ describe('createGithubApp.mintInstallationToken', () => {
     );
     expect(calls[0]?.body).toEqual({
       repositories: ['widgets'],
-      permissions: { contents: 'write', pull_requests: 'write', issues: 'read' },
+      permissions: {
+        contents: 'write',
+        pull_requests: 'write',
+        issues: 'read',
+        checks: 'read',
+        actions: 'read',
+      },
     });
     expect(calls[0]?.headers).toMatchObject(COMMON_HEADERS);
 

@@ -75,6 +75,16 @@ export const updateOneMergeConflicts = ({
 }): Promise<boolean> =>
   ticketRepository.updateOneMergeConflicts({ db, ticketId, hasMergeConflicts });
 
+export const updateOneFailedChecks = ({
+  db,
+  ticketId,
+  hasFailedChecks,
+}: {
+  db: Knex;
+  ticketId: number;
+  hasFailedChecks: boolean;
+}): Promise<boolean> => ticketRepository.updateOneFailedChecks({ db, ticketId, hasFailedChecks });
+
 export const findManyByStage = ({
   db,
   stage,

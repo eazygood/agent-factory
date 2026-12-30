@@ -12,6 +12,8 @@ export const NOTIFIED_EVENT_TYPES = [
   'pull_request_closed',
   'pull_request_conflicted',
   'pull_request_conflicts_cleared',
+  'pull_request_checks_failed',
+  'pull_request_checks_passed',
   'host_refused',
 ] satisfies EventType[];
 
@@ -24,6 +26,8 @@ const PULL_REQUEST_CHANGE_BY_EVENT_TYPE: Partial<Record<EventType, string>> = {
   pull_request_closed: 'was closed without merging',
   pull_request_conflicted: 'has merge conflicts',
   pull_request_conflicts_cleared: 'no longer has merge conflicts',
+  pull_request_checks_failed: 'has failing checks',
+  pull_request_checks_passed: 'has passing checks again',
 };
 
 const SIMULATED_PREFIX = 'SIMULATED: ';

@@ -124,6 +124,8 @@ describe('telegram notifications', () => {
     ['pull_request_closed', 'was closed without merging'],
     ['pull_request_conflicted', 'has merge conflicts'],
     ['pull_request_conflicts_cleared', 'no longer has merge conflicts'],
+    ['pull_request_checks_failed', 'has failing checks'],
+    ['pull_request_checks_passed', 'has passing checks again'],
   ] as const)('%s sends one message', async (type, phrase) => {
     const { ticketId, runId } = await seedNotifiable({ db, withPullRequest: true });
     const bot = await start();

@@ -39,6 +39,8 @@ export const EventTypeSchema = z.enum([
   'pull_request_reopened',
   'pull_request_conflicted',
   'pull_request_conflicts_cleared',
+  'pull_request_checks_failed',
+  'pull_request_checks_passed',
   'host_refused',
   'host_decided',
   'ticket_closed',

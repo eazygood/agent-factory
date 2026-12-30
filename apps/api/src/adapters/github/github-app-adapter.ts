@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { CallLimits, GithubPort } from '../../entities/run-ports.ts';
 import { createAppJwt } from './github-app-jwt.ts';
+import { createChecksCalls } from './github-checks.ts';
 import { createConversationCalls } from './github-conversation.ts';
 import { createPullRequestCalls } from './github-pull-requests.ts';
 import { splitRepoSlug } from './github-repo-slug.ts';
@@ -12,7 +13,13 @@ export type { GithubFetch } from './github-request.ts';
 
 const BOT_SUFFIX = '[bot]';
 const NOREPLY_DOMAIN = 'users.noreply.github.com';
-const INSTALLATION_PERMISSIONS = { contents: 'write', pull_requests: 'write', issues: 'read' };
+const INSTALLATION_PERMISSIONS = {
+  contents: 'write',
+  pull_requests: 'write',
+  issues: 'read',
+  checks: 'read',
+  actions: 'read',
+};
 const MILLISECONDS_PER_SECOND = 1000;
 
 const AppSchema = z.object({ slug: z.string().min(1) });
@@ -118,6 +125,7 @@ export const createGithubApp = ({
       return { title, body, state };
     },
     ...createPullRequestCalls({ requester }),
+    ...createChecksCalls({ requester }),
     ...createConversationCalls({ requester }),
   };
 };

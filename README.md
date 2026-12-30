@@ -105,12 +105,12 @@ On the account that will own the factory: Settings, Developer settings, GitHub A
 - **Webhook:** active. The webhook URL is your smee channel, not this machine. Open https://smee.io/new and paste the channel URL it gives you (`https://smee.io/<id>`). Anyone who has the URL can read what passes through the channel, so keep it out of the repo.
 - **Webhook secret:** a random string of at least 16 characters, for example `openssl rand -hex 32`. Keep a copy: it goes into `.env` below, and the factory never prints or logs it.
 - **Content type:** `application/json`. GitHub Apps send JSON; if your form offers a choice, pick it. The forwarder re-serialises the body as JSON, so no other type survives it.
-- **Repository permissions:** Contents: Read and write. Pull requests: Read and write. Issues: Read-only (Read and write if you will use the [Telegram bot](#telegram-bot)). Metadata: Read-only. Grant nothing else; in particular no Workflows.
+- **Repository permissions:** Contents: Read and write. Pull requests: Read and write. Issues: Read-only (Read and write if you will use the [Telegram bot](#telegram-bot)). Checks: Read-only. Actions: Read-only. Metadata: Read-only. Grant nothing else; in particular no Workflows.
 - **Subscribe to events:** `issues`, `pull_request`, `pull_request_review` (shown as **Pull request review**), `installation` and `installation_repositories`, as far as the form lists them. `pull_request` is how the factory learns that a pull request it opened was merged or closed; any other `pull_request` action is ignored. `pull_request_review` is how [Request changes](#request-changes) reaches it; without it a review does nothing. An App that already exists needs the event added in its settings.
 - **Where can this App be installed:** only on this account.
 - **Private key and App id:** only the headless worker needs them (see [The headless agent](#the-headless-agent)). The App id is on the App's page, and Generate a private key downloads a `.pem`.
 
-The headless worker uses these permissions to read the issue as it is when a run starts, clone the repo, push a branch, open, update or reopen the pull request and request a review. The webhook intake itself never calls GitHub. Issues write is used by the Telegram bot only, to create an issue and add the `factory` label; the worker asks GitHub for read access to issues.
+The headless worker uses these permissions to read the issue as it is when a run starts, clone the repo, push a branch, open, update or reopen the pull request and request a review, and read the check runs of a pull request (Checks and Actions; Actions is for reading job logs). The webhook intake itself never calls GitHub. Issues write is used by the Telegram bot only, to create an issue and add the `factory` label; the worker asks GitHub for read access to issues.
 
 ### 2. Install it on a test repo
 

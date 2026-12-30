@@ -36,6 +36,7 @@ export const buildCard = (overrides: Partial<TicketCard> = {}): TicketCard => ({
   stoppable: false,
   closable: false,
   hasMergeConflicts: false,
+  hasFailedChecks: false,
   conflictsResolvable: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
   ...overrides,
