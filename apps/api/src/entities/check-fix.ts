@@ -23,3 +23,6 @@ export const FINDINGS_TRUNCATED_NOTE = '\n[explanation truncated]';
 // Said when the agent ends without a final message, so the pull request still gets an answer.
 export const NO_EXPLANATION_TEXT = 'The agent gave no explanation.';
 export const FINDINGS_COMMENT_LEAD = 'The agent looked at the failed checks:';
+// Fixed text: the explanation itself is the agent's and never goes on the timeline. The
+// notification reads it back to tell a run that pushed from one that did not.
+export const NOTHING_CHANGED_MESSAGE = 'The agent looked at the failed checks and changed nothing';

@@ -4,7 +4,7 @@ import { TELEGRAM_CALLBACK_DATA_MAX_BYTES } from './telegram.ts';
 // servers and returns it as typed, so the bot looks everything else up again.
 export type TelegramAction =
   | { kind: 'create_issue' | 'cancel_draft' | 'start_build'; draftId: number }
-  | { kind: 'retry_ticket' | 'resolve_conflicts'; ticketId: number }
+  | { kind: 'retry_ticket' | 'resolve_conflicts' | 'fix_checks'; ticketId: number }
   | { kind: 'select_repo'; repoId: number }
   | { kind: 'allow_host' | 'deny_host'; requestId: number };
 
@@ -14,6 +14,7 @@ const PREFIX_BY_KIND = {
   start_build: 'build',
   retry_ticket: 'retry',
   resolve_conflicts: 'resolve',
+  fix_checks: 'fixchecks',
   select_repo: 'repo',
   allow_host: 'allow',
   deny_host: 'deny',
@@ -50,6 +51,10 @@ const actionOf = ({ prefix, id }: { prefix: ActionPrefix; id: number }): Telegra
 
   if (prefix === 'resolve') {
     return { kind: 'resolve_conflicts', ticketId: id };
+  }
+
+  if (prefix === 'fixchecks') {
+    return { kind: 'fix_checks', ticketId: id };
   }
 
   if (prefix === 'repo') {

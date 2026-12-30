@@ -3,8 +3,10 @@ import type { Knex } from 'knex';
 import type { TicketEvent } from '../../entities/event.ts';
 import type { Run } from '../../entities/run.ts';
 import type { TelegramButton, TelegramContext } from '../../entities/telegram.ts';
+import { NO_EXPLANATION_TEXT, NOTHING_CHANGED_MESSAGE } from '../../entities/check-fix.ts';
 import { isPlainDnsName } from '../../entities/gate-protocol.ts';
 import {
+  checkFixFinishedText,
   hostAskNotificationText,
   pullRequestNotificationText,
   runFailedNotificationText,
@@ -14,8 +16,8 @@ import * as networkRequestManager from '../network-request-manager.ts';
 import * as repoManager from '../repo-manager.ts';
 import * as runManager from '../run-manager.ts';
 import * as ticketManager from '../ticket-manager.ts';
-import { isConflictResolvable } from '../conflict-run-manager.ts';
-import { isTicketRetryable } from '../ticket-retry-manager.ts';
+import { isFixChecksOffered, isResolveOffered, isTryAgainOffered } from './offered-buttons.ts';
+import { fixChecksButtons } from './check-fix-button-manager.ts';
 import { conflictButtons } from './conflict-button-manager.ts';
 import { hostButtons } from './host-decision-manager.ts';
 import { repoSlugOf } from './repo-lookup.ts';
@@ -51,45 +53,6 @@ const factsOf = async ({
     ticketId: ticket.id,
     dashboardUrl: ctx.dashboardUrl,
   };
-};
-
-// Try again follows the ticket as it is now, not as it was when the run failed: the owner may
-// have queued it from the dashboard in between.
-const isTryAgainOffered = async ({
-  db,
-  ticketId,
-}: {
-  db: Knex;
-  ticketId: number;
-}): Promise<boolean> => {
-  const ticket = await ticketManager.findOne({ db, ticketId });
-  const [latestRun] = await runManager.findLatestByTicketIds({ db, ticketIds: [ticketId] });
-
-  return (
-    ticket !== null &&
-    isTicketRetryable({ stage: ticket.stage, latestRunAgent: latestRun?.agent ?? null })
-  );
-};
-
-// Checked as the message is built, as Try again is: the conflict may be gone by now.
-const isResolveOffered = async ({
-  db,
-  ticketId,
-}: {
-  db: Knex;
-  ticketId: number;
-}): Promise<boolean> => {
-  const ticket = await ticketManager.findOne({ db, ticketId });
-  const [latestRun] = await runManager.findLatestByTicketIds({ db, ticketIds: [ticketId] });
-
-  return (
-    ticket !== null &&
-    isConflictResolvable({
-      stage: ticket.stage,
-      hasMergeConflicts: ticket.hasMergeConflicts,
-      latestRunAgent: latestRun?.agent ?? null,
-    })
-  );
 };
 
 // Null once the request is answered, or for a name that could put other text in the message.
@@ -146,7 +109,24 @@ export const buildNotification = async ({
       return { text: pullRequestText, buttons: conflictButtons({ ticketId: facts.ticketId }) };
     }
 
+    if (
+      event.type === 'pull_request_checks_failed' &&
+      (await isFixChecksOffered({ db, ticketId: facts.ticketId }))
+    ) {
+      return { text: pullRequestText, buttons: fixChecksButtons({ ticketId: facts.ticketId }) };
+    }
+
     return { text: pullRequestText };
+  }
+
+  if (event.type === 'run_finished' && run?.status === 'succeeded' && run.fixesChecks) {
+    return {
+      text: checkFixFinishedText({
+        facts,
+        findings: run.checkFindings ?? NO_EXPLANATION_TEXT,
+        pushed: event.message !== NOTHING_CHANGED_MESSAGE,
+      }),
+    };
   }
 
   if (event.type !== 'run_finished' || run?.status !== 'failed') {

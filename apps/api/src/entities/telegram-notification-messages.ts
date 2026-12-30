@@ -1,6 +1,7 @@
 import type { EventType } from '@agent-factory/contracts';
 
 import { GITHUB_URL } from './github-url.ts';
+import { TELEGRAM_MESSAGE_MAX_LENGTH } from './telegram.ts';
 
 // The events the bot tells the owner about. run_finished is told only when the run failed.
 export const NOTIFIED_EVENT_TYPES = [
@@ -112,3 +113,33 @@ export const hostAskNotificationText = ({
     'Allow this host for this ticket?',
     ...linkLinesOf({ facts }),
   ].join('\n');
+
+const FINDINGS_CUT_NOTE = '\n[cut]';
+const PUSHED_LINE = 'A fix was pushed to the pull request.';
+const NOT_PUSHED_LINE = 'Nothing was pushed.';
+
+// `findings` is the agent's own text, untrusted: the caller sends it as plain text with no link
+// preview, and it is cut here so the whole message fits Telegram's limit.
+export const checkFixFinishedText = ({
+  facts,
+  findings,
+  pushed,
+}: {
+  facts: NotificationFacts;
+  findings: string;
+  pushed: boolean;
+}): string => {
+  const head = [
+    headlineOf({ facts, text: `The agent checked the failed tests ${issueIn({ facts })}.` }),
+    pushed ? PUSHED_LINE : NOT_PUSHED_LINE,
+  ].join('\n');
+  const tail = linkLinesOf({ facts }).join('\n');
+  const room = TELEGRAM_MESSAGE_MAX_LENGTH - [...`${head}\n\n\n\n${tail}`].length;
+  const characters = [...findings];
+  const shown =
+    characters.length <= room
+      ? findings
+      : `${characters.slice(0, room - FINDINGS_CUT_NOTE.length).join('')}${FINDINGS_CUT_NOTE}`;
+
+  return `${head}\n\n${shown}\n\n${tail}`;
+};
