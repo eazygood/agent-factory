@@ -134,7 +134,7 @@ export const checkFixFinishedText = ({
     pushed ? PUSHED_LINE : NOT_PUSHED_LINE,
   ].join('\n');
   const tail = linkLinesOf({ facts }).join('\n');
-  const room = TELEGRAM_MESSAGE_MAX_LENGTH - [...`${head}\n\n\n${tail}`].length;
+  const room = TELEGRAM_MESSAGE_MAX_LENGTH - [...`${head}\n\n\n\n${tail}`].length;
   const characters = [...findings];
   const shown =
     characters.length <= room
