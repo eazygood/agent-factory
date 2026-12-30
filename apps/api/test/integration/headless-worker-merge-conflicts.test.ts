@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PullRequestMergeStatus } from '../../src/entities/run-ports.ts';
+import type { PullRequestMergeStatus } from '../../src/entities/github-pull-request-types.ts';
 import { ticketManager } from '../../src/managers/index.ts';
 import * as runLeaseManager from '../../src/managers/run-lease-manager.ts';
 import { fakeRunPorts } from '../support/fake-run-ports.ts';

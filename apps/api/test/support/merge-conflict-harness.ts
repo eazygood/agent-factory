@@ -1,7 +1,7 @@
 import type { Knex } from 'knex';
 import { beforeEach } from 'vitest';
 
-import type { PullRequestMergeStatus } from '../../src/entities/run-ports.ts';
+import type { PullRequestMergeStatus } from '../../src/entities/github-pull-request-types.ts';
 import { githubManager, ticketManager } from '../../src/managers/index.ts';
 import { fakeRunPorts, type FakeRunPorts } from './fake-run-ports.ts';
 import { capturingLogger, readEvents, WORKER } from './github-run-fixtures.ts';

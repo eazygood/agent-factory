@@ -124,6 +124,7 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         requestReview: () => Promise.resolve(),
         findPullRequestByBranch: () => Promise.resolve(null),
         fetchPullRequestMergeStatus: () => Promise.resolve('mergeable'),
+        fetchPullRequestChecks: () => Promise.resolve('pending'),
         updatePullRequest: () => Promise.resolve(),
         fetchIssue: () => Promise.resolve(ISSUE),
         fetchIssueComments: () => Promise.resolve([]),

@@ -1,5 +1,10 @@
 import type { ContainerJanitorPort } from './container-janitor-port.ts';
 import type { GitRoundPort } from './git-round-port.ts';
+import type {
+  PullRequestChecks,
+  PullRequestMergeStatus,
+  PullRequestState,
+} from './github-pull-request-types.ts';
 import type { GithubConversationPort } from './github-conversation-port.ts';
 import type { SessionClosed } from './model-session.ts';
 import type { ModelUsage } from './model-usage.ts';
@@ -94,17 +99,6 @@ export type GitPort = GitRoundPort & {
   ) => Promise<void>;
 };
 
-export type PullRequestState = {
-  number: number;
-  url: string;
-  state: 'open' | 'closed';
-  merged: boolean;
-};
-
-// 'unknown' is GitHub still working out whether the pull request merges, which it does lazily
-// after the base moves; the answer comes on a later request.
-export type PullRequestMergeStatus = 'conflicting' | 'mergeable' | 'unknown' | 'closed';
-
 export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
 
 export type GithubPort = GithubConversationPort & {
@@ -139,6 +133,10 @@ export type GithubPort = GithubConversationPort & {
   fetchPullRequestMergeStatus: (
     input: { token: string; repo: string; number: number } & CallLimits,
   ) => Promise<PullRequestMergeStatus>;
+  // Check runs of the latest commit, for a pull request that conflicts or not alike.
+  fetchPullRequestChecks: (
+    input: { token: string; repo: string; number: number } & CallLimits,
+  ) => Promise<PullRequestChecks>;
   // Replaces the description; `reopen` also moves a closed pull request back to open.
   updatePullRequest: (
     input: {

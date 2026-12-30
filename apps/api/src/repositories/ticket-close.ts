@@ -18,7 +18,12 @@ export const updateOneClosedFromFailed = async ({
 }): Promise<boolean> => {
   const moved = await db(DbTables.Tickets)
     .where({ id: ticketId, stage: FAILED })
-    .update({ stage: CLOSED, has_merge_conflicts: false, updated_at: db.raw('clock_timestamp()') })
+    .update({
+      stage: CLOSED,
+      has_merge_conflicts: false,
+      has_failed_checks: false,
+      updated_at: db.raw('clock_timestamp()'),
+    })
     .returning('id');
 
   return moved.length > 0;

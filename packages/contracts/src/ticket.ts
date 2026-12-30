@@ -64,6 +64,8 @@ export const TicketCardSchema = z.object({
   // True while the ticket waits in review on a pull request that conflicts with the default
   // branch; the worker sets it and any move to another stage clears it.
   hasMergeConflicts: z.boolean(),
+  // True while the ticket waits in review on a pull request whose GitHub checks failed.
+  hasFailedChecks: z.boolean(),
   // Decided by the server, like retryable: the rule behind "Resolve conflicts".
   conflictsResolvable: z.boolean(),
   updatedAt: z.iso.datetime(),

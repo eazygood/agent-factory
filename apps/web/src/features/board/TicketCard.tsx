@@ -2,6 +2,7 @@ import type { TicketCard as TicketCardData } from '@agent-factory/contracts';
 import { Link } from '@tanstack/react-router';
 import type { CSSProperties } from 'react';
 
+import { FailedChecksBadge } from '../../shared/FailedChecksBadge.tsx';
 import { MergeConflictsBadge } from '../../shared/MergeConflictsBadge.tsx';
 import { RunBadge } from '../../shared/RunBadge.tsx';
 import { RunCapMeter } from '../../shared/RunCapMeter.tsx';
@@ -49,6 +50,7 @@ export const TicketCard = ({ card, now }: TicketCardProps) => {
           </span>
           {card.currentRun && <RunBadge run={card.currentRun} />}
           {card.hasMergeConflicts && <MergeConflictsBadge />}
+          {card.hasFailedChecks && <FailedChecksBadge />}
         </span>
         <span className={styles.title}>{`#${card.issueNumber} ${card.title}`}</span>
         {card.latestEvent && (

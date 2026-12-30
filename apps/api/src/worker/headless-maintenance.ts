@@ -126,8 +126,19 @@ export const startMaintenance = ({
       if (flipped > 0) {
         logger.info({ workerId, flipped }, 'updated merge conflict flags');
       }
+
+      const checksFlipped = await githubManager.pullRequestChecksManager.refreshFailedChecks({
+        db,
+        github: ports.github,
+        actor: workerId,
+        logger,
+      });
+
+      if (checksFlipped > 0) {
+        logger.info({ workerId, flipped: checksFlipped }, 'updated failed checks flags');
+      }
     } catch (error: unknown) {
-      logger.error({ err: error }, 'merge conflict refresh failed');
+      logger.error({ err: error }, 'merge conflict or checks refresh failed');
     }
   };
 

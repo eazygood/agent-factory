@@ -120,6 +120,7 @@ const PORT_METHODS: Record<keyof GithubPort, true> = {
   fetchDefaultBranch: true,
   fetchIssue: true,
   fetchIssueComments: true,
+  fetchPullRequestChecks: true,
   fetchPullRequestMergeStatus: true,
   fetchReviewBody: true,
   fetchReviewLineComments: true,
