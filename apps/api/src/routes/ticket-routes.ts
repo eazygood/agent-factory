@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { AppConfig } from '../config/index.ts';
 import * as boardMediator from '../mediators/board-mediator.ts';
+import * as checkFixMediator from '../mediators/check-fix-mediator.ts';
 import * as conflictRunMediator from '../mediators/conflict-run-mediator.ts';
 import * as ticketCloseMediator from '../mediators/ticket-close-mediator.ts';
 import * as ticketRetryMediator from '../mediators/ticket-retry-mediator.ts';
@@ -62,6 +63,22 @@ export const registerTicketRoutes = (
     },
     async ({ params }, reply) => {
       const requested = await conflictRunMediator.resolveConflicts({
+        db: app.db,
+        ticketId: params.ticketId,
+      });
+
+      return reply.status(HTTP_ACCEPTED).send(requested);
+    },
+  );
+
+  app.post<{ Params: TicketParams }>(
+    '/tickets/:ticketId/fix-checks',
+    {
+      preValidation: requireSameOriginOrApiToken({ token: apiToken }),
+      schema: { params: TicketParamsSchema },
+    },
+    async ({ params }, reply) => {
+      const requested = await checkFixMediator.fixChecks({
         db: app.db,
         ticketId: params.ticketId,
       });

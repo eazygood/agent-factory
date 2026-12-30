@@ -1,6 +1,7 @@
 // Routes, mediators, the CLIs and the worker import managers from here. A manager never does:
 // it imports its siblings by path, or this file would loop back through itself.
 export * as boardManager from './board-manager.ts';
+export * as checkFixManager from './check-fix-manager.ts';
 export * as budgetManager from './budget-manager.ts';
 export * as conflictRunManager from './conflict-run-manager.ts';
 export * as deliveryManager from './delivery-manager.ts';

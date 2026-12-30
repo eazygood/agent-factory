@@ -46,6 +46,7 @@ const buildCard = (overrides: Partial<TicketCardData>): TicketCardData => ({
   hasMergeConflicts: false,
   hasFailedChecks: false,
   conflictsResolvable: false,
+  checksFixable: false,
   updatedAt: '2026-11-30T07:31:06.000Z',
   ...overrides,
 });

@@ -99,3 +99,14 @@ export const isMaxTurnsResult = ({ line }: { line: string }): boolean => {
 
   return isObject(event) && event.type === 'result' && event.subtype === 'error_max_turns';
 };
+
+// The agent's final message, from the result event of a session that ended cleanly.
+export const parseResultText = ({ line }: { line: string }): string | null => {
+  const event = parseJson({ line });
+
+  if (!isObject(event) || event.type !== 'result' || event.subtype !== 'success') {
+    return null;
+  }
+
+  return typeof event.result === 'string' ? event.result : null;
+};

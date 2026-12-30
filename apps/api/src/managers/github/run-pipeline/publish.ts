@@ -8,6 +8,7 @@ import {
   publishRetryable,
   type PublishAttemptResult,
 } from './publish-attempt.ts';
+import { commentFindings } from './check-findings.ts';
 import { clearToPublish } from './publish-clearance.ts';
 import { buildPublishCommit } from './publish-commit.ts';
 import {
@@ -176,6 +177,10 @@ export const publishRun = async ({
 
   if (!publishStep.ok) {
     return publishStep.run;
+  }
+
+  if (ctx.claim.run.fixesChecks) {
+    await commentFindings({ ctx, token: minted.value, number: publishStep.value.number });
   }
 
   const run = await succeedRun({ ctx, pullRequest: publishStep.value });

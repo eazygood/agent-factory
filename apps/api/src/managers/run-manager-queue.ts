@@ -10,11 +10,20 @@ export const createOneIfNoneActive = ({
   agent,
   review,
   resolvesConflicts,
+  fixesChecks,
 }: {
   db: Knex;
   ticketId: number;
   agent: string;
   review?: RunReview | null | undefined;
   resolvesConflicts?: boolean | undefined;
+  fixesChecks?: boolean | undefined;
 }): Promise<Run | null> =>
-  runRepository.createOneIfNoneActive({ db, ticketId, agent, review, resolvesConflicts });
+  runRepository.createOneIfNoneActive({
+    db,
+    ticketId,
+    agent,
+    review,
+    resolvesConflicts,
+    fixesChecks,
+  });

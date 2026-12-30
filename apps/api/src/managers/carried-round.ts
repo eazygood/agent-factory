@@ -13,8 +13,8 @@ const PULL_REQUEST_STATE_EVENTS: readonly EventType[] = [
   'pull_request_merged',
 ];
 
-// The round a new run of a failed ticket takes from the latest run, on Try again and on a
-// relabel. A round works on an open pull request: closed or merged since that run was queued, the
+// The round a new run of a failed ticket takes from the latest run (a review, conflict or check
+// fix round), on Try again and on a relabel. A round works on an open pull request: closed or merged since that run was queued, the
 // run starts fresh. A reopen writes no event, so an older close says nothing about a newer run.
 export const findCarriedRound = async ({
   db,
@@ -22,15 +22,23 @@ export const findCarriedRound = async ({
 }: {
   db: Knex;
   ticketId: number;
-}): Promise<{ review: RunReview | null; resolvesConflicts: boolean }> => {
+}): Promise<{
+  review: RunReview | null;
+  resolvesConflicts: boolean;
+  fixesChecks: boolean;
+}> => {
   const events = await eventManager.findMany({ db, ticketId });
   const newest = events.findLast(({ type }) => PULL_REQUEST_STATE_EVENTS.includes(type));
   const [latestRun] = await runManager.findLatestByTicketIds({ db, ticketIds: [ticketId] });
   const ended = newest?.type === 'pull_request_closed' || newest?.type === 'pull_request_merged';
 
   if (!latestRun || (ended && newest.createdAt > latestRun.createdAt)) {
-    return { review: null, resolvesConflicts: false };
+    return { review: null, resolvesConflicts: false, fixesChecks: false };
   }
 
-  return { review: latestRun.review, resolvesConflicts: latestRun.resolvesConflicts };
+  return {
+    review: latestRun.review,
+    resolvesConflicts: latestRun.resolvesConflicts,
+    fixesChecks: latestRun.fixesChecks,
+  };
 };

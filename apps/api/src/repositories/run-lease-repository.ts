@@ -31,6 +31,9 @@ export const renewLease = ({
 export const confirmLease = ({ db, runId, workerId }: Lease): Promise<Run | null> =>
   updateOwned({ db, runId, workerId, changes: { heartbeat_at: db.raw('clock_timestamp()') } });
 
+export const recordCheckFindings = ({ findings, ...lease }: Lease & { findings: string }) =>
+  updateOwned({ ...lease, changes: { check_findings: findings } });
+
 export const recordWorkspace = ({
   db,
   runId,

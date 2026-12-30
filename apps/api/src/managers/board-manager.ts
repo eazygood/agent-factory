@@ -5,6 +5,7 @@ import type { TicketEvent } from '../entities/event.ts';
 import type { Repo } from '../entities/repo.ts';
 import type { Run, TicketUsageTotal } from '../entities/run.ts';
 import type { Ticket } from '../entities/ticket.ts';
+import { isChecksFixable } from './check-fix-manager.ts';
 import { isConflictResolvable } from './conflict-run-manager.ts';
 import * as eventManager from './event-manager.ts';
 import * as repoManager from './repo-manager.ts';
@@ -25,6 +26,7 @@ export type BoardEntry = {
   stoppable: boolean;
   closable: boolean;
   conflictsResolvable: boolean;
+  checksFixable: boolean;
 };
 
 // Five reads joined in memory by id, so the board costs a fixed number of queries however many
@@ -72,6 +74,11 @@ const toEntries = async ({
       conflictsResolvable: isConflictResolvable({
         stage: ticket.stage,
         hasMergeConflicts: ticket.hasMergeConflicts,
+        latestRunAgent: currentRun?.agent ?? null,
+      }),
+      checksFixable: isChecksFixable({
+        stage: ticket.stage,
+        hasFailedChecks: ticket.hasFailedChecks,
         latestRunAgent: currentRun?.agent ?? null,
       }),
     };

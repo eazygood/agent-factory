@@ -1,3 +1,4 @@
+import { FAILED_CHECK_LOG_TAIL_CHARACTERS, type FailedCheckLog } from '../entities/check-fix.ts';
 import type {
   ConversationComment,
   ReviewLineComment,
@@ -10,7 +11,7 @@ const OLDER_CUT_NOTE = `[older comments were cut to the last ${COMMENTS_MAX_CHAR
 // Any spelling of the delimiters a reader could mistake for the real ones: any case, and
 // whitespace around the slash. Only the part up to the name is matched; the ">" is harmless alone.
 const DELIMITER_START =
-  /<\s*(\/?)\s*untrusted_(issue_comments|issue|check_output|review|pull_request_comments|conflicting_paths)/gi;
+  /<\s*(\/?)\s*untrusted_(issue_comments|issue|check_output|review|pull_request_comments|conflicting_paths|failed_checks)/gi;
 
 export const escapeDelimiters = ({ text }: { text: string }): string =>
   text.replace(
@@ -81,6 +82,23 @@ const conflictingPathsSection = ({ paths }: { paths: string[] | null }) => {
   return `${CONFLICTING_PATHS_LEAD}\n\n${block({ name: 'conflicting_paths', text })}`;
 };
 
+const CHECK_FIX_INSTRUCTION = `The pull request's checks failed. The working tree holds the pull request's current code. Find the cause of each failure and fix it, changing only what the failure needs.
+Do not edit protected files (the ones listed in .github/factory-protected-paths) or anything under .github/. If a failure is flaky, comes from outside the code, or can only be fixed in a protected file, change nothing and explain why.
+Finish with a short explanation of the cause and of what you changed, or of why you changed nothing.
+
+`;
+
+// Names and log tails come from GitHub, so they are untrusted; the end of a log has the failure.
+const failedChecksBlock = ({ checks }: { checks: FailedCheckLog[] }) => {
+  const text = checks
+    .map(
+      ({ name, logTail }) => `Check: ${name}\n${logTail.slice(-FAILED_CHECK_LOG_TAIL_CHARACTERS)}`,
+    )
+    .join('\n\n');
+
+  return block({ name: 'failed_checks', text: escapeDelimiters({ text }) });
+};
+
 // Empty for a conversation with nothing in it, so such a prompt is the issue's alone.
 export const conversationSection = ({ conversation }: { conversation: RunConversation }) => {
   const paths = conversation.mergeConflictPaths;
@@ -88,8 +106,10 @@ export const conversationSection = ({ conversation }: { conversation: RunConvers
     name: 'issue_comments',
     comments: conversation.issueComments,
   })}${reviewSection({ review: conversation.review })}`;
-  const untrusted = `${conflictingPathsSection({ paths })}${comments}`;
-  const instruction = mergeInstruction({ paths });
+  const checks = conversation.failedChecks;
+  const failed = checks ? failedChecksBlock({ checks }) : '';
+  const untrusted = `${conflictingPathsSection({ paths })}${failed}${comments}`;
+  const instruction = `${checks ? CHECK_FIX_INSTRUCTION : ''}${mergeInstruction({ paths })}`;
 
   // A clean merge adds no text from GitHub, so it needs no warning of its own.
   if (untrusted === '') {

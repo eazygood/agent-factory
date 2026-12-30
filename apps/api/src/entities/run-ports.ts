@@ -1,3 +1,4 @@
+import type { GithubCheckFixPort } from './github-check-fix-port.ts';
 import type { ContainerJanitorPort } from './container-janitor-port.ts';
 import type { GitRoundPort } from './git-round-port.ts';
 import type {
@@ -101,58 +102,59 @@ export type GitPort = GitRoundPort & {
 
 export type IssueSnapshot = { title: string; body: string | null; state: 'open' | 'closed' };
 
-export type GithubPort = GithubConversationPort & {
-  mintInstallationToken: (
-    input: { installationId: number; repo: string } & CallLimits,
-  ) => Promise<string>;
-  // Needed because nothing stores a repo's default branch yet.
-  fetchDefaultBranch: (input: { token: string; repo: string } & CallLimits) => Promise<string>;
-  // The author of the bot's commits. The adapter keeps one successful answer for the process,
-  // so asking for it again costs no request.
-  botIdentity: (limits?: CallLimits) => Promise<CommitAuthor>;
-  openPullRequest: (
-    input: {
-      token: string;
-      repo: string;
-      head: string;
-      base: string;
-      title: string;
-      body: string;
-    } & CallLimits,
-  ) => Promise<{ number: number; url: string }>;
-  requestReview: (
-    input: { token: string; repo: string; number: number; reviewer: string } & CallLimits,
-  ) => Promise<void>;
-  // The newest pull request, of any state, whose head is `branch` in this repository; null when
-  // the branch never had one.
-  findPullRequestByBranch: (
-    input: { token: string; repo: string; branch: string } & CallLimits,
-  ) => Promise<PullRequestState | null>;
-  // Only conflicts with the base count: a pull request that is behind it, or blocked by checks
-  // or reviews, is 'mergeable' here.
-  fetchPullRequestMergeStatus: (
-    input: { token: string; repo: string; number: number } & CallLimits,
-  ) => Promise<PullRequestMergeStatus>;
-  // Check runs of the latest commit, for a pull request that conflicts or not alike.
-  fetchPullRequestChecks: (
-    input: { token: string; repo: string; number: number } & CallLimits,
-  ) => Promise<PullRequestChecks>;
-  // Replaces the description; `reopen` also moves a closed pull request back to open.
-  updatePullRequest: (
-    input: {
-      token: string;
-      repo: string;
-      number: number;
-      body: string;
-      reopen: boolean;
-    } & CallLimits,
-  ) => Promise<void>;
-  // Rejects a number that names a pull request, so a run never works from one as if it were an
-  // issue.
-  fetchIssue: (
-    input: { token: string; repo: string; number: number } & CallLimits,
-  ) => Promise<IssueSnapshot>;
-};
+export type GithubPort = GithubConversationPort &
+  GithubCheckFixPort & {
+    mintInstallationToken: (
+      input: { installationId: number; repo: string } & CallLimits,
+    ) => Promise<string>;
+    // Needed because nothing stores a repo's default branch yet.
+    fetchDefaultBranch: (input: { token: string; repo: string } & CallLimits) => Promise<string>;
+    // The author of the bot's commits. The adapter keeps one successful answer for the process,
+    // so asking for it again costs no request.
+    botIdentity: (limits?: CallLimits) => Promise<CommitAuthor>;
+    openPullRequest: (
+      input: {
+        token: string;
+        repo: string;
+        head: string;
+        base: string;
+        title: string;
+        body: string;
+      } & CallLimits,
+    ) => Promise<{ number: number; url: string }>;
+    requestReview: (
+      input: { token: string; repo: string; number: number; reviewer: string } & CallLimits,
+    ) => Promise<void>;
+    // The newest pull request, of any state, whose head is `branch` in this repository; null when
+    // the branch never had one.
+    findPullRequestByBranch: (
+      input: { token: string; repo: string; branch: string } & CallLimits,
+    ) => Promise<PullRequestState | null>;
+    // Only conflicts with the base count: a pull request that is behind it, or blocked by checks
+    // or reviews, is 'mergeable' here.
+    fetchPullRequestMergeStatus: (
+      input: { token: string; repo: string; number: number } & CallLimits,
+    ) => Promise<PullRequestMergeStatus>;
+    // Check runs of the latest commit, for a pull request that conflicts or not alike.
+    fetchPullRequestChecks: (
+      input: { token: string; repo: string; number: number } & CallLimits,
+    ) => Promise<PullRequestChecks>;
+    // Replaces the description; `reopen` also moves a closed pull request back to open.
+    updatePullRequest: (
+      input: {
+        token: string;
+        repo: string;
+        number: number;
+        body: string;
+        reopen: boolean;
+      } & CallLimits,
+    ) => Promise<void>;
+    // Rejects a number that names a pull request, so a run never works from one as if it were an
+    // issue.
+    fetchIssue: (
+      input: { token: string; repo: string; number: number } & CallLimits,
+    ) => Promise<IssueSnapshot>;
+  };
 
 // How a run reaches its model. `open` is synchronous and gives the agent what it needs to call
 // the model: `env` for its container, the `secrets` the log must scrub, and how the calls bill.

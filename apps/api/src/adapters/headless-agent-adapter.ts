@@ -21,7 +21,7 @@ import {
 } from '../entities/run-constants.ts';
 import { buildAgentPrompt } from './agent-prompt.ts';
 import { startAliveWriter } from './alive-writer.ts';
-import { isMaxTurnsResult, parseStreamLine } from './claude-stream-parser.ts';
+import { isMaxTurnsResult, parseResultText, parseStreamLine } from './claude-stream-parser.ts';
 
 const ALLOWED_TOOLS = 'Read,Glob,Grep,Edit,Write,Bash';
 const DISALLOWED_TOOLS = 'WebFetch,WebSearch';
@@ -142,6 +142,7 @@ export const createHeadlessAgent = ({
 
     const reporter = createStepReporter({ reportStep });
     let maxTurnsReached = false;
+    let finalMessage: string | null = null;
 
     const onLine = ({ stream, line }: ContainerLine): void => {
       writeLog(stream === 'stderr' ? `${STDERR_LOG_PREFIX}${line}` : line);
@@ -151,6 +152,7 @@ export const createHeadlessAgent = ({
       }
 
       maxTurnsReached ||= isMaxTurnsResult({ line });
+      finalMessage = parseResultText({ line }) ?? finalMessage;
       const step = parseStreamLine({ line });
 
       if (step) {
@@ -191,6 +193,8 @@ export const createHeadlessAgent = ({
 
     reporter.throwFailure();
 
-    return outcomeFor({ result, maxTurnsReached });
+    const outcome = outcomeFor({ result, maxTurnsReached });
+
+    return outcome.status === 'succeeded' ? { ...outcome, explanation: finalMessage } : outcome;
   },
 });

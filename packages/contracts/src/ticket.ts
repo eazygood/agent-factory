@@ -68,6 +68,8 @@ export const TicketCardSchema = z.object({
   hasFailedChecks: z.boolean(),
   // Decided by the server, like retryable: the rule behind "Resolve conflicts".
   conflictsResolvable: z.boolean(),
+  // Decided by the server too: the rule behind "Check and fix tests".
+  checksFixable: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 
@@ -109,6 +111,10 @@ export type StopTicketResponse = z.infer<typeof StopTicketResponseSchema>;
 export const ResolveConflictsResponseSchema = z.object({ runId: z.number().int().positive() });
 
 export type ResolveConflictsResponse = z.infer<typeof ResolveConflictsResponseSchema>;
+
+export const FixChecksResponseSchema = z.object({ runId: z.number().int().positive() });
+
+export type FixChecksResponse = z.infer<typeof FixChecksResponseSchema>;
 
 // A fixed list, not free text: the timeline only carries fixed messages.
 export const CLOSE_REASONS = [

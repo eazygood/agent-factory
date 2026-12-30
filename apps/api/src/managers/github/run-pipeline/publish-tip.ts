@@ -15,6 +15,12 @@ import { endRun } from './records.ts';
 // only on the commit its review looked at, or on what was pushed for that review. Any other run
 // builds on anything the factory pushed for the ticket.
 const trustedTips = async ({ ctx, prepared }: PublishTarget): Promise<string[]> => {
+  if (prepared.checkFixTip) {
+    const run = await runManager.findOne({ db: ctx.db, runId: ctx.claim.run.id });
+
+    return [prepared.checkFixTip, ...(run?.pushedCommits ?? [])];
+  }
+
   if (prepared.merge) {
     const run = await runManager.findOne({ db: ctx.db, runId: ctx.claim.run.id });
 
@@ -33,6 +39,10 @@ const trustedTips = async ({ ctx, prepared }: PublishTarget): Promise<string[]> 
 const movedMessage = ({ ctx, prepared }: PublishTarget): RunFailureText | null => {
   if (prepared.merge) {
     return RUN_FAILURES.conflictBranchMoved;
+  }
+
+  if (prepared.checkFixTip) {
+    return RUN_FAILURES.reviewBranchMoved;
   }
 
   return ctx.claim.run.review ? RUN_FAILURES.reviewBranchMoved : null;

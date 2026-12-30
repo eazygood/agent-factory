@@ -130,6 +130,8 @@ export const fakeRunPorts = (overrides: Overrides = {}): FakeRunPorts => {
         fetchIssueComments: () => Promise.resolve([]),
         fetchReviewBody: () => Promise.resolve(''),
         fetchReviewLineComments: () => Promise.resolve([]),
+        fetchFailedChecks: () => Promise.resolve([]),
+        commentOnPullRequest: () => Promise.resolve(),
         ...overrides.github,
       },
     }),

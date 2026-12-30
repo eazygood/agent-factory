@@ -117,6 +117,8 @@ describe('createGithubApp timeouts', () => {
 // Typed against the port, so adding a method to GithubPort fails the typecheck until it is listed.
 const PORT_METHODS: Record<keyof GithubPort, true> = {
   botIdentity: true,
+  commentOnPullRequest: true,
+  fetchFailedChecks: true,
   fetchDefaultBranch: true,
   fetchIssue: true,
   fetchIssueComments: true,
