@@ -57,6 +57,7 @@ export type GithubWebhook =
       number: number;
       merged: boolean;
       headRef: string;
+      headCommit: string;
     }
   | {
       kind: 'pull_request_review';

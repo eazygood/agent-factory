@@ -54,6 +54,7 @@ export const closeByHand = async ({
       number: pullRequest!.number,
       merged,
       headRef: BRANCH,
+      headCommit: 'f'.repeat(40),
     },
   });
 };

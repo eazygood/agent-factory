@@ -80,6 +80,7 @@ describe('workClaimedHeadlessRun: publish failures', () => {
         number: PULL_REQUEST.number,
         merged: true,
         headRef: branch,
+        headCommit: 'f'.repeat(40),
       },
     });
 

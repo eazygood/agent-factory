@@ -6,12 +6,13 @@ import { parseGithubWebhook } from '../../src/routes/schemas/github-webhook.ts';
 
 const FACTORY_REF = 'factory/issue-5';
 const FACTORY_PREFIX = 'factory/issue-';
+const HEAD_COMMIT = 'a'.repeat(40);
 const HEAD_REF_MAX_LENGTH = 255;
 
 const pullRequest = (overrides: Record<string, unknown> = {}) => ({
   number: 7,
   merged: true,
-  head: { ref: FACTORY_REF },
+  head: { ref: FACTORY_REF, sha: HEAD_COMMIT },
   ...overrides,
 });
 
@@ -27,7 +28,7 @@ const closedWith = (overrides: Record<string, unknown>) =>
   closed({ pull_request: pullRequest(overrides) });
 
 const closedFrom = ({ ref, merged = true }: { ref: unknown; merged?: boolean }) =>
-  closedWith({ merged, head: { ref } });
+  closedWith({ merged, head: { ref, sha: HEAD_COMMIT } });
 
 const parseClosed = (payload: unknown) =>
   parseGithubWebhook({ event: 'pull_request', rawBody: Buffer.from(JSON.stringify(payload)) });
@@ -54,6 +55,7 @@ describe('parseGithubWebhook pull_request.closed', () => {
         number: 7,
         merged,
         headRef: FACTORY_REF,
+        headCommit: HEAD_COMMIT,
       },
     });
   });
@@ -94,7 +96,7 @@ describe('parseGithubWebhook pull_request.closed', () => {
       pull_request: pullRequest({
         title: 'x',
         user: { login: 'bot' },
-        head: { ref: FACTORY_REF, sha: 'a' },
+        head: { ref: FACTORY_REF, sha: HEAD_COMMIT, label: 'x' },
       }),
     });
 
@@ -142,8 +144,10 @@ describe('parseGithubWebhook pull_request.closed rejections', () => {
     ['a merged flag that is text', closedWith({ merged: 'true' })],
     ['a null merged flag', closedWith({ merged: null })],
     ['a missing head', closedWith({ head: undefined })],
-    ['a head without a ref', closedWith({ head: {} })],
-    ['a ref that is not text', closedWith({ head: { ref: 5 } })],
+    ['a head without a ref', closedWith({ head: { sha: HEAD_COMMIT } })],
+    ['a ref that is not text', closedWith({ head: { ref: 5, sha: HEAD_COMMIT } })],
+    ['a head without a commit', closedWith({ head: { ref: FACTORY_REF } })],
+    ['a commit that is not a hash', closedWith({ head: { ref: FACTORY_REF, sha: 'main' } })],
     ['a missing repository', closed({ repository: undefined })],
     ['a repository without an id', closed({ repository: { name: 'alpha' } })],
     ['a repository id of zero', closed({ repository: { id: 0 } })],
@@ -153,7 +157,7 @@ describe('parseGithubWebhook pull_request.closed rejections', () => {
       'an unreadable payload on a branch that is not ours',
       closedWith({
         merged: undefined,
-        head: { ref: 'feature/x' },
+        head: { ref: 'feature/x', sha: HEAD_COMMIT },
       }),
     ],
   ])('rejects %s', (_label, payload) => {

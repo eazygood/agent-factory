@@ -42,7 +42,7 @@ export const recordPullRequestClosed = async ({
   delivery: GithubDelivery;
   webhook: GithubWebhookOf<'pull_request_closed'>;
 }): Promise<WebhookOutcome> => {
-  const { repoGithubId, number, merged } = webhook;
+  const { repoGithubId, number, merged, headCommit } = webhook;
   const run = await runManager.findOneByPullRequest({ db, repoGithubId, number });
 
   if (!run) {
@@ -54,6 +54,12 @@ export const recordPullRequestClosed = async ({
   // A closed ticket stays closed: the event is recorded and the stage left alone.
   const stage = ticket?.stage === 'closed' && !merged ? undefined : outcome.stage;
 
+  // Only the last commit is compared: one a person made before a later factory round is missed.
+  const factoryCommits = await runManager.findPushedCommitsForTicket({
+    db,
+    ticketId: run.ticketId,
+  });
+
   await timelineManager.recordEvent({
     db,
     event: {
@@ -63,7 +69,11 @@ export const recordPullRequestClosed = async ({
       actor: GITHUB_WEBHOOK_ACTOR,
       message: outcome.message(number),
       simulated: false,
-      payload: { source: WEBHOOK_SOURCE, deliveryId: delivery.deliveryId },
+      payload: {
+        source: WEBHOOK_SOURCE,
+        deliveryId: delivery.deliveryId,
+        headPushedByFactory: factoryCommits.includes(headCommit),
+      },
     },
     stage,
   });

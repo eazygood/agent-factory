@@ -8,3 +8,5 @@ export const GITHUB_SENDER_PATTERN = /^[A-Za-z0-9-]{1,39}(\[bot\])?$/;
 
 // GitHub ids are int8; a safe integer is what a JS number can hold exactly.
 export const GithubIdSchema = z.number().int().positive();
+
+export const CommitSchema = z.string().regex(/^[0-9a-f]{40}$/);
