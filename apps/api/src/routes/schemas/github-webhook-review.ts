@@ -6,11 +6,10 @@ import {
   PULL_REQUEST_HEAD_REF_MAX_LENGTH,
   type GithubWebhookOf,
 } from '../../entities/github-webhook.ts';
-import { GITHUB_SENDER_PATTERN, GithubIdSchema } from './github-names.ts';
+import { CommitSchema, GITHUB_SENDER_PATTERN, GithubIdSchema } from './github-names.ts';
 import { withoutNul } from './without-nul.ts';
 
 const REVIEW_STATE_MAX_LENGTH = 40;
-const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 const CHANGES_REQUESTED = 'changes_requested';
 const OPEN = 'open';
 
@@ -20,7 +19,7 @@ export const PullRequestReviewSubmittedSchema = z
     review: z.object({
       id: GithubIdSchema,
       state: withoutNul.max(REVIEW_STATE_MAX_LENGTH),
-      commit_id: z.string().regex(COMMIT_PATTERN),
+      commit_id: CommitSchema,
     }),
     pull_request: z.object({
       number: GithubIdSchema.max(INT4_MAX),

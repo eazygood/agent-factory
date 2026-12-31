@@ -28,6 +28,7 @@ const CLOSED_DELIVERY_ID = 'outcome-closed-1';
 const RELABEL_DELIVERY_ID = 'outcome-relabel-1';
 const UNKNOWN_PULL_NUMBER = 8;
 const UNKNOWN_REPO_ID = 999;
+const OUTCOME_PAYLOAD = { source: 'webhook', headPushedByFactory: true };
 
 describe('github pull_request.closed', () => {
   const { app } = useApiApp({ env: WEBHOOK_ENV });
@@ -58,7 +59,7 @@ describe('github pull_request.closed', () => {
         actor: 'github-webhook',
         simulated: false,
         message: `Pull request #${PULL_NUMBER} merged`,
-        payload: { source: 'webhook', deliveryId: MERGED_DELIVERY_ID },
+        payload: { ...OUTCOME_PAYLOAD, deliveryId: MERGED_DELIVERY_ID },
       }),
     ]);
   });
@@ -76,7 +77,7 @@ describe('github pull_request.closed', () => {
         actor: 'github-webhook',
         simulated: false,
         message: `Pull request #${PULL_NUMBER} closed without merging`,
-        payload: { source: 'webhook', deliveryId: CLOSED_DELIVERY_ID },
+        payload: { ...OUTCOME_PAYLOAD, deliveryId: CLOSED_DELIVERY_ID },
       }),
     ]);
   });

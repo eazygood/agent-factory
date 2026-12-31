@@ -15,6 +15,8 @@ export const PULL_NUMBER = 7;
 export const FACTORY_HEAD_REF = `factory/issue-${TRIGGER_ISSUE_NUMBER}`;
 export const OTHER_REPO = { id: 502, fullName: `${TEST_OWNER}/beta` };
 
+export const FACTORY_COMMIT = 'f'.repeat(40);
+
 const INSTALLATION_ID = 7001;
 const PULL_REQUEST_URL = `https://github.com/${TRIGGER_REPO.fullName}/pull/${PULL_NUMBER}`;
 const OTHER_REPO_PULL_REQUEST_URL = `https://github.com/${OTHER_REPO.fullName}/pull/${PULL_NUMBER}`;
@@ -24,6 +26,7 @@ export type ClosedOptions = {
   number?: number;
   merged?: boolean;
   headRef?: string;
+  headCommit?: string;
   deliveryId?: string;
 };
 
@@ -32,10 +35,11 @@ export const pullRequestClosed = ({
   number = PULL_NUMBER,
   merged = false,
   headRef = FACTORY_HEAD_REF,
+  headCommit = FACTORY_COMMIT,
 }: Omit<ClosedOptions, 'deliveryId'> = {}) => ({
   action: 'closed',
   number,
-  pull_request: { number, merged, head: { ref: headRef } },
+  pull_request: { number, merged, head: { ref: headRef, sha: headCommit } },
   repository: { id: repoId, name: TRIGGER_REPO.name, owner: { login: TEST_OWNER } },
 });
 
@@ -75,6 +79,7 @@ export const seedReviewTicket = async ({
     branch: FACTORY_HEAD_REF,
     pull_request_number: PULL_NUMBER,
     pull_request_url: PULL_REQUEST_URL,
+    pushed_commits: [FACTORY_COMMIT],
   });
 
   const [ticket] = await readRows({ db, table: DbTables.Tickets });

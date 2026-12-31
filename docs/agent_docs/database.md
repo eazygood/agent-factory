@@ -578,6 +578,40 @@ row is "nothing stored", never a failure.
 and `findLatestId`: no update, no delete. The timeline is the audit trail; correcting it means appending an event. Write events
 through `timeline-manager.recordEvent`, which also bumps the ticket.
 
+### What each run came to
+
+Nothing extra is stored for this: a failure is always one of the fixed texts in
+`entities/run-failures.ts`, so the timeline can be grouped by it. When a pull request closes, its
+event's payload also says whether the factory pushed the last commit (`headPushedByFactory`). It
+compares the last commit only, so one a person made before a later factory round is missed. Events
+from before AF-28 don't have it.
+
+```sql
+WITH last_session AS (
+  SELECT DISTINCT ON (run_id) run_id, message
+  FROM events
+  WHERE type = 'agent_session_ended'
+  ORDER BY run_id, id DESC
+)
+SELECT p.name AS repo, t.issue_number AS issue, r.id AS run, r.status,
+  CASE WHEN r.status = 'failed' THEN f.message END AS failure,
+  CASE WHEN f.message LIKE 'Gave up after%' THEN s.message END AS last_session,
+  r.sessions_started AS sessions, round(r.cost, 2) AS cost,
+  r.review_id IS NOT NULL AS review_round,
+  m.payload->>'headPushedByFactory' AS merged_as_pushed
+FROM runs r
+JOIN tickets t ON t.id = r.ticket_id
+JOIN repos p ON p.id = t.repo_id
+LEFT JOIN events f ON f.run_id = r.id AND f.type = 'run_finished'
+LEFT JOIN last_session s ON s.run_id = r.id
+LEFT JOIN events m ON m.run_id = r.id AND m.type = 'pull_request_merged'
+WHERE r.agent = 'claude-headless'
+ORDER BY r.id;
+```
+
+A pull request was accepted unaided when `merged_as_pushed` is true and no run of its ticket is a
+`review_round`.
+
 ## `int8` comes back as a string
 
 `pg` returns `bigint` (`events.id`, `repos.github_id`, `repos.installation_id`, the five token
